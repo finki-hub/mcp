@@ -362,11 +362,24 @@ _DEGREE_PROGRAM_FIELDS: Final = (
     "rules",
     "curriculum_program.name",
 )
+# Only the programs of published accreditations: a first-cycle program whose
+# curriculum column belongs to an unpublished generation (the 2013 one, kept
+# in Directus for the record) is left out, as `courses.json` leaves out its
+# courses. Programs without a curriculum column (second and third cycle) stay.
+_DEGREE_PROGRAM_FILTER: Final = {
+    "filter[_or][0][curriculum_program][_null]": "true",
+    "filter[_or][1][curriculum_program][generation][published][_eq]": "true",
+}
+DEGREE_PROGRAMS_PATH: Final = "items/degree_programs?" + urllib.parse.urlencode(
+    {
+        "fields": ",".join(_DEGREE_PROGRAM_FIELDS),
+        "limit": -1,
+        "sort": "id",
+        **_DEGREE_PROGRAM_FILTER,
+    },
+)
 _degree_programs_cache = _JsonCache[dict[str, list[dict]]](
-    "items/degree_programs?"
-    + urllib.parse.urlencode(
-        {"fields": ",".join(_DEGREE_PROGRAM_FIELDS), "limit": -1, "sort": "id"},
-    ),
+    DEGREE_PROGRAMS_PATH,
     base_url=_settings.DIRECTUS_URL,
 )
 _diplomas_cache = _StreamedDefenseCache(
