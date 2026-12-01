@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -7,6 +8,7 @@ from app.schemas.course import AccreditationYear, StudyProgram
 from app.schemas.study_program import StudyCycle
 from app.tools import study_program as study_program_tools
 from app.tools.study_program import list_study_programs
+from app.utils.http_client import DEGREE_PROGRAMS_PATH
 
 # A slice of Directus `degree_programs`, as `get_degree_programs` returns it.
 DEGREE_PROGRAMS = json.loads(
@@ -114,3 +116,14 @@ def test_details_are_left_out_of_a_broad_list() -> None:
 
     assert len(programs) > study_program_tools.MAX_DETAILED_PROGRAMS
     assert all(p.description is None and p.rules is None for p in programs)
+
+
+def test_degree_programs_leave_out_unpublished_accreditations() -> None:
+    # The 2013 programs stay in Directus, but only published accreditations
+    # (and programs without a curriculum column) reach the tools.
+    query = parse_qs(urlsplit(DEGREE_PROGRAMS_PATH).query)
+
+    assert query["filter[_or][0][curriculum_program][_null]"] == ["true"]
+    assert query["filter[_or][1][curriculum_program][generation][published][_eq]"] == [
+        "true"
+    ]
