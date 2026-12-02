@@ -1,7 +1,6 @@
 import functools
 import logging
 import time
-import traceback
 from collections.abc import Awaitable, Callable
 from enum import Enum
 
@@ -13,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 _SERVICE = "local-mcp"
 _DISTINCT_ID = "local-mcp-server"
+_NETWORK_TIMEOUT_SECONDS = 3.0
 
 
 class _AnalyticsState:
@@ -20,6 +20,18 @@ class _AnalyticsState:
 
 
 _state = _AnalyticsState()
+
+
+def _send(event: str, properties: dict[str, object]) -> None:
+    if _state.client is None:
+        return
+
+    # Single shared distinct id: do not create a person profile per event.
+    _state.client.capture(
+        event,
+        distinct_id=_DISTINCT_ID,
+        properties={**properties, "$process_person_profile": False},
+    )
 
 
 def init_analytics(settings: Settings) -> None:
@@ -33,6 +45,8 @@ def init_analytics(settings: Settings) -> None:
             project_api_key=settings.POSTHOG_KEY,
             host=settings.POSTHOG_HOST,
             enable_exception_autocapture=False,
+            timeout=_NETWORK_TIMEOUT_SECONDS,
+            disable_geoip=True,
         )
     except Exception:
         logger.exception("Failed to initialise PostHog client; analytics is a no-op")
@@ -42,7 +56,6 @@ def init_analytics(settings: Settings) -> None:
 def shutdown_analytics() -> None:
     try:
         if _state.client is not None:
-            _state.client.flush()
             _state.client.shutdown()
     except Exception:
         logger.exception("Failed to shut down PostHog client")
@@ -63,11 +76,7 @@ def capture_lifecycle_event(
         event_properties.update(properties)
 
     try:
-        _state.client.capture(
-            event,
-            distinct_id=_DISTINCT_ID,
-            properties=event_properties,
-        )
+        _send(event, event_properties)
     except Exception:
         logger.exception("Failed to capture PostHog lifecycle event")
 
@@ -92,11 +101,7 @@ def capture_tool_called(
         event_properties.update(properties)
 
     try:
-        _state.client.capture(
-            "tool_called",
-            distinct_id=_DISTINCT_ID,
-            properties=event_properties,
-        )
+        _send("tool_called", event_properties)
     except Exception:
         logger.exception("Failed to capture PostHog event")
 
@@ -112,20 +117,12 @@ def capture_exception(
     event_properties: dict[str, object] = {
         "service": _SERVICE,
         "error_type": type(exc).__name__,
-        "message": str(exc),
-        "traceback": "".join(
-            traceback.format_exception(type(exc), exc, exc.__traceback__),
-        ),
     }
     if properties:
         event_properties.update(properties)
 
     try:
-        _state.client.capture(
-            "tool_error",
-            distinct_id=_DISTINCT_ID,
-            properties=event_properties,
-        )
+        _send("tool_error", event_properties)
     except Exception:
         logger.exception("Failed to capture PostHog exception")
 
