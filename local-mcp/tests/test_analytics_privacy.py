@@ -59,6 +59,17 @@ def test_tool_error_has_no_message_or_traceback(client: Mock) -> None:
     assert "secret" not in str(properties)
 
 
+def test_tool_error_keeps_upstream_status_code(client: Mock) -> None:
+    exc = RuntimeError("https://upstream.example/?q=secret")
+    exc.response = Mock(status_code=503)  # type: ignore[attr-defined]
+
+    analytics.capture_exception(exc)
+
+    properties = client.capture.call_args.kwargs["properties"]
+    assert properties["status_code"] == 503
+    assert "secret" not in str(properties)
+
+
 def test_every_event_is_personless(client: Mock) -> None:
     analytics.capture_lifecycle_event("server_started")
     analytics.capture_lifecycle_event("server_stopped")

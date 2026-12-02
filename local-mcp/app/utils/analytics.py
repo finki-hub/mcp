@@ -23,11 +23,12 @@ _state = _AnalyticsState()
 
 
 def _send(event: str, properties: dict[str, object]) -> None:
-    if _state.client is None:
+    client = _state.client
+    if client is None:
         return
 
     # Single shared distinct id: do not create a person profile per event.
-    _state.client.capture(
+    client.capture(
         event,
         distinct_id=_DISTINCT_ID,
         properties={**properties, "$process_person_profile": False},
@@ -118,6 +119,11 @@ def capture_exception(
         "service": _SERVICE,
         "error_type": type(exc).__name__,
     }
+    # An upstream HTTP status tells failures of the same type apart without
+    # sending the message, which may contain the request URL or query text.
+    status_code = getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(status_code, int):
+        event_properties["status_code"] = status_code
     if properties:
         event_properties.update(properties)
 
