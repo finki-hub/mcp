@@ -1,0 +1,89 @@
+from unittest.mock import Mock
+
+import pytest
+
+from app.utils import analytics
+from app.utils.settings import Settings
+
+
+@pytest.fixture
+def client(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    mock = Mock()
+    monkeypatch.setattr(analytics._state, "client", mock)  # noqa: SLF001
+    return mock
+
+
+def test_init_is_noop_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    posthog_cls = Mock()
+    monkeypatch.setattr(analytics, "Posthog", posthog_cls)
+    settings = Mock(spec=Settings)
+    settings.POSTHOG_KEY = ""
+
+    analytics.init_analytics(settings)
+
+    posthog_cls.assert_not_called()
+    assert analytics._state.client is None  # noqa: SLF001
+    analytics.capture_tool_called("tool", 1.0, success=True)
+    analytics.capture_exception(ValueError("x"))
+    analytics.capture_lifecycle_event("server_started")
+
+
+def test_init_sets_timeout_and_geoip(monkeypatch: pytest.MonkeyPatch) -> None:
+    posthog_cls = Mock()
+    monkeypatch.setattr(analytics, "Posthog", posthog_cls)
+    monkeypatch.setattr(analytics._state, "client", None)  # noqa: SLF001
+    settings = Mock(spec=Settings)
+    settings.POSTHOG_KEY = "key"
+    settings.POSTHOG_HOST = "https://example.invalid"
+
+    analytics.init_analytics(settings)
+
+    kwargs = posthog_cls.call_args.kwargs
+    assert kwargs["timeout"] == analytics._NETWORK_TIMEOUT_SECONDS  # noqa: SLF001
+    assert kwargs["disable_geoip"] is True
+
+
+def test_tool_error_has_no_message_or_traceback(client: Mock) -> None:
+    try:
+        raise ValueError("https://upstream.example/?q=secret")  # noqa: TRY301
+    except ValueError as exc:
+        analytics.capture_exception(exc, properties={"tool": "lookup"})
+
+    (event,) = client.capture.call_args.args
+    properties = client.capture.call_args.kwargs["properties"]
+    assert event == "tool_error"
+    assert properties["error_type"] == "ValueError"
+    assert properties["tool"] == "lookup"
+    assert "message" not in properties
+    assert "traceback" not in properties
+    assert "secret" not in str(properties)
+
+
+def test_tool_error_keeps_upstream_status_code(client: Mock) -> None:
+    exc = RuntimeError("https://upstream.example/?q=secret")
+    exc.response = Mock(status_code=503)  # type: ignore[attr-defined]
+
+    analytics.capture_exception(exc)
+
+    properties = client.capture.call_args.kwargs["properties"]
+    assert properties["status_code"] == 503
+    assert "secret" not in str(properties)
+
+
+def test_every_event_is_personless(client: Mock) -> None:
+    analytics.capture_lifecycle_event("server_started")
+    analytics.capture_lifecycle_event("server_stopped")
+    analytics.capture_tool_called("tool", 1.0, success=True)
+    analytics.capture_exception(RuntimeError("boom"))
+
+    assert client.capture.call_count == 4
+    for call in client.capture.call_args_list:
+        assert call.kwargs["properties"]["$process_person_profile"] is False
+
+
+def test_shutdown_calls_shutdown_only(client: Mock) -> None:
+    analytics.shutdown_analytics()
+
+    client.shutdown.assert_called_once_with()
+    client.flush.assert_not_called()
+    assert analytics._state.client is None  # noqa: SLF001
