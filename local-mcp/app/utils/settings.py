@@ -24,5 +24,7 @@ class Settings(BaseSettings):
     FINKI_JOBS_API_URL: str = "https://finki.ukim.mk/wp-json/wp/v2/jobs-and-internships"
     CHAT_BOT_API_URL: str = "http://api:8880"
 
+    APP_REVISION: str = ""
+
     POSTHOG_KEY: str = ""
     POSTHOG_HOST: str = "https://eu.i.posthog.com"
