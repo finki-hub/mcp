@@ -19,9 +19,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.14-bookworm AS final
 
-ARG APP_REVISION=""
-ENV APP_REVISION=${APP_REVISION}
-
 WORKDIR /app
 
 COPY --from=builder /app /app
@@ -31,6 +28,9 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1
 
 HEALTHCHECK --interval=30s --timeout=3s CMD wget --quiet --tries=1 --spider http://127.0.0.1:8808/health || exit 1
+
+ARG APP_REVISION=""
+ENV APP_REVISION=${APP_REVISION}
 
 EXPOSE 8808
 

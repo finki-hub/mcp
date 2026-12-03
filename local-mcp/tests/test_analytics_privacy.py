@@ -96,6 +96,7 @@ def _init_with_revision(
     revision: str,
 ) -> Mock:
     monkeypatch.setattr(analytics, "Posthog", Mock())
+    monkeypatch.setattr(analytics._state, "app_revision", None)  # noqa: SLF001
     settings = Mock(spec=Settings)
     settings.POSTHOG_KEY = "key"
     settings.POSTHOG_HOST = "https://example.invalid"
