@@ -1,5 +1,6 @@
 import functools
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from enum import Enum
@@ -17,6 +18,7 @@ _NETWORK_TIMEOUT_SECONDS = 3.0
 
 class _AnalyticsState:
     client: Posthog | None = None
+    app_revision: str | None = None
 
 
 _state = _AnalyticsState()
@@ -28,14 +30,28 @@ def _send(event: str, properties: dict[str, object]) -> None:
         return
 
     # Single shared distinct id: do not create a person profile per event.
+    revision = {"app_revision": _state.app_revision} if _state.app_revision else {}
     client.capture(
         event,
         distinct_id=_DISTINCT_ID,
-        properties={**properties, "$process_person_profile": False},
+        properties={
+            **properties,
+            **revision,
+            "$process_person_profile": False,
+        },
     )
 
 
 def init_analytics(settings: Settings) -> None:
+    if re.fullmatch(r"[0-9a-f]{40}", settings.APP_REVISION):
+        _state.app_revision = settings.APP_REVISION
+    else:
+        _state.app_revision = None
+        if settings.APP_REVISION:
+            logger.warning(
+                "APP_REVISION is not a 40-character lowercase hex SHA; "
+                "events will not carry app_revision",
+            )
     if not settings.POSTHOG_KEY:
         logger.info("PostHog disabled (no POSTHOG_KEY); analytics is a no-op")
         _state.client = None
@@ -62,6 +78,7 @@ def shutdown_analytics() -> None:
         logger.exception("Failed to shut down PostHog client")
     finally:
         _state.client = None
+        _state.app_revision = None
 
 
 def capture_lifecycle_event(

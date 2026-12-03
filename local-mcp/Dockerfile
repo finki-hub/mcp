@@ -29,6 +29,9 @@ ENV PATH="/app/.venv/bin:${PATH}" \
 
 HEALTHCHECK --interval=30s --timeout=3s CMD wget --quiet --tries=1 --spider http://127.0.0.1:8808/health || exit 1
 
+ARG APP_REVISION=""
+ENV APP_REVISION=${APP_REVISION}
+
 EXPOSE 8808
 
 CMD ["python", "-m", "app.main"]

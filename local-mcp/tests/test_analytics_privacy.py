@@ -18,6 +18,7 @@ def test_init_is_noop_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(analytics, "Posthog", posthog_cls)
     settings = Mock(spec=Settings)
     settings.POSTHOG_KEY = ""
+    settings.APP_REVISION = ""
 
     analytics.init_analytics(settings)
 
@@ -34,6 +35,7 @@ def test_init_sets_timeout_and_geoip(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(analytics._state, "client", None)  # noqa: SLF001
     settings = Mock(spec=Settings)
     settings.POSTHOG_KEY = "key"
+    settings.APP_REVISION = ""
     settings.POSTHOG_HOST = "https://example.invalid"
 
     analytics.init_analytics(settings)
@@ -87,3 +89,49 @@ def test_shutdown_calls_shutdown_only(client: Mock) -> None:
     client.shutdown.assert_called_once_with()
     client.flush.assert_not_called()
     assert analytics._state.client is None  # noqa: SLF001
+
+
+def _init_with_revision(
+    monkeypatch: pytest.MonkeyPatch,
+    revision: str,
+) -> Mock:
+    monkeypatch.setattr(analytics, "Posthog", Mock())
+    monkeypatch.setattr(analytics._state, "app_revision", None)  # noqa: SLF001
+    settings = Mock(spec=Settings)
+    settings.POSTHOG_KEY = "key"
+    settings.POSTHOG_HOST = "https://example.invalid"
+    settings.APP_REVISION = revision
+    analytics.init_analytics(settings)
+    mock = Mock()
+    monkeypatch.setattr(analytics._state, "client", mock)  # noqa: SLF001
+    return mock
+
+
+def test_events_carry_valid_app_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    mock = _init_with_revision(monkeypatch, "a" * 40)
+
+    analytics.capture_lifecycle_event("server_started")
+    analytics.capture_tool_called("tool", 1.0, success=True)
+    analytics.capture_exception(ValueError("x"))
+
+    assert mock.capture.call_count == 3
+    for call in mock.capture.call_args_list:
+        properties = call.kwargs["properties"]
+        assert properties["app_revision"] == "a" * 40
+        assert properties["service"] == "local-mcp"
+        assert properties["$process_person_profile"] is False
+
+
+@pytest.mark.parametrize("revision", ["", "abc123", "A" * 40, "a" * 39, "g" * 40])
+def test_events_omit_invalid_app_revision(
+    monkeypatch: pytest.MonkeyPatch,
+    revision: str,
+) -> None:
+    mock = _init_with_revision(monkeypatch, revision)
+
+    analytics.capture_lifecycle_event("server_started")
+
+    properties = mock.capture.call_args.kwargs["properties"]
+    assert "app_revision" not in properties
+    assert properties["service"] == "local-mcp"
+    assert properties["$process_person_profile"] is False
