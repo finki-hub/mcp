@@ -959,7 +959,9 @@ def make_app(settings: Settings) -> MCPServer:
             "распоред во кој се држи), `schedule` (термини во тековниот распоред) и "
             "`programs` (магистерски програми во кои е, со вид, семестар и група) и "
             "`unlocks` (предмети за кои е предуслов, т.е. што може да се запише "
-            "потоа). Опфаќа и магистерски предмети. Вклучи само што ти треба."
+            "потоа) и `discord` (линкови до каналите #чет и #материјали на "
+            "предметот на Discord). Опфаќа и магистерски предмети. Вклучи само "
+            "што ти треба."
         ),
         annotations=ToolAnnotations(
             title="Предмет со акредитации, силабус и наставници",
@@ -987,7 +989,7 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description=(
                     "Што да се вклучи: curricula, syllabus, equivalencies, "
-                    "enrollments, teaching, schedule, programs, unlocks."
+                    "enrollments, teaching, schedule, programs, unlocks, discord."
                 ),
                 examples=[["curricula", "teaching"]],
             ),
