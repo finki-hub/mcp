@@ -15,6 +15,7 @@ class CourseInclude(StrEnum):
     SCHEDULE = "schedule"
     PROGRAMS = "programs"
     UNLOCKS = "unlocks"
+    DISCORD = "discord"
 
 
 class CourseInProgram(PrunedModel):
@@ -38,6 +39,20 @@ class CourseInProgram(PrunedModel):
         examples=["faculty_winter"],
     )
     code: str | None = Field(None, description="Код на предметот во програмата")
+
+
+class CourseDiscordChannel(PrunedModel):
+    role: str = Field(
+        ...,
+        description="Улогата на серверот што ги отвора каналите",
+        examples=["АПС / ПАПС"],
+    )
+    chat: str | None = Field(
+        None,
+        description="Линк до каналот #чет",
+        examples=["https://discord.com/channels/810997107376914444/811007810309324861"],
+    )
+    materials: str | None = Field(None, description="Линк до каналот #материјали")
 
 
 class CourseUnlock(PrunedModel):
@@ -156,6 +171,14 @@ class CourseDetails(PrunedModel):
         description=(
             "Магистерските програми во кои е предметот, со вид, семестар и група "
             "(со `programs`)"
+        ),
+    )
+    discord: list[CourseDiscordChannel] | None = Field(
+        None,
+        description=(
+            "Каналите на предметот на Discord серверот на ФИНКИ Хаб; ги гледаат "
+            "само студентите со улогата, која се избира во „Канали и улоги“ "
+            "(со `discord`)"
         ),
     )
     unlocks: list[CourseUnlock] | None = Field(

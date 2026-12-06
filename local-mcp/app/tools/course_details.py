@@ -1,6 +1,7 @@
 from app.schemas.course_details import (
     CourseCurriculum,
     CourseDetails,
+    CourseDiscordChannel,
     CourseInclude,
     CourseInProgram,
     CourseSyllabusText,
@@ -21,6 +22,7 @@ from app.utils.http_client import get_directus_items
 # and classes in the latest main timetable.
 
 _NOT_OFFERED = "нема"
+_DISCORD_CHANNEL_URL = "https://discord.com/channels/810997107376914444/{}"
 
 _BASE_FIELDS = (
     "id",
@@ -61,6 +63,11 @@ _INCLUDED_FIELDS: dict[CourseInclude, tuple[str, ...]] = {
         "degree_programs.semester",
         "degree_programs.group",
         "degree_programs.code",
+    ),
+    CourseInclude.DISCORD: (
+        "discord_channels.discord_channel.channel",
+        "discord_channels.discord_channel.chat_channel_id",
+        "discord_channels.discord_channel.materials_channel_id",
     ),
 }
 
@@ -147,6 +154,22 @@ def _programs(record: dict) -> list[CourseInProgram] | None:
     )
 
 
+def _channel_url(channel_id: str | None) -> str | None:
+    return _DISCORD_CHANNEL_URL.format(channel_id) if channel_id else None
+
+
+def _discord(record: dict) -> list[CourseDiscordChannel] | None:
+    return [
+        CourseDiscordChannel(
+            role=channel["channel"],
+            chat=_channel_url(channel.get("chat_channel_id")),
+            materials=_channel_url(channel.get("materials_channel_id")),
+        )
+        for link in record.get("discord_channels") or []
+        if isinstance(channel := link.get("discord_channel"), dict)
+    ] or None
+
+
 def _teaching(course_id: int) -> tuple[str | None, list[CourseTeacher]]:
     # The latest main timetable the course is taught in: a summer course
     # keeps its summer staff through the winter.
@@ -210,6 +233,8 @@ def _add_record_parts(
         details.programs = _programs(record)
     if CourseInclude.UNLOCKS in wanted:
         details.unlocks = _unlocks(record) or None
+    if CourseInclude.DISCORD in wanted:
+        details.discord = _discord(record)
 
 
 def _add_timetable_parts(
