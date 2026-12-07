@@ -352,13 +352,35 @@ def list_rooms(
         query = prefixed[0]
         room_type = room_type or prefixed[1]
     query_variants = _compact_variants(query) if query else set()
-    matches = [
-        _build_room_match(record)
+    rooms = [
+        record
         for record in get_rooms()
-        if _name_contains(_clean(record.get("name")) or "", query_variants)
-        and _matches_room_filters(record, room_type, location, floor, min_capacity)
+        if _matches_room_filters(record, room_type, location, floor, min_capacity)
     ]
-    return paginate(matches, limit=limit, offset=offset)
+    matches = [
+        record
+        for record in rooms
+        if _name_contains(_clean(record.get("name")) or "", query_variants)
+    ]
+    if query and not matches:
+        matches = _fuzzy_matches(query, rooms)
+    return paginate(
+        [_build_room_match(record) for record in matches], limit=limit, offset=offset
+    )
+
+
+def _fuzzy_matches(query: str, rooms: list[dict]) -> list[dict]:
+    """The rooms a misspelled name means, as get_room_data would resolve it."""
+    resolution = _resolve_room_name(
+        query, [_clean(record.get("name")) or "" for record in rooms]
+    )
+    if resolution.status == "matched":
+        names = {resolution.match}
+    elif resolution.status == "ambiguous":
+        names = set(resolution.candidates)
+    else:
+        return []
+    return [record for record in rooms if (_clean(record.get("name")) or "") in names]
 
 
 def get_room_data(name: str) -> RoomData:
