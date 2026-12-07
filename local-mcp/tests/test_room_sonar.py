@@ -134,3 +134,17 @@ def test_list_rooms_query_strips_type_word(monkeypatch: pytest.MonkeyPatch) -> N
     assert [(r.name, r.type) for r in room.list_rooms(query="кабинет 114").items] == [
         ("114", "Кабинет"),
     ]
+
+
+def test_list_rooms_query_falls_back_to_fuzzy_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [
+        {"name": "Гуштеров", "type": "Кабинет", "location": "ТМФ"},
+        {"name": "Голем Амфитеатар", "type": "Амфитеатар", "location": "ТМФ"},
+    ]
+    monkeypatch.setattr(room, "get_rooms", lambda: records)
+    assert [r.name for r in room.list_rooms(query="Густеров").items] == ["Гуштеров"]
+    assert [r.name for r in room.list_rooms(query="gushterov").items] == ["Гуштеров"]
+    assert room.list_rooms(query="Густеров", location=RoomLocation.FEIT).items == []
+    assert room.list_rooms(query="непостоечка").items == []
