@@ -1131,7 +1131,14 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
         limit: Annotated[
             int,
-            Field(description="Најмногу редови.", ge=1, le=50),
+            Field(
+                description=(
+                    "Најмногу редови; редоследот е од најголемо, па за најмалите "
+                    "побарај ги сите."
+                ),
+                ge=1,
+                le=200,
+            ),
         ] = DEFAULT_STATS_LIMIT,
     ) -> Annotated[CallToolResult, Stats]:
         result = await anyio.to_thread.run_sync(
