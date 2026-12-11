@@ -3,6 +3,7 @@ import pytest
 from app.schemas.course import AccreditationYear, CourseStatus, CourseTag, StudyProgram
 from app.tools import course as tools
 from app.tools.course import _build_course
+from app.utils.availability import is_open, study_window
 
 
 @pytest.fixture
@@ -73,7 +74,7 @@ def test_record_parsing() -> None:
     course = _build_course(
         {
             "name": "Example",
-            "professors": "(неактивиран предмет)",
+            "professors": "",
             "2024/2025": "bad",
             "2022/2023": "17",
             "2030-channel": "TRUE",
@@ -89,7 +90,6 @@ def test_record_parsing() -> None:
             "unrelated": "ignored",
         }
     )
-    assert course.staff.inactive
     assert course.staff.professors == []
     assert course.participants == {"2024/2025": 0, "2022/2023": 17}
     assert not course.accreditations["2030"].available
@@ -101,3 +101,37 @@ def test_record_parsing() -> None:
     assert acc.offered_in is None
     assert acc.code == "CODE"
     assert acc.name == "Renamed"
+
+
+def test_a_deactivated_entry_stays_in_its_accreditation() -> None:
+    course = _build_course(
+        {
+            "name": "Example",
+            "2018-available": "FALSE",
+            "2018-available-from": "2018-10-01",
+            "2018-available-until": "2026-09-30",
+            "2018-code": "F18L1W001",
+            "2018-name": "Example",
+            "2023-available": "TRUE",
+            "2023-available-from": "2023-10-01",
+            "2099-available-until": "2099-01-31",
+        }
+    )
+    old = course.accreditations["2018"]
+    assert old.available
+    assert old.active is False
+    assert old.available_until == "2026-09-30"
+    assert course.accreditations["2023"].available
+    # Dates without an entry do not put the course in the accreditation.
+    assert not course.accreditations["2099"].available
+    assert course.accreditations["2099"].active is None
+
+
+def test_study_window_follows_the_faq_for_2018() -> None:
+    assert study_window(2018, 1) == ("2018-10-01", "2026-09-30")
+    assert study_window(2018, 2) == ("2018-10-01", "2027-01-31")
+    assert study_window(2018, 8) == ("2021-10-01", "2030-01-31")
+    window = study_window(2018, 2)
+    assert is_open(window, "2027-01-31")
+    assert not is_open(window, "2027-02-01")
+    assert not is_open(window, "2018-09-30")

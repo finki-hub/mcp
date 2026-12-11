@@ -12,6 +12,7 @@ dependencies = [
   "posthog>=7.75.11",
   "pydantic-settings>=2.16.1",
   "thefuzz>=0.22.1",
+  "tzdata>=2026.6",
 ]
 
 [dependency-groups]

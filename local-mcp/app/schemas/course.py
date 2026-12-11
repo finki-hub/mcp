@@ -86,11 +86,6 @@ class Staff(BaseModel):
         description="Асистенти на предметот",
         examples=[["Александар Тенев", "Влатко Спасев"]],
     )
-    inactive: bool = Field(
-        False,
-        description="Дали предметот е неактивен",
-        examples=[False],
-    )
 
 
 class Accreditation(BaseModel):
@@ -98,6 +93,24 @@ class Accreditation(BaseModel):
         ...,
         description="Дали предметот постои во оваа акредитација",
         examples=[True],
+    )
+    active: bool | None = Field(
+        None,
+        description=(
+            "Дали предметот сè уште може да се запише и полага по оваа акредитација "
+            "(секоја акредитација ги деактивира предметите по семестри)"
+        ),
+        examples=[True],
+    )
+    available_from: str | None = Field(
+        None,
+        description="Од кога предметот може да се запише по оваа акредитација (YYYY-MM-DD)",
+        examples=["2023-10-01"],
+    )
+    available_until: str | None = Field(
+        None,
+        description="До кога предметот може да се полага по оваа акредитација (последен рок, YYYY-MM-DD)",
+        examples=["2032-09-30"],
     )
     name: str | None = Field(
         None,
