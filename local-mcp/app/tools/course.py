@@ -18,6 +18,7 @@ from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
     resolve_abbreviation,
 )
+from app.utils.availability import StudyWindow, is_open
 from app.utils.http_client import get_courses
 from app.utils.pagination import paginate
 from app.utils.query_matcher import (
@@ -27,7 +28,6 @@ from app.utils.query_matcher import (
 
 DEFAULT_COURSE_LIMIT = 50
 
-_INACTIVE_MARKER = "(неактивиран предмет)"
 _NOT_OFFERED = "нема"
 _PARTICIPANTS_YEAR_RE = re.compile(r"^\d{4}/\d{4}$")
 _ACCREDITATION_FIELD_RE = re.compile(r"^(\d{4})-(.+)$")
@@ -41,7 +41,7 @@ def _to_int(value: object, default: int = 0) -> int:
 
 
 def _split_people(value: str | None) -> list[str]:
-    if not value or value.strip() == _INACTIVE_MARKER:
+    if not value:
         return []
     return [line.strip() for line in value.split("\n") if line.strip()]
 
@@ -57,7 +57,11 @@ def _set_accreditation_field(
     value: object,
 ) -> None:
     if field == "available":
-        accreditation.available = str(value).upper() == "TRUE"
+        accreditation.active = str(value).upper() == "TRUE"
+    elif field == "available-from":
+        accreditation.available_from = str(value) or None
+    elif field == "available-until":
+        accreditation.available_until = str(value) or None
     elif field in {"credits", "level", "semester"}:
         setattr(accreditation, field, _to_int(value))
     elif field == "prerequisite":
@@ -90,11 +94,28 @@ def _build_accreditations(record: dict) -> dict[str, Accreditation]:
 
     for version, programs in offered.items():
         accreditations[version].offered_in = programs
+    for accreditation in accreditations.values():
+        _settle_availability(accreditation)
     return accreditations
 
 
+# courses.json's `<year>-available` says whether the course is open in the
+# accreditation on the day the file was built. The course is in the
+# accreditation whenever its entry is there; whether it is open is judged
+# today from its dates when the file gives them, else by the flag.
+def _settle_availability(accreditation: Accreditation) -> None:
+    accreditation.available = bool(
+        accreditation.active or accreditation.name or accreditation.code
+    )
+    if not accreditation.available:
+        accreditation.active = None
+    elif accreditation.available_from and accreditation.available_until:
+        accreditation.active = is_open(
+            StudyWindow(accreditation.available_from, accreditation.available_until)
+        )
+
+
 def _build_course(record: dict) -> CourseData:
-    professors_raw = record.get("professors") or ""
     participants = {
         key: _to_int(value)
         for key, value in record.items()
@@ -109,7 +130,6 @@ def _build_course(record: dict) -> CourseData:
         staff=Staff(
             professors=_split_people(record.get("professors")),
             assistants=_split_people(record.get("assistants")),
-            inactive=professors_raw.strip() == _INACTIVE_MARKER,
         ),
         participants=participants,
         accreditations=_build_accreditations(record),

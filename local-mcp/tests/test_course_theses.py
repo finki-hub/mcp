@@ -192,6 +192,12 @@ def test_course_curricula_newest_first_without_unpublished_or_not_offered() -> N
     assert (course.curricula or [])[1].programs == {"КН": "задолжителен"}
     assert (course.curricula or [])[0].prerequisites is None
     assert (course.curricula or [])[0].name is None
+    # Worked out from the accreditation and semester, never stored.
+    for curriculum in course.curricula or []:
+        if curriculum.semester is not None:
+            assert curriculum.available_from is not None
+            assert curriculum.available_until is not None
+            assert curriculum.available is not None
 
 
 def test_course_syllabus_equivalencies_and_enrollments() -> None:

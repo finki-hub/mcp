@@ -15,6 +15,7 @@ from app.tools.schedule import (
     sorted_entries,
     timetable_slots,
 )
+from app.utils.availability import is_open, study_window
 from app.utils.http_client import get_directus_items
 
 # A course from Directus, with what the caller includes: its place in each
@@ -36,7 +37,6 @@ _BASE_FIELDS = (
 _INCLUDED_FIELDS: dict[CourseInclude, tuple[str, ...]] = {
     CourseInclude.CURRICULA: (
         "curricula.credits",
-        "curricula.available",
         "curricula.generation.code",
         "curricula.generation.published",
         "curricula.entry.name",
@@ -72,6 +72,19 @@ _INCLUDED_FIELDS: dict[CourseInclude, tuple[str, ...]] = {
 }
 
 
+# Whether the course can still be enrolled and passed in an accreditation,
+# from its code (the accreditation year) and the entry's semester.
+def _availability(code: object, semester: object) -> dict[str, object]:
+    if not (isinstance(semester, int) and str(code).isdigit()):
+        return {}
+    window = study_window(int(str(code)), semester)
+    return {
+        "available": is_open(window),
+        "available_from": window.available_from,
+        "available_until": window.available_until,
+    }
+
+
 def _curricula(record: dict) -> list[CourseCurriculum]:
     rows: list[CourseCurriculum] = []
     for link in record.get("curricula") or []:
@@ -93,7 +106,7 @@ def _curricula(record: dict) -> list[CourseCurriculum]:
                 name=name if name and name != record["name"] else None,
                 semester=entry.get("semester"),
                 credits=link.get("credits"),
-                available=link.get("available"),
+                **_availability(generation["code"], entry.get("semester")),
                 prerequisites=entry.get("prerequisites") or None,
                 programs=programs or None,
             ),

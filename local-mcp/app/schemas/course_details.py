@@ -82,8 +82,21 @@ class CourseCurriculum(PrunedModel):
     credits: int | None = Field(None, description="ЕКТС кредити", examples=[6])
     available: bool | None = Field(
         None,
-        description="Дали се нуди во акредитацијата",
+        description=(
+            "Дали предметот сè уште може да се запише и полага по акредитацијата "
+            "(секоја акредитација ги деактивира предметите по семестри)"
+        ),
         examples=[True],
+    )
+    available_from: str | None = Field(
+        None,
+        description="Од кога може да се запише (YYYY-MM-DD)",
+        examples=["2023-10-01"],
+    )
+    available_until: str | None = Field(
+        None,
+        description="До кога може да се полага, последен рок (YYYY-MM-DD)",
+        examples=["2032-09-30"],
     )
     prerequisites: str | None = Field(
         None,
