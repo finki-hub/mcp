@@ -4,6 +4,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -124,6 +125,53 @@ def _load_snapshot(url: str) -> tuple[AnnouncementRecord, ...]:
     return tuple(records)
 
 
+def _snapshot_file(url: str, directory: str) -> Path | None:
+    if not directory:
+        return None
+    return Path(directory) / f"{urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1]}.json"
+
+
+def _save_snapshot(
+    path: Path, records: tuple[AnnouncementRecord, ...], fetched_at: datetime
+) -> None:
+    rows = [
+        {
+            "id": record.id,
+            "modified": record.modified.isoformat(),
+            "published": record.published.isoformat(),
+            "text": record.text,
+            "title": record.title,
+            "url": record.url,
+        }
+        for record in records
+    ]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".tmp")
+    partial.write_text(
+        json.dumps({"fetched_at": fetched_at.isoformat(), "records": rows}),
+        encoding="utf-8",
+    )
+    partial.replace(path)
+
+
+def _read_snapshot(path: Path) -> tuple[tuple[AnnouncementRecord, ...], datetime]:
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    records = tuple(
+        AnnouncementRecord(
+            id=row["id"],
+            title=row["title"],
+            text=row["text"],
+            published=date.fromisoformat(row["published"]),
+            modified=date.fromisoformat(row["modified"]),
+            url=row["url"],
+            title_words=frozenset(normalized_words(row["title"])),
+            body_words=frozenset(normalized_words(row["text"])),
+        )
+        for row in saved["records"]
+    )
+    return records, datetime.fromisoformat(saved["fetched_at"])
+
+
 class AnnouncementSnapshotCache:
     def __init__(
         self,
@@ -132,8 +180,14 @@ class AnnouncementSnapshotCache:
         *,
         background: bool = True,
         url: str | None = None,
+        snapshot_dir: str | None = None,
     ) -> None:
         self._url = url or _settings.FINKI_ANNOUNCEMENTS_API_URL
+        # The last good snapshot on disk, served when FINKI is down after a restart.
+        self._file = _snapshot_file(
+            self._url,
+            _settings.SNAPSHOT_DIR if snapshot_dir is None else snapshot_dir,
+        )
         self._ttl = ttl
         self._retry_delay = retry_delay
         self._background = background
@@ -176,17 +230,37 @@ class AnnouncementSnapshotCache:
             records = _load_snapshot(self._url)
         except (httpx.HTTPError, ValueError) as error:
             logger.warning("Failed to refresh announcements: %s", error)
+            saved = self._read_saved()
             with self._lock:
                 # Back off so a failing upstream is not hit on every call.
                 self._retry_after = time.monotonic() + self._retry_delay
                 self._failed = True
+                if self._records is None and saved is not None:
+                    self._records, self._fetched_at = saved
             return
+        fetched_at = datetime.now(UTC)
         with self._lock:
             self._records = records
-            self._fetched_at = datetime.now(UTC)
+            self._fetched_at = fetched_at
             self._timestamp = time.monotonic()
             self._failed = False
         logger.info("Refreshed announcements snapshot")
+        if self._file is not None:
+            try:
+                _save_snapshot(self._file, records, fetched_at)
+            except OSError as error:
+                logger.warning("Failed to save %s: %s", self._file, error)
+
+    def _read_saved(
+        self,
+    ) -> tuple[tuple[AnnouncementRecord, ...], datetime] | None:
+        if self._file is None or not self._file.exists():
+            return None
+        try:
+            return _read_snapshot(self._file)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logger.warning("Failed to read %s: %s", self._file, error)
+            return None
 
     def _refresh_and_release(self) -> None:
         try:

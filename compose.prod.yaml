@@ -14,9 +14,15 @@ services:
       DIRECTUS_URL: ${DIRECTUS_URL:-https://data.finki-hub.com}
       POSTHOG_KEY: ${POSTHOG_KEY:-}
       POSTHOG_HOST: ${POSTHOG_HOST:-https://eu.i.posthog.com}
+      SNAPSHOT_DIR: /app/data
     image: ghcr.io/finki-hub/mcp-local:latest
     networks:
       - finki_stack
     ports:
       - "8808:8808"
     restart: unless-stopped
+    volumes:
+      - snapshots:/app/data
+
+volumes:
+  snapshots:
