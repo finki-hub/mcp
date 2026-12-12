@@ -3,6 +3,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 
 import anyio
 import httpx
@@ -329,6 +330,32 @@ def test_expired_snapshot_is_served_while_refreshing(
     assert elapsed < 1
     assert [match.id for match in while_refreshing.announcements] == [21633]
     assert while_refreshing.stale is False
+
+
+def test_restart_while_finki_is_down_serves_saved_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        announcements_client,
+        "_snapshot_cache",
+        AnnouncementSnapshotCache(snapshot_dir=str(tmp_path)),
+    )
+    upstream = _use(monkeypatch, _snapshot(_ORIGINAL))
+    fresh = search_announcements(query="упис")
+
+    # A new process: nothing in memory, and FINKI does not answer.
+    monkeypatch.setattr(
+        announcements_client,
+        "_snapshot_cache",
+        AnnouncementSnapshotCache(snapshot_dir=str(tmp_path)),
+    )
+    upstream.failing = True
+    restarted = search_announcements(query="упис")
+
+    assert (tmp_path / "announcement.json").exists()
+    assert restarted.stale is True
+    assert restarted.fetched_at == fresh.fetched_at
+    assert restarted.announcements == fresh.announcements
 
 
 def test_cold_failure_raises_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     FINKI_EVENTS_API_URL: str = "https://finki.ukim.mk/wp-json/wp/v2/event"
     FINKI_JOBS_API_URL: str = "https://finki.ukim.mk/wp-json/wp/v2/jobs-and-internships"
     CHAT_BOT_API_URL: str = "http://api:8880"
+    # Where the last good FINKI board snapshots are kept across restarts; empty keeps
+    # them only in memory.
+    SNAPSHOT_DIR: str = ""
 
     APP_REVISION: str = ""
 
