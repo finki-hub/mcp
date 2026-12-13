@@ -28,6 +28,7 @@ from app.schemas.course import (
 from app.schemas.course_details import CourseDetails, CourseInclude
 from app.schemas.defense import DiplomaResult, MasterResult
 from app.schemas.leadership import Leadership, LeadershipBody
+from app.schemas.partner import Partner, PartnerTier
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.schedule import Schedule
 from app.schemas.session import ExamSessionScheduleFile
@@ -56,6 +57,7 @@ from app.tools.course_details import get_course
 from app.tools.diploma import get_diploma
 from app.tools.leadership import get_leadership
 from app.tools.master import get_master
+from app.tools.partner import list_partners
 from app.tools.room import DEFAULT_ROOM_LIMIT, get_room_data, list_rooms
 from app.tools.schedule import schedule
 from app.tools.session import DEFAULT_SESSION_LIMIT, list_exam_session_schedules
@@ -962,6 +964,50 @@ def make_app(settings: Settings) -> MCPServer:
     ) -> Annotated[CallToolResult, Leadership]:
         result = await anyio.to_thread.run_sync(lambda: get_leadership(body, year))
         return compact_result(result)
+
+    @mcp.tool(
+        name="list_partners",
+        description=(
+            "Враќа ги тековните партнери на ФИНКИ (компании, стартапи, јавни "
+            "институции и невладини организации) од страницата „Партнерства“, по "
+            "редоследот на страницата: име, ниво на партнерство и веб-страница. "
+            "Компанија станува партнер со потпишување меморандум (индустриски "
+            "соработник, основен, сребрен или златен) испратен на "
+            "sorabotka@finki.ukim.mk; детали: "
+            "https://finki.ukim.mk/za-nas/administracija-i-dokumenti/partnerstva/. "
+            "Огласи за пракса и работа: `search_announcements` со „работа и пракса“."
+        ),
+        annotations=ToolAnnotations(
+            title="Партнери на ФИНКИ",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_partners")
+    async def list_partners_tool(
+        tier: Annotated[
+            PartnerTier | None,
+            Field(
+                description=(
+                    "Ниво: supported_by, gold (златни), silver (сребрени), basic "
+                    "(партнери), startup, public_institution (јавни институции), ngo "
+                    "(невладини организации) или industrial (индустриски соработници)."
+                ),
+                examples=["gold"],
+            ),
+        ] = None,
+        query: Annotated[
+            str | None,
+            Field(
+                description="Дел од името на партнерот.",
+                examples=["Netcetera"],
+                max_length=128,
+            ),
+        ] = None,
+    ) -> list[Partner]:
+        return await anyio.to_thread.run_sync(lambda: list_partners(tier, query))
 
     @mcp.tool(
         name="get_course",
