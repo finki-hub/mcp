@@ -1,6 +1,5 @@
 from app.schemas.staff import (
     StaffMatch,
-    StaffPosition,
     StaffTitle,
 )
 from app.utils.http_client import get_staff
@@ -13,15 +12,16 @@ def _is_active(record: dict) -> bool:
 def list_staff(
     active: bool | None = None,
     title: StaffTitle | None = None,
-    position: StaffPosition | None = None,
+    position: str | None = None,
 ) -> list[StaffMatch]:
+    needle = position.strip().casefold() if position else ""
     matches: list[StaffMatch] = []
     for record in get_staff():
         if active is not None and _is_active(record) != active:
             continue
         if title is not None and record.get("title") != title:
             continue
-        if position is not None and record.get("position") != position:
+        if needle and needle not in (record.get("position") or "").casefold():
             continue
 
         matches.append(

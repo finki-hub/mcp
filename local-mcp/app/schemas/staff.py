@@ -14,16 +14,6 @@ class StaffTitle(StrEnum):
     ENGINEER = "дипл. инж."
 
 
-class StaffPosition(StrEnum):
-    FULL_PROFESSOR = "Редовен професор"
-    ASSOCIATE_PROFESSOR = "Вонреден професор"
-    DOCENT = _DOCENT
-    ASSISTANT = "Асистент докторанд"
-    DEMONSTRATOR = "Демонстратор"
-    ICT_ADVISOR = "Советник во одделение за ИКТ"
-    SECRETARY = "Секретар"
-
-
 class StaffMatch(PrunedModel):
     name: str = Field(
         ...,
