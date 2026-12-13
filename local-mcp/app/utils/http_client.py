@@ -1,5 +1,7 @@
 """# noqa: SIZE_OK - frozen plan/F4 scope keeps legacy and streamed caches in this module."""
 
+import hashlib
+import json
 import logging
 import threading
 import time
@@ -8,6 +10,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import Final, Literal, Protocol
 
 import anyio
@@ -21,6 +24,7 @@ from app.utils.settings import Settings
 logger = logging.getLogger(__name__)
 
 _CACHE_TTL = 3600  # 1 hour in seconds
+_RETRY_DELAY: Final = 60
 _STREAM_CHUNK_SIZE: Final = 65536
 _STREAM_BYTE_LIMIT: Final = 16 * 1024 * 1024
 _STREAM_ITEM_LIMIT: Final = 10_000
@@ -33,7 +37,10 @@ _settings = Settings()
 class _JsonCache[JsonDocument]:
     """
     Time-bounded in-memory cache for a single upstream JSON document. On a
-    failed refresh, the stale cache is returned when available.
+    failed refresh, the stale cache is returned when available, and the next
+    attempt waits a minute so an outage does not stall every call. With
+    `SNAPSHOT_DIR` set, the last good document is also kept on disk, so a
+    restart during an outage still has it.
     """
 
     def __init__(self, filename: str, base_url: str) -> None:
@@ -54,12 +61,47 @@ class _JsonCache[JsonDocument]:
             self._data = response.json()
             self._timestamp = now
             logger.info("Refreshed %s", url)
+            self._save(response.content)
         except Exception:
             logger.exception("Failed to fetch %s", url)
             if self._data is None:
+                self._data = self._read_saved()
+            if self._data is None:
                 raise
+            self._timestamp = now - _CACHE_TTL + _RETRY_DELAY
 
         return self._data
+
+    def _snapshot_file(self) -> Path | None:
+        directory = _settings.SNAPSHOT_DIR
+        if not directory:
+            return None
+        key = hashlib.sha256(f"{self._base_url}|{self._filename}".encode()).hexdigest()
+        return Path(directory) / "json" / f"{key}.json"
+
+    def _save(self, body: bytes) -> None:
+        path = self._snapshot_file()
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".tmp")
+            partial.write_bytes(body)
+            partial.replace(path)
+        except OSError:
+            logger.warning("Could not save %s", self._filename, exc_info=True)
+
+    def _read_saved(self) -> JsonDocument | None:
+        path = self._snapshot_file()
+        if path is None or not path.is_file():
+            return None
+        try:
+            data: JsonDocument = json.loads(path.read_bytes())
+        except OSError, ValueError:
+            logger.warning("Could not read the saved %s", self._filename)
+            return None
+        logger.warning("Serving the saved copy of %s", self._filename)
+        return data
 
 
 type _JsonScalar = bool | int | float | Decimal | str | None
