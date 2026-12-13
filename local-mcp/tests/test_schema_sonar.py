@@ -8,7 +8,7 @@ from app.schemas.course import (
     CourseStatus,
 )
 from app.schemas.room import Room, RoomData, RoomLocation, RoomMatch, RoomType
-from app.schemas.staff import StaffMatch, StaffPosition, StaffProfile
+from app.schemas.staff import StaffMatch, StaffProfile
 
 
 @pytest.mark.parametrize("model", [Room, RoomMatch, RoomData])
@@ -73,5 +73,4 @@ def test_enum_values_unchanged() -> None:
     assert RoomType("Амфитеатар") is RoomType.AMPHITHEATER
     assert RoomType("Кабинет") is RoomType.CABINET
     assert RoomLocation("Анекс на ФЕИТ") is RoomLocation.FEIT_ANNEX
-    assert StaffPosition("Доцент") is StaffPosition.DOCENT
     assert CourseStatus("изборен") is CourseStatus.ELECTIVE

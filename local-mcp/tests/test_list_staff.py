@@ -1,0 +1,38 @@
+from unittest.mock import patch
+
+from app.tools.staff import list_staff
+
+_RECORDS = [
+    {"name": "А", "title": "д-р", "position": "Редовен професор", "active": True},
+    {"name": "Б", "title": "", "position": "Одделение за ИКТ", "active": True},
+    {
+        "name": "В",
+        "title": "дипл. инж.",
+        "position": "Советник во одделение за ИКТ",
+        "active": True,
+    },
+    {
+        "name": "Г",
+        "title": "",
+        "position": "Одделение за студентски прашања",
+        "active": False,
+    },
+]
+
+
+def _names(**kwargs: object) -> list[str]:
+    with patch("app.tools.staff.get_staff", return_value=_RECORDS):
+        return [m.name for m in list_staff(**kwargs)]
+
+
+def test_position_matches_part_of_department_ignoring_case() -> None:
+    assert _names(position="  икт ") == ["Б", "В"]
+
+
+def test_position_combines_with_other_filters() -> None:
+    assert _names(position="студентски прашања", active=True) == []
+    assert _names(position="студентски прашања") == ["Г"]
+
+
+def test_blank_position_does_not_filter() -> None:
+    assert len(_names(position=" ")) == len(_RECORDS)

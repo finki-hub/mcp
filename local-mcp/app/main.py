@@ -33,7 +33,6 @@ from app.schemas.schedule import Schedule
 from app.schemas.session import ExamSessionScheduleFile
 from app.schemas.staff import (
     StaffMatch,
-    StaffPosition,
     StaffTitle,
 )
 from app.schemas.staff_details import StaffDetails, StaffInclude
@@ -846,10 +845,19 @@ def make_app(settings: Settings) -> MCPServer:
             ),
         ] = None,
         position: Annotated[
-            StaffPosition | None,
+            str | None,
             Field(
-                description="Позиција на вработениот.",
-                examples=["Редовен професор"],
+                description=(
+                    "Дел од позицијата или одделението на вработениот, без "
+                    "разлика на големи и мали букви. Наставен кадар: Редовен "
+                    "професор, Вонреден професор, Доцент, Асистент докторанд, "
+                    "Демонстратор, Надворешен соработник, Визитинг професор, "
+                    "Професор во пензија. Ненаставен кадар е по одделение: "
+                    "Одделение за студентски прашања, Одделение за ИКТ, "
+                    "Одделение за правни и општи работи, Одделение за "
+                    "финансиско, сметководствено и материјално работење."
+                ),
+                examples=["Редовен професор", "студентски прашања", "ИКТ"],
             ),
         ] = None,
     ) -> list[StaffMatch]:
