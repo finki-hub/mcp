@@ -1,0 +1,41 @@
+import pytest
+
+from app.schemas.partner import PartnerTier
+from app.tools import partner as partner_tools
+from app.tools.partner import list_partners
+
+_ROWS: list[dict[str, str | None]] = [
+    {"name": "A1", "tier": "supported_by", "website": "https://a1.mk"},
+    {"name": "Валтек", "tier": "gold", "website": None},
+    {"name": "Netcetera", "tier": "silver", "website": "https://www.netcetera.com"},
+]
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    seen: list[dict] = []
+
+    def fake(collection: str, params: dict) -> list[dict]:
+        assert collection == "partners"
+        seen.append(params)
+        tier = params.get("filter[tier][_eq]")
+        return [row for row in _ROWS if tier in (None, row["tier"])]
+
+    monkeypatch.setattr(partner_tools, "get_directus_items", fake)
+    return seen
+
+
+def test_lists_all_partners_in_page_order(calls: list[dict]) -> None:
+    partners = list_partners()
+    assert [p.name for p in partners] == ["A1", "Валтек", "Netcetera"]
+    assert calls[0]["sort"] == "sort"
+    assert partners[1].website is None
+
+
+def test_filters_by_tier_in_directus(calls: list[dict]) -> None:
+    assert [p.name for p in list_partners(tier=PartnerTier.GOLD)] == ["Валтек"]
+    assert calls[0]["filter[tier][_eq]"] == "gold"
+
+
+def test_query_matches_part_of_the_name_ignoring_case(calls: list[dict]) -> None:
+    assert [p.name for p in list_partners(query=" NETC ")] == ["Netcetera"]
