@@ -28,7 +28,17 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
 _THESIS_TABLES = {
     ThesisKind.BACHELOR: ("bachelor_theses", "bachelor_thesis_staff"),
     ThesisKind.MASTER: ("master_theses", "master_thesis_staff"),
+    ThesisKind.DOCTORAL: ("doctoral_dissertations", "doctoral_dissertations"),
 }
+
+
+def _mentoring(kind: ThesisKind) -> tuple[str, str, dict[str, str | int]]:
+    """Where a kind's mentorships are counted: table, staff field, filters."""
+    _theses, staff_table = _THESIS_TABLES[kind]
+    if kind == ThesisKind.DOCTORAL:
+        # A dissertation names its mentor itself, with no committee table.
+        return staff_table, "mentor", {}
+    return staff_table, "staff", {"filter[role][_eq]": "mentor"}
 
 
 def _number(value: object) -> int:
@@ -114,20 +124,21 @@ def _top_courses(academic_year: str | None, limit: int) -> Stats:
 def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
     per_year: dict[int, Counter[str]] = {}
     for each in [kind] if kind else list(ThesisKind):
-        theses, staff_table = _THESIS_TABLES[each]
+        theses, _staff_table = _THESIS_TABLES[each]
         if staff_id is None:
             rows = get_directus_items(
                 theses,
                 {_COUNT: "id", _GROUP_BY: "year", "limit": -1},
             )
         else:
+            table, field, filters = _mentoring(each)
             rows = get_directus_items(
-                staff_table,
+                table,
                 {
                     _COUNT: "id",
                     _GROUP_BY: "year",
-                    "filter[staff][_eq]": staff_id,
-                    "filter[role][_eq]": "mentor",
+                    f"filter[{field}][_eq]": staff_id,
+                    **filters,
                     "limit": -1,
                 },
             )
@@ -150,19 +161,19 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
 def _top_mentors(kind: ThesisKind | None, year: int | None, limit: int) -> Stats:
     per_staff: dict[int, Counter[str]] = {}
     for each in [kind] if kind else list(ThesisKind):
-        _theses, staff_table = _THESIS_TABLES[each]
+        table, field, filters = _mentoring(each)
         params: dict[str, str | int] = {
             _COUNT: "id",
-            _GROUP_BY: "staff",
-            "filter[role][_eq]": "mentor",
+            _GROUP_BY: field,
+            **filters,
             "limit": -1,
         }
         if year is not None:
             params["filter[year][_eq]"] = year
-        for row in get_directus_items(staff_table, params):
-            if row.get("staff") is not None:
+        for row in get_directus_items(table, params):
+            if row.get(field) is not None:
                 count = _number((row.get("count") or {}).get("id"))
-                per_staff.setdefault(row["staff"], Counter())[each.value] += count
+                per_staff.setdefault(row[field], Counter())[each.value] += count
     names = _names("staff")
     total, top = _ranked(
         [

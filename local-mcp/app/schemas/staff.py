@@ -92,3 +92,13 @@ class StaffProfile(BaseModel):
         None,
         description="Линк до фотографијата од профилот на ФИНКИ",
     )
+    doctoral_mentor: bool | None = Field(
+        None,
+        description="Дали е акредитиран ментор на докторски студии",
+        examples=[True],
+    )
+    openalex: list[str] | None = Field(
+        None,
+        description="Профили на OpenAlex со неговите публикации",
+        examples=[["https://openalex.org/A5023888391"]],
+    )
