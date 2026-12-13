@@ -44,7 +44,10 @@ class ThesisRoleCounts(PrunedModel):
 class MentoredThesis(PrunedModel):
     kind: str = Field(
         ...,
-        description="bachelor (дипломска) или master (магистерска)",
+        description=(
+            "bachelor (дипломска), master (магистерска) или doctoral (докторска "
+            "дисертација)"
+        ),
         examples=["bachelor"],
     )
     title: str = Field(..., description="Наслов на трудот")
@@ -56,6 +59,11 @@ class MentoredThesis(PrunedModel):
 class StaffTheses(PrunedModel):
     bachelor: ThesisRoleCounts = Field(..., description="Дипломски работи по улога")
     master: ThesisRoleCounts = Field(..., description="Магистерски трудови по улога")
+    doctoral: int = Field(
+        0,
+        description="Одбранети докторски дисертации каде е ментор",
+        examples=[4],
+    )
     recent_mentored: list[MentoredThesis] | None = Field(
         None,
         description="Најновите трудови каде е ментор (до 5); целосно со `find_theses`",
@@ -105,7 +113,7 @@ class StaffDetails(PrunedModel):
     )
     theses: StaffTheses | None = Field(
         None,
-        description="Менторства и комисии (со `theses`)",
+        description="Менторства и комисии, и докторски менторства (со `theses`)",
     )
     programs: list[CoordinatedProgram] | None = Field(
         None,

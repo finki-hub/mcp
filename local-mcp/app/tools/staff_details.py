@@ -27,9 +27,23 @@ from app.utils.http_client import get_directus_items
 
 _PROFILE_FIELDS = (
     "id,name,title,position,active,email,cabinet,consultations,courses,profile,"
-    "photo,bio"
+    "photo,bio,doctoral_mentor"
 )
 _RECENT_MENTORED = 5
+_BY_STAFF = "filter[staff][_eq]"
+
+
+def _openalex(staff_id: int) -> list[str] | None:
+    rows = get_directus_items(
+        "staff_openalex_profiles",
+        {
+            "fields": "openalex_id",
+            _BY_STAFF: staff_id,
+            "sort": "openalex_id",
+            "limit": -1,
+        },
+    )
+    return [f"https://openalex.org/{row['openalex_id']}" for row in rows] or None
 
 
 def _profile(record: dict) -> StaffProfile:
@@ -43,6 +57,8 @@ def _profile(record: dict) -> StaffProfile:
         courses=record.get("courses") or None,
         profile=record.get("profile") or None,
         photo=record.get("photo") or None,
+        doctoral_mentor=record.get("doctoral_mentor"),
+        openalex=_openalex(record["id"]),
     )
 
 
@@ -51,7 +67,7 @@ def _teaching(staff_id: int, timetable_id: int) -> list[TaughtCourse]:
         "course_teaching",
         {
             "fields": "role,periods,course.name",
-            "filter[staff][_eq]": staff_id,
+            _BY_STAFF: staff_id,
             "filter[timetable][_eq]": timetable_id,
             "limit": -1,
         },
@@ -71,7 +87,7 @@ def _thesis_rows(collection: str, staff_id: int, date: str) -> list[dict]:
         collection,
         {
             "fields": f"role,year,thesis.id,thesis.title,thesis.status,thesis.student_name,thesis.{date}",
-            "filter[staff][_eq]": staff_id,
+            _BY_STAFF: staff_id,
             "limit": -1,
         },
     )
@@ -105,18 +121,34 @@ def _mentored(
     ]
 
 
+def _dissertations(staff_id: int) -> list[dict]:
+    # A dissertation names only its mentor; shaped like a committee row.
+    rows = get_directus_items(
+        "doctoral_dissertations",
+        {
+            "fields": "title,student_name,year,presented",
+            "filter[mentor][_eq]": staff_id,
+            "limit": -1,
+        },
+    )
+    return [{"role": "mentor", "year": row.get("year"), "thesis": row} for row in rows]
+
+
 def _theses(staff_id: int) -> StaffTheses:
     bachelor = _thesis_rows("bachelor_thesis_staff", staff_id, "submitted")
     master = _thesis_rows("master_thesis_staff", staff_id, "presented")
+    doctoral = _dissertations(staff_id)
     mentored = sorted(
         _mentored("bachelor", bachelor, "submitted")
-        + _mentored("master", master, "presented"),
+        + _mentored("master", master, "presented")
+        + _mentored("doctoral", doctoral, "presented"),
         key=lambda pair: pair[0],
         reverse=True,
     )
     return StaffTheses(
         bachelor=_counts(bachelor),
         master=_counts(master),
+        doctoral=len(doctoral),
         recent_mentored=[thesis for _date, thesis in mentored[:_RECENT_MENTORED]]
         or None,
     )

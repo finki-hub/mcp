@@ -39,6 +39,18 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
             if collection == "bachelor_theses"
             else [{"year": 2026, "count": {"id": "40"}}]
         )
+    if collection == "doctoral_dissertations" and "filter[mentor][_eq]" in params:
+        assert params["filter[mentor][_eq]"] == 24
+        assert params["groupBy[]"] == "year"
+        return [{"year": 2026, "count": {"id": "1"}}]
+    if collection == "doctoral_dissertations" and params["groupBy[]"] == "year":
+        return [{"year": 2026, "count": {"id": "2"}}]
+    if collection == "doctoral_dissertations":
+        assert "filter[role][_eq]" not in params
+        return [
+            {"mentor": 24, "count": {"id": "2"}},
+            {"mentor": None, "count": {"id": "1"}},
+        ]
     if collection == "bachelor_thesis_staff" and params["groupBy[]"] == "year":
         assert params["filter[staff][_eq]"] == 24
         return [{"year": 2026, "count": {"id": "8"}}]
@@ -84,7 +96,7 @@ def test_theses_per_year_newest_first_with_kinds() -> None:
     result = stats(StatsMetric.THESES_PER_YEAR)
 
     assert [(r.label, r.value, r.parts) for r in result.rows or []] == [
-        ("2026", 567, {"bachelor": 527, "master": 40}),
+        ("2026", 569, {"bachelor": 527, "master": 40, "doctoral": 2}),
         ("2025", 680, {"bachelor": 680}),
     ]
 
@@ -94,7 +106,7 @@ def test_theses_per_year_of_one_mentor() -> None:
 
     assert result.scope == "Весна Димитрова"
     assert result.unit == "трудови како ментор"
-    assert [(r.label, r.value) for r in result.rows or []] == [("2026", 11)]
+    assert [(r.label, r.value) for r in result.rows or []] == [("2026", 12)]
 
 
 def test_top_mentors_across_kinds() -> None:
@@ -103,7 +115,7 @@ def test_top_mentors_across_kinds() -> None:
     assert result.scope == "2026"
     assert [(r.label, r.value) for r in result.rows or []] == [
         ("Ристе Стојанов", 32),
-        ("Весна Димитрова", 12),
+        ("Весна Димитрова", 14),
     ]
     only_master = stats(StatsMetric.TOP_MENTORS, kind=ThesisKind.MASTER)
     assert [r.label for r in only_master.rows or []] == ["Весна Димитрова"]

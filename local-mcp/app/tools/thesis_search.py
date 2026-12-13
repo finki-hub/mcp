@@ -10,22 +10,46 @@ from app.tools.directus_lookup import find_staff
 from app.utils.http_client import get_directus_items
 from app.utils.query_matcher import resolve_query, transliterate_and_normalize
 
-# Bachelor's and master's theses from Directus, searched by any staff member
-# of the committee (each name matched to staff by the thesis import), role,
-# year and title.
+# Bachelor's and master's theses and doctoral dissertations from Directus,
+# searched by any staff member of the committee (each name matched to staff
+# by the thesis import), role, year and title. A dissertation names only its
+# mentor, so a staff member is found on one only as its mentor.
 
 DEFAULT_THESIS_LIMIT = 20
 
 _ROLES = {role.value for role in ThesisRole}
 
 # Per kind: the theses, their staff table and the date each one carries.
-_KINDS = {
+_KINDS: dict[ThesisKind, tuple[str, str | None, str]] = {
     ThesisKind.BACHELOR: ("bachelor_theses", "bachelor_thesis_staff", "submitted"),
     ThesisKind.MASTER: ("master_theses", "master_thesis_staff", "presented"),
+    ThesisKind.DOCTORAL: ("doctoral_dissertations", None, "presented"),
 }
 
 
+def _dissertations() -> list[dict]:
+    rows = get_directus_items(
+        "doctoral_dissertations",
+        {
+            "fields": "id,title,student_name,mentor.id,mentor.name,mentor_name,year,"
+            "presented",
+            "limit": -1,
+        },
+    )
+    # The mentor's staff name, or the name as written when they are not staff.
+    return [
+        {
+            **row,
+            "mentor_id": (row.get("mentor") or {}).get("id"),
+            "mentor": (row.get("mentor") or {}).get("name") or row.get("mentor_name"),
+        }
+        for row in rows
+    ]
+
+
 def _theses(kind: ThesisKind) -> list[dict]:
+    if kind == ThesisKind.DOCTORAL:
+        return _dissertations()
     collection, _staff, date = _KINDS[kind]
     return get_directus_items(
         collection,
@@ -36,8 +60,16 @@ def _theses(kind: ThesisKind) -> list[dict]:
     )
 
 
-def _staff_roles(kind: ThesisKind, staff_id: int) -> dict[int, ThesisRole]:
+def _staff_roles(
+    kind: ThesisKind, staff_id: int, theses: list[dict]
+) -> dict[int, ThesisRole]:
     _collection, staff_collection, _date = _KINDS[kind]
+    if staff_collection is None:
+        return {
+            thesis["id"]: ThesisRole.MENTOR
+            for thesis in theses
+            if thesis.get("mentor_id") == staff_id
+        }
     rows = get_directus_items(
         staff_collection,
         {"fields": "thesis,role", "filter[staff][_eq]": staff_id, "limit": -1},
@@ -121,8 +153,8 @@ def _checked_kind(
         return None, "Улогата се задава заедно со вработен."
     if role == ThesisRole.PRESIDENT:
         # Only a master's committee has a president.
-        if kind == ThesisKind.BACHELOR:
-            return None, "Дипломските работи немаат претседател на комисија."
+        if kind not in {None, ThesisKind.MASTER}:
+            return None, "Само магистерските трудови имаат претседател на комисија."
         return ThesisKind.MASTER, None
     return kind, None
 
@@ -162,7 +194,7 @@ def _matches(
 ) -> list[tuple[tuple[int, str], ThesisMatch]]:
     matches: list[tuple[tuple[int, str], ThesisMatch]] = []
     for each, rows in theses.items():
-        roles = _staff_roles(each, staff_id) if staff_id is not None else None
+        roles = _staff_roles(each, staff_id, rows) if staff_id is not None else None
         _collection, _staff, date = _KINDS[each]
         for thesis in rows:
             held = roles.get(thesis["id"]) if roles is not None else None

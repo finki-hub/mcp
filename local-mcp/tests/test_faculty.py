@@ -80,6 +80,8 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         return [_PROFILE]
     if collection == "institutes":
         return _INSTITUTES
+    if collection == "staff_openalex_profiles":
+        return []
     return _CENTERS
 
 

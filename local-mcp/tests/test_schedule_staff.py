@@ -29,6 +29,7 @@ _PROFILE = {
     "consultations": None,
     "courses": None,
     "profile": None,
+    "doctoral_mentor": True,
 }
 _COURSES = [
     {
@@ -132,6 +133,18 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         ]
     if collection == "master_thesis_staff":
         return [{"role": "president", "year": 2026, "thesis": {"title": "М"}}]
+    if collection == "doctoral_dissertations":
+        assert params["filter[mentor][_eq]"] == 24
+        return [
+            {
+                "title": "Докторска",
+                "student_name": "Д. Докторанд",
+                "year": 2024,
+                "presented": "2024-05-10",
+            },
+        ]
+    if collection == "staff_openalex_profiles":
+        return [{"openalex_id": "A5000000001"}]
     if collection == "degree_programs":
         return [{"code": "BKK23_2", "name": "Безбедност, криптографија и кодирање"}]
     if collection in {"institutes", "faculty_centers", "faculty_body_members"}:
@@ -257,6 +270,8 @@ def test_get_staff_includes_only_what_is_asked() -> None:
 
     assert brief.staff is not None
     assert brief.staff.cabinet == "209"
+    assert brief.staff.doctoral_mentor is True
+    assert brief.staff.openalex == ["https://openalex.org/A5000000001"]
     assert brief.teaching is None
     assert brief.schedule is None
     assert brief.theses is None
@@ -272,7 +287,12 @@ def test_get_staff_with_everything() -> None:
     assert details.theses.bachelor.mentor == 2
     assert details.theses.bachelor.member == 1
     assert details.theses.master.president == 1
-    assert [t.title for t in details.theses.recent_mentored or []] == ["Нова", "Стара"]
+    assert details.theses.doctoral == 1
+    assert [(t.kind, t.title) for t in details.theses.recent_mentored or []] == [
+        ("bachelor", "Нова"),
+        ("bachelor", "Стара"),
+        ("doctoral", "Докторска"),
+    ]
     assert [p.code for p in details.programs or []] == ["BKK23_2"]
 
 

@@ -8,6 +8,7 @@ from app.schemas.base import PrunedModel
 class ThesisKind(StrEnum):
     BACHELOR = "bachelor"
     MASTER = "master"
+    DOCTORAL = "doctoral"
 
 
 class ThesisRole(StrEnum):
@@ -18,7 +19,11 @@ class ThesisRole(StrEnum):
 
 class ThesisMatch(PrunedModel):
     kind: ThesisKind = Field(
-        ..., description="bachelor (дипломска) или master (магистерска)"
+        ...,
+        description=(
+            "bachelor (дипломска), master (магистерска) или doctoral (докторска "
+            "дисертација)"
+        ),
     )
     title: str = Field(..., description="Наслов на трудот")
     student: str | None = Field(None, description="Студент", examples=["Ана Анова"])
@@ -31,7 +36,10 @@ class ThesisMatch(PrunedModel):
     year: int | None = Field(None, description="Година", examples=[2026])
     date: str | None = Field(
         None,
-        description="Датум на пријавување (дипломска) или презентација (магистерска)",
+        description=(
+            "Датум на пријавување (дипломска), презентација (магистерска) или "
+            "одбрана (докторска)"
+        ),
         examples=["2026-11-01"],
     )
     status: str | None = Field(None, description="Статус")

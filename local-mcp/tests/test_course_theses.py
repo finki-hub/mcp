@@ -122,6 +122,27 @@ _MASTER = [
     },
 ]
 
+_DOCTORAL = [
+    {
+        "id": 4,
+        "title": "Квантно отпорна криптографија",
+        "student_name": "Петар Петровски",
+        "mentor": {"id": 24, "name": "Весна Димитрова"},
+        "mentor_name": "Весна Димитрова",
+        "year": 2024,
+        "presented": "2024-05-10",
+    },
+    {
+        "id": 5,
+        "title": "Паралелни алгоритми",
+        "student_name": "Марија Маркова",
+        "mentor": None,
+        "mentor_name": "Надворешен Ментор",
+        "year": 2013,
+        "presented": "2013-03-15",
+    },
+]
+
 
 def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
     if collection == "staff":
@@ -166,6 +187,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
     return {
         "bachelor_theses": _BACHELOR,
         "master_theses": _MASTER,
+        "doctoral_dissertations": _DOCTORAL,
         "timetables": [{"id": 1, "title": "raspored"}],
         "timetable_slots": [],
     }[collection]
@@ -245,7 +267,25 @@ def test_theses_of_a_staff_member_across_kinds_newest_first() -> None:
         (ThesisKind.MASTER, "Криптографски хеш функции", ThesisRole.MENTOR),
         (ThesisKind.BACHELOR, "Веб апликација", ThesisRole.MEMBER),
         (ThesisKind.BACHELOR, "Блокчејн и паметни договори", ThesisRole.MENTOR),
+        (ThesisKind.DOCTORAL, "Квантно отпорна криптографија", ThesisRole.MENTOR),
     ]
+
+
+def test_dissertations_name_their_mentor_only() -> None:
+    mentor = find_theses(staff="Весна Димитрова", kind=ThesisKind.DOCTORAL)
+    member = find_theses(staff="Весна Димитрова", role=ThesisRole.MEMBER)
+    outside = find_theses(kind=ThesisKind.DOCTORAL, year=2013)
+
+    assert [t.title for t in mentor.items or []] == ["Квантно отпорна криптографија"]
+    assert ThesisKind.DOCTORAL not in {t.kind for t in member.items or []}
+    assert [(t.mentor, t.date) for t in outside.items or []] == [
+        ("Надворешен Ментор", "2013-03-15"),
+    ]
+    assert find_theses(
+        staff="Весна Димитрова",
+        role=ThesisRole.PRESIDENT,
+        kind=ThesisKind.DOCTORAL,
+    ).error
 
 
 def test_theses_by_role_kind_and_year() -> None:
