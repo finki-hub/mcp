@@ -20,19 +20,19 @@ _RECORDS = [
 ]
 
 
-def _names(**kwargs: object) -> list[str]:
+def _names(position: str | None, active: bool | None = None) -> list[str]:
     with patch("app.tools.staff.get_staff", return_value=_RECORDS):
-        return [m.name for m in list_staff(**kwargs)]
+        return [m.name for m in list_staff(active=active, position=position)]
 
 
 def test_position_matches_part_of_department_ignoring_case() -> None:
-    assert _names(position="  икт ") == ["Б", "В"]
+    assert _names("  икт ") == ["Б", "В"]
 
 
 def test_position_combines_with_other_filters() -> None:
-    assert _names(position="студентски прашања", active=True) == []
-    assert _names(position="студентски прашања") == ["Г"]
+    assert _names("студентски прашања", active=True) == []
+    assert _names("студентски прашања") == ["Г"]
 
 
 def test_blank_position_does_not_filter() -> None:
-    assert len(_names(position=" ")) == len(_RECORDS)
+    assert len(_names(" ")) == len(_RECORDS)
