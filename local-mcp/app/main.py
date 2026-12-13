@@ -864,7 +864,9 @@ def make_app(settings: Settings) -> MCPServer:
             "(предмети и неделни часови во најновиот главен распоред), `schedule` "
             "(неговите термини: ден, време, просторија, групи), `theses` (број на "
             "дипломски и магистерски по улога и најновите менторства), `programs` "
-            "(програми што ги координира) и `bio` (биографија: образование, "
+            "(програми што ги координира), `consultations` (претстојни термини за "
+            "консултации: датум, време, просторија или онлајн линк, пријавени "
+            "студенти, инструкции) и `bio` (биографија: образование, "
             "истражување). Вклучи само што ти треба."
         ),
         annotations=ToolAnnotations(
@@ -891,7 +893,10 @@ def make_app(settings: Settings) -> MCPServer:
         include: Annotated[
             list[StaffInclude] | None,
             Field(
-                description="Што да се вклучи: teaching, schedule, theses, programs, bio.",
+                description=(
+                    "Што да се вклучи: teaching, schedule, theses, programs, "
+                    "consultations, bio."
+                ),
                 examples=[["teaching", "schedule"]],
             ),
         ] = None,

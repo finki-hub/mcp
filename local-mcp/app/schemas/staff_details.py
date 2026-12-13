@@ -3,6 +3,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from app.schemas.base import PrunedModel
+from app.schemas.consultation import StaffConsultations
 from app.schemas.schedule import ScheduleEntry
 from app.schemas.staff import StaffProfile
 
@@ -13,6 +14,7 @@ class StaffInclude(StrEnum):
     THESES = "theses"
     PROGRAMS = "programs"
     BIO = "bio"
+    CONSULTATIONS = "consultations"
 
 
 class TaughtCourse(PrunedModel):
@@ -108,6 +110,10 @@ class StaffDetails(PrunedModel):
     programs: list[CoordinatedProgram] | None = Field(
         None,
         description="Студиски програми што ги координира (со `programs`)",
+    )
+    consultations: StaffConsultations | None = Field(
+        None,
+        description="Претстојни термини за консултации (со `consultations`)",
     )
     error: str | None = Field(
         None,

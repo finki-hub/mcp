@@ -18,6 +18,7 @@ from app.tools.schedule import (
     staff_ids,
     timetable_slots,
 )
+from app.utils.consultations_client import get_consultations
 from app.utils.http_client import get_directus_items
 
 # A staff member from Directus, with what the caller includes: the courses
@@ -187,4 +188,6 @@ def get_staff(
         details.theses = _theses(staff_id)
     if StaffInclude.PROGRAMS in wanted:
         details.programs = _programs(staff_id)
+    if StaffInclude.CONSULTATIONS in wanted:
+        details.consultations = get_consultations(record.get("consultations"))
     return details

@@ -1,19 +1,18 @@
 # FINKI HUB / MCP
 
-Model Context Protocol (MCP) servers for FCSE course management and public APIs.
+Model Context Protocol (MCP) server for FINKI Hub data.
 
 ## Structure
 
 - **`local-mcp/`** - Course management MCP server
-- **`public-mcp/`** - Submodule linking to [finki-public-apis](https://gitlab.finki.ukim.mk/wp/finki-public-apis)
 - **`data/`** - Course participants and staff JSON files
 
 ## Quick Start
 
-### Clone with submodules
+### Clone
 
 ```bash
-git clone --recurse-submodules https://github.com/finki-hub/mcp.git
+git clone https://github.com/finki-hub/mcp.git
 cd mcp
 ```
 
