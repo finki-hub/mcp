@@ -25,19 +25,20 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
     StatsMetric.TEACHING_LOAD: set(),
 }
 
-_THESIS_TABLES = {
+# Per kind: the theses and their committee table (a dissertation has none).
+_THESIS_TABLES: dict[ThesisKind, tuple[str, str | None]] = {
     ThesisKind.BACHELOR: ("bachelor_theses", "bachelor_thesis_staff"),
     ThesisKind.MASTER: ("master_theses", "master_thesis_staff"),
-    ThesisKind.DOCTORAL: ("doctoral_dissertations", "doctoral_dissertations"),
+    ThesisKind.DOCTORAL: ("doctoral_dissertations", None),
 }
 
 
 def _mentoring(kind: ThesisKind) -> tuple[str, str, dict[str, str | int]]:
     """Where a kind's mentorships are counted: table, staff field, filters."""
-    _theses, staff_table = _THESIS_TABLES[kind]
-    if kind == ThesisKind.DOCTORAL:
+    theses, staff_table = _THESIS_TABLES[kind]
+    if staff_table is None:
         # A dissertation names its mentor itself, with no committee table.
-        return staff_table, "mentor", {}
+        return theses, "mentor", {}
     return staff_table, "staff", {"filter[role][_eq]": "mentor"}
 
 
