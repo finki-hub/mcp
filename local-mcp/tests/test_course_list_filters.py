@@ -239,3 +239,16 @@ def test_credits_filter_matches_fractional_credits_within_accreditation(
     result = list_courses(credits=5.5, accreditation=AccreditationYear("2023"))
 
     assert [m.name for m in result.items] == ["Бази на податоци"]
+
+
+def test_credits_filter_works_without_other_filters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [
+        {**_COURSES[0], "2023-credits": "5.5"},
+        {**_COURSES[1], "2023-credits": "6"},
+    ]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+
+    assert [m.name for m in list_courses(credits=5.5).items] == [records[0]["name"]]
+    assert list_courses(credits=4).items == []
