@@ -80,7 +80,9 @@ class CourseCurriculum(PrunedModel):
         description="Име во оваа акредитација, ако е различно",
     )
     semester: int | None = Field(None, description="Семестар (1-8)", examples=[3])
-    credits: int | None = Field(None, description="ЕКТС кредити", examples=[6])
+    credits: int | float | None = Field(
+        None, description="ЕКТС кредити", examples=[6, 7.5]
+    )
     available: bool | None = Field(
         None,
         description=(
