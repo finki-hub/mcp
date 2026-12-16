@@ -481,7 +481,7 @@ def make_app(settings: Settings) -> MCPServer:
             "Враќа листа на предмети (име и кратенка) што ги задоволуваат зададените "
             "филтри (комбинирани со И). Сите филтри се опционални; користи ги за да "
             "добиеш кратка листа наместо сите предмети. Програма, статус, семестар и "
-            "тип на семестар се проверуваат заедно во рамки на една акредитација; "
+            "тип на семестар и кредити (`credits`, на пр. 5.5) се проверуваат заедно во рамки на една акредитација; "
             "предметот се вклучува ако барем една акредитација ги исполнува, а "
             "совпаднатите акредитации се прикажуваат со семестар. Филтрите за број на "
             "запишани студенти (`min_participants`, `max_participants`, "
@@ -540,6 +540,17 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description="Ограничи на конкретна акредитација.",
                 examples=["2018", "2023"],
+            ),
+        ] = None,
+        credits: Annotated[
+            float | None,
+            Field(
+                description=(
+                    "Број на ECTS кредити (може да е децимален, на пр. 5.5); само "
+                    "предмети со точно толку кредити во акредитацијата."
+                ),
+                examples=[6, 5.5],
+                ge=0,
             ),
         ] = None,
         tags: Annotated[
@@ -630,6 +641,7 @@ def make_app(settings: Settings) -> MCPServer:
                 semester=semester,
                 semester_type=semester_type,
                 accreditation=accreditation,
+                credits=credits,
                 tags=tags,
                 professors=professors,
                 assistants=assistants,

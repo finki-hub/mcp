@@ -191,6 +191,7 @@ class _AccreditationFilter(NamedTuple):
     semester: int | None
     semester_type: SemesterType | None
     accreditation: AccreditationYear | None
+    credits: float | None = None
 
     @property
     def reports(self) -> bool:
@@ -199,6 +200,7 @@ class _AccreditationFilter(NamedTuple):
             or self.status is not None
             or self.semester is not None
             or self.semester_type is not None
+            or self.credits is not None
         )
 
     @property
@@ -242,6 +244,8 @@ def _evaluate_accreditation(
     if filters.program is None and offered_match is not None:
         programs = _programs_summary(offered_match)
         offered_match = None
+    if filters.credits is not None and accreditation.credits != filters.credits:
+        matched = False
     matched = matched and _matches_semester(
         accreditation,
         filters.semester,
@@ -467,6 +471,7 @@ def list_courses(
     semester: int | None = None,
     semester_type: SemesterType | None = None,
     accreditation: AccreditationYear | None = None,
+    credits: float | None = None,
     tags: list[CourseTag] | None = None,
     professors: list[str] | None = None,
     assistants: list[str] | None = None,
@@ -510,6 +515,7 @@ def list_courses(
         semester,
         semester_type,
         accreditation,
+        credits,
     )
 
     matches: list[CourseMatch] = []
