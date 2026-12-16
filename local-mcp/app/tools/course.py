@@ -40,6 +40,15 @@ def _to_int(value: object, default: int = 0) -> int:
         return default
 
 
+def _to_credits(value: object) -> int | float:
+    # Some courses carry fractional ECTS credits, such as 7.5.
+    try:
+        credits = float(str(value))
+    except ValueError:
+        return 0
+    return int(credits) if credits.is_integer() else credits
+
+
 def _split_people(value: str | None) -> list[str]:
     if not value:
         return []
@@ -62,7 +71,9 @@ def _set_accreditation_field(
         accreditation.available_from = str(value) or None
     elif field == "available-until":
         accreditation.available_until = str(value) or None
-    elif field in {"credits", "level", "semester"}:
+    elif field == "credits":
+        accreditation.credits = _to_credits(value)
+    elif field in {"level", "semester"}:
         setattr(accreditation, field, _to_int(value))
     elif field == "prerequisite":
         setattr(accreditation, field, value or None)

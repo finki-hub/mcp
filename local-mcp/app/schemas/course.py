@@ -132,10 +132,10 @@ class Accreditation(BaseModel):
         description="Семестар (1–8)",
         examples=[1],
     )
-    credits: int | None = Field(
+    credits: int | float | None = Field(
         None,
         description="Број на ЕКТС кредити",
-        examples=[6],
+        examples=[6, 7.5],
     )
     prerequisite: str | None = Field(
         None,
