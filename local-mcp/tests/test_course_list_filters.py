@@ -1,6 +1,11 @@
 import pytest
 
-from app.schemas.course import CourseStatus, SemesterType, StudyProgram
+from app.schemas.course import (
+    AccreditationYear,
+    CourseStatus,
+    SemesterType,
+    StudyProgram,
+)
 from app.tools import course as course_tools
 from app.tools.course import list_courses
 
@@ -220,3 +225,30 @@ def test_masters_courses_are_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert "Data Science" not in names
     assert _COURSES[0]["name"] in names
+
+
+def test_credits_filter_matches_fractional_credits_within_accreditation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [
+        {**_COURSES[0], "2023-credits": "5.5"},
+        {**_COURSES[1], "2023-credits": "6"},
+        {**_COURSES[2], "2023-credits": "7.5"},
+    ]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+    result = list_courses(credits=5.5, accreditation=AccreditationYear("2023"))
+
+    assert [m.name for m in result.items] == ["Бази на податоци"]
+
+
+def test_credits_filter_works_without_other_filters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [
+        {**_COURSES[0], "2023-credits": "5.5"},
+        {**_COURSES[1], "2023-credits": "6"},
+    ]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+
+    assert [m.name for m in list_courses(credits=5.5).items] == [records[0]["name"]]
+    assert list_courses(credits=4).items == []
