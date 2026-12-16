@@ -147,6 +147,8 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         return [{"openalex_id": "A5000000001"}]
     if collection == "degree_programs":
         return [{"code": "BKK23_2", "name": "Безбедност, криптографија и кодирање"}]
+    if collection == "course_accreditation_staff":
+        return [{"course": {"name": "Криптографија"}, "generation": {"code": "2023"}}]
     if collection in {"institutes", "faculty_centers", "faculty_body_members"}:
         return []
     return {
@@ -294,6 +296,9 @@ def test_get_staff_with_everything() -> None:
         ("doctoral", "Докторска"),
     ]
     assert [p.code for p in details.programs or []] == ["BKK23_2"]
+    assert [
+        (row.accreditation, row.courses) for row in details.accreditation_courses or []
+    ] == [("2023", ["Криптографија"])]
 
 
 def test_get_staff_unknown_name() -> None:
