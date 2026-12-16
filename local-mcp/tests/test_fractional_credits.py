@@ -1,5 +1,7 @@
+import pytest
+
 from app.schemas.course_details import CourseCurriculum
-from app.tools.course import _build_course
+from app.tools.course import _build_course, _to_credits
 
 
 def test_list_courses_keeps_fractional_credits() -> None:
@@ -24,3 +26,25 @@ def test_course_curriculum_accepts_fractional_credits() -> None:
     assert (
         CourseCurriculum(accreditation="2023", credits=6).model_dump()["credits"] == 6
     )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("7.5", 7.5),
+        ("6", 6),
+        ("6.0", 6),
+        (5.5, 5.5),
+        ("", 0),
+        (None, 0),
+        ("нема", 0),
+        ("nan", 0),
+        ("inf", 0),
+        ("1e999", 0),
+        ("-3", 0),
+    ],
+)
+def test_to_credits(value: object, expected: float) -> None:
+    result = _to_credits(value)
+    assert result == expected
+    assert type(result) is type(expected)

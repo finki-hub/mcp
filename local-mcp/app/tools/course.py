@@ -1,3 +1,4 @@
+import math
 import re
 from typing import NamedTuple
 
@@ -45,6 +46,8 @@ def _to_credits(value: object) -> int | float:
     try:
         credits = float(str(value))
     except ValueError:
+        return 0
+    if not math.isfinite(credits) or credits < 0:
         return 0
     return int(credits) if credits.is_integer() else credits
 
