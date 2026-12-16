@@ -54,7 +54,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         return [s for s in _STAFF if s["id"] == staff_id] if staff_id else _STAFF
     if collection == "course_accreditation_staff":
         assert params["filter[generation][published][_eq]"] == "true"
-        return _ACCREDITATION_ROWS[params["filter[staff][_eq]"]]
+        return _ACCREDITATION_ROWS[int(params["filter[staff][_eq]"])]
     return []
 
 
