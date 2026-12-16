@@ -15,6 +15,7 @@ class StaffInclude(StrEnum):
     PROGRAMS = "programs"
     BIO = "bio"
     CONSULTATIONS = "consultations"
+    ACCREDITATION_COURSES = "accreditation_courses"
 
 
 class TaughtCourse(PrunedModel):
@@ -28,6 +29,15 @@ class TaughtCourse(PrunedModel):
         ...,
         description="Неделни часови на предметот во распоредот",
         examples=[4],
+    )
+
+
+class AccreditationCourses(PrunedModel):
+    accreditation: str = Field(..., description="Акредитација", examples=["2023"])
+    courses: list[str] = Field(
+        ...,
+        description="Предметите за кои акредитацијата го наведува како наставник",
+        examples=[["Криптографија", "Дискретна математика"]],
     )
 
 
@@ -118,6 +128,14 @@ class StaffDetails(PrunedModel):
     programs: list[CoordinatedProgram] | None = Field(
         None,
         description="Студиски програми што ги координира (со `programs`)",
+    )
+    accreditation_courses: list[AccreditationCourses] | None = Field(
+        None,
+        description=(
+            "Предметите за кои секоја акредитација (силабусот) го наведува како "
+            "наставник, најновата прва (со `accreditation_courses`). Тоа се "
+            "предвидените, не нужно тие што ги држи сега; за тековните `teaching`."
+        ),
     )
     consultations: StaffConsultations | None = Field(
         None,

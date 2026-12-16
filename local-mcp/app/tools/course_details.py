@@ -1,4 +1,5 @@
 from app.schemas.course_details import (
+    AccreditationTeachers,
     CourseCurriculum,
     CourseDetails,
     CourseDiscordChannel,
@@ -63,6 +64,12 @@ _INCLUDED_FIELDS: dict[CourseInclude, tuple[str, ...]] = {
         "degree_programs.semester",
         "degree_programs.group",
         "degree_programs.code",
+    ),
+    CourseInclude.ACCREDITATION_TEACHERS: (
+        "accreditation_staff.sort",
+        "accreditation_staff.staff.name",
+        "accreditation_staff.generation.code",
+        "accreditation_staff.generation.published",
     ),
     CourseInclude.DISCORD: (
         "discord_channels.discord_channel.channel",
@@ -167,6 +174,30 @@ def _programs(record: dict) -> list[CourseInProgram] | None:
     )
 
 
+def _accreditation_teachers(record: dict) -> list[AccreditationTeachers] | None:
+    # The teachers each published accreditation names, in its order.
+    rows: dict[str, list[tuple[int, str]]] = {}
+    for link in record.get("accreditation_staff") or []:
+        generation = link.get("generation")
+        staff = link.get("staff")
+        if not (
+            isinstance(generation, dict)
+            and generation.get("published")
+            and isinstance(staff, dict)
+        ):
+            continue
+        rows.setdefault(generation["code"], []).append(
+            (link.get("sort") or 0, staff["name"]),
+        )
+    return [
+        AccreditationTeachers(
+            accreditation=code,
+            staff=list(dict.fromkeys(name for _sort, name in sorted(names))),
+        )
+        for code, names in sorted(rows.items(), reverse=True)
+    ] or None
+
+
 def _channel_url(channel_id: str | None) -> str | None:
     return _DISCORD_CHANNEL_URL.format(channel_id) if channel_id else None
 
@@ -248,6 +279,8 @@ def _add_record_parts(
         details.unlocks = _unlocks(record) or None
     if CourseInclude.DISCORD in wanted:
         details.discord = _discord(record)
+    if CourseInclude.ACCREDITATION_TEACHERS in wanted:
+        details.accreditation_teachers = _accreditation_teachers(record)
 
 
 def _add_timetable_parts(

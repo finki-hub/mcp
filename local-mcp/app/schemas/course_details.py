@@ -16,6 +16,7 @@ class CourseInclude(StrEnum):
     PROGRAMS = "programs"
     UNLOCKS = "unlocks"
     DISCORD = "discord"
+    ACCREDITATION_TEACHERS = "accreditation_teachers"
 
 
 class CourseInProgram(PrunedModel):
@@ -128,6 +129,15 @@ class CourseTeacher(PrunedModel):
     periods: int = Field(..., description="Неделни часови", examples=[2])
 
 
+class AccreditationTeachers(PrunedModel):
+    accreditation: str = Field(..., description="Акредитација", examples=["2023"])
+    staff: list[str] = Field(
+        ...,
+        description="Наставниците што ги наведува акредитацијата за предметот",
+        examples=[["Весна Димитрова", "Александра Поповска Митровиќ"]],
+    )
+
+
 class CourseDetails(PrunedModel):
     name: str = Field(..., description="Име на предметот", examples=["Криптографија"])
     name_en: str | None = Field(None, description="Име на англиски")
@@ -200,6 +210,14 @@ class CourseDetails(PrunedModel):
             "Предметите чии предуслови го вклучуваат овој, по акредитација (со "
             "`unlocks`). Предусловот може да бара и други предмети („и“) или да "
             "нуди замена („или“)."
+        ),
+    )
+    accreditation_teachers: list[AccreditationTeachers] | None = Field(
+        None,
+        description=(
+            "Наставниците што ги наведува секоја акредитација (силабусот), "
+            "најновата прва (со `accreditation_teachers`). Тоа се предвидените "
+            "наставници, не нужно тие што го држат сега; за тековните `teaching`."
         ),
     )
     error: str | None = Field(None, description="Порака за грешка")

@@ -878,8 +878,9 @@ def make_app(settings: Settings) -> MCPServer:
             "менторства), `programs` "
             "(програми што ги координира), `consultations` (претстојни термини за "
             "консултации: датум, време, просторија или онлајн линк, пријавени "
-            "студенти, инструкции) и `bio` (биографија: образование, "
-            "истражување). Вклучи само што ти треба."
+            "студенти, инструкции), `bio` (биографија: образование, "
+            "истражување) и `accreditation_courses` (предметите за кои секоја "
+            "акредитација го наведува како наставник). Вклучи само што ти треба."
         ),
         annotations=ToolAnnotations(
             title="Вработен со предмети, распоред и трудови",
@@ -907,7 +908,7 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description=(
                     "Што да се вклучи: teaching, schedule, theses, programs, "
-                    "consultations, bio."
+                    "consultations, bio, accreditation_courses."
                 ),
                 examples=[["teaching", "schedule"]],
             ),
@@ -1021,8 +1022,9 @@ def make_app(settings: Settings) -> MCPServer:
             "`programs` (магистерски програми во кои е, со вид, семестар и група) и "
             "`unlocks` (предмети за кои е предуслов, т.е. што може да се запише "
             "потоа) и `discord` (линкови до каналите #чет и #материјали на "
-            "предметот на Discord). Опфаќа и магистерски предмети. Вклучи само "
-            "што ти треба."
+            "предметот на Discord) и `accreditation_teachers` (наставниците што ги "
+            "наведува секоја акредитација, и за предмети што не се во распоредот). "
+            "Опфаќа и магистерски предмети. Вклучи само што ти треба."
         ),
         annotations=ToolAnnotations(
             title="Предмет со акредитации, силабус и наставници",
@@ -1050,7 +1052,8 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description=(
                     "Што да се вклучи: curricula, syllabus, equivalencies, "
-                    "enrollments, teaching, schedule, programs, unlocks, discord."
+                    "enrollments, teaching, schedule, programs, unlocks, discord, "
+                    "accreditation_teachers."
                 ),
                 examples=[["curricula", "teaching"]],
             ),

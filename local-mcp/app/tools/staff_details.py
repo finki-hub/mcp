@@ -2,6 +2,7 @@ from collections import Counter
 
 from app.schemas.staff import StaffProfile
 from app.schemas.staff_details import (
+    AccreditationCourses,
     CoordinatedProgram,
     MentoredThesis,
     StaffDetails,
@@ -167,6 +168,31 @@ def _programs(staff_id: int) -> list[CoordinatedProgram]:
     return [CoordinatedProgram(code=row["code"], name=row["name"]) for row in rows]
 
 
+def _accreditation_courses(staff_id: int) -> list[AccreditationCourses] | None:
+    # The courses each published accreditation names them a teacher of.
+    rows = get_directus_items(
+        "course_accreditation_staff",
+        {
+            "fields": "course.name,generation.code",
+            _BY_STAFF: staff_id,
+            "filter[generation][published][_eq]": "true",
+            "limit": -1,
+        },
+    )
+    courses: dict[str, set[str]] = {}
+    for row in rows:
+        if isinstance(row.get("course"), dict) and isinstance(
+            row.get("generation"), dict
+        ):
+            courses.setdefault(row["generation"]["code"], set()).add(
+                row["course"]["name"],
+            )
+    return [
+        AccreditationCourses(accreditation=code, courses=sorted(names))
+        for code, names in sorted(courses.items(), reverse=True)
+    ] or None
+
+
 def _add_timetable_parts(
     details: StaffDetails, staff_id: int, wanted: set[StaffInclude]
 ) -> None:
@@ -222,4 +248,6 @@ def get_staff(
         details.programs = _programs(staff_id)
     if StaffInclude.CONSULTATIONS in wanted:
         details.consultations = get_consultations(record.get("consultations"))
+    if StaffInclude.ACCREDITATION_COURSES in wanted:
+        details.accreditation_courses = _accreditation_courses(staff_id)
     return details
