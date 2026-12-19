@@ -1,0 +1,110 @@
+from datetime import date
+
+import pytest
+
+from app.schemas.consultation import ConsultationSlot, StaffConsultations
+from app.tools import consultations as tools
+
+_PAGE = "https://consultations.finki.ukim.mk/display/"
+
+
+def _staff(
+    name: str, user: str, position: str = "Доцент", *, active: bool = True
+) -> dict:
+    return {
+        "name": name,
+        "active": active,
+        "position": position,
+        "consultations": _PAGE + user,
+    }
+
+
+def _slot(day: str, start: str = "10:00") -> ConsultationSlot:
+    return ConsultationSlot(date=day, start=start, end="12:00", location="Б1")
+
+
+_PAGES = {
+    "ana": StaffConsultations(url=_PAGE + "ana", slots=[_slot("2026-12-22")]),
+    "boris": StaffConsultations(
+        url=_PAGE + "boris",
+        slots=[_slot("2026-12-21", "12:00"), _slot("2026-12-21", "08:00")],
+    ),
+    "vera": StaffConsultations(url=_PAGE + "vera", slots=[_slot("2027-01-05")]),
+    "goce": StaffConsultations(
+        url=_PAGE + "goce",
+        slots=[_slot("2026-12-21"), _slot("2026-12-22"), _slot("2026-12-23")],
+    ),
+    "dime": StaffConsultations(url=_PAGE + "dime", error="Не е достапна."),
+}
+
+
+@pytest.fixture(autouse=True)
+def _data(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        tools,
+        "get_staff",
+        lambda: [
+            _staff("Ана", "ana", "Редовен професор"),
+            _staff("Борис", "boris"),
+            _staff("Вера", "vera"),
+            _staff("Горан", "goce"),
+            _staff("Диме", "dime"),
+            _staff("Ели", "eli", active=False),
+            {"name": "Жана", "active": True, "consultations": None},
+        ],
+    )
+    monkeypatch.setattr(
+        tools, "get_consultations", lambda url: _PAGES[url.rsplit("/", 1)[1]]
+    )
+
+    monkeypatch.setattr(tools, "_today", lambda: date(2026, 12, 21))
+
+
+def test_lists_slots_in_order_and_who_has_none() -> None:
+    result = tools.list_consultations(date_to=date(2026, 12, 22))
+
+    assert (result.date_from, result.date_to) == ("2026-12-21", "2026-12-22")
+    assert [
+        (entry.staff, [(slot.date, slot.start) for slot in entry.slots])
+        for entry in result.staff
+    ] == [
+        ("Борис", [("2026-12-21", "08:00"), ("2026-12-21", "12:00")]),
+        ("Горан", [("2026-12-21", "10:00"), ("2026-12-22", "10:00")]),
+        ("Ана", [("2026-12-22", "10:00")]),
+    ]
+    assert result.staff[0].slots[0].location == "Б1"
+    assert result.without_slots == ["Вера"]
+    assert result.unavailable == ["Диме"]
+    assert result.unknown is None
+
+
+def test_a_full_page_before_the_period_is_unknown() -> None:
+    result = tools.list_consultations(date(2026, 12, 28), date(2027, 1, 6))
+
+    assert [entry.staff for entry in result.staff] == ["Вера"]
+    assert result.unknown == ["Горан"]
+    assert result.without_slots == ["Ана", "Борис"]
+
+
+def test_filters_by_position() -> None:
+    result = tools.list_consultations(position="редовен")
+
+    assert [entry.staff for entry in result.staff] == ["Ана"]
+    assert result.without_slots is None
+
+
+def test_defaults_to_a_week_from_today() -> None:
+    result = tools.list_consultations(date_from=date(2026, 1, 1))
+
+    assert (result.date_from, result.date_to) == ("2026-12-21", "2026-12-27")
+
+
+@pytest.mark.parametrize(
+    ("date_from", "date_to"),
+    [(date(2026, 12, 23), date(2026, 12, 22)), (None, date(2027, 1, 4))],
+)
+def test_rejects_a_bad_period(date_from: date | None, date_to: date) -> None:
+    result = tools.list_consultations(date_from, date_to)
+
+    assert result.error
+    assert result.staff == []

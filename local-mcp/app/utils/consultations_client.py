@@ -31,7 +31,9 @@ _RETRY_DELAY: Final = 60
 _REQUEST_TIMEOUT: Final = 10.0
 _RESPONSE_BYTE_LIMIT: Final = 2 * 1024 * 1024
 _USER_AGENT: Final = "finki-hub-mcp (+https://github.com/finki-hub/mcp)"
-_SKOPJE: Final = ZoneInfo("Europe/Skopje")
+SKOPJE: Final = ZoneInfo("Europe/Skopje")
+# How many coming slots a consultations page shows.
+VISIBLE_SLOTS: Final = 3
 _DATE: Final = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})(?:\s*\(([^)]+)\))?")
 _TIME: Final = re.compile(r"(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
 
@@ -175,7 +177,7 @@ def _read_saved(user: str) -> tuple[datetime, list[ConsultationSlot]] | None:
 
 
 def _upcoming(slots: list[ConsultationSlot]) -> list[ConsultationSlot]:
-    today = datetime.now(_SKOPJE).date()
+    today = datetime.now(SKOPJE).date()
     return [slot for slot in slots if date.fromisoformat(slot.date) >= today]
 
 
@@ -184,7 +186,7 @@ def _result(page: str, entry: _Entry) -> StaffConsultations:
         url=page,
         slots=_upcoming(entry.slots),
         updated_at=(
-            entry.fetched_at.astimezone(_SKOPJE).isoformat(timespec="minutes")
+            entry.fetched_at.astimezone(SKOPJE).isoformat(timespec="minutes")
             if entry.stale
             else None
         ),
