@@ -17,6 +17,7 @@ from app.schemas.announcement import (
 )
 from app.schemas.anto import AntoQuote
 from app.schemas.base import ListPage
+from app.schemas.consultation import ConsultationsByDate
 from app.schemas.course import (
     AccreditationYear,
     CourseList,
@@ -49,6 +50,7 @@ from app.schemas.timetable import (
 )
 from app.tools.announcement import get_announcement, search_announcements
 from app.tools.anto import get_random_anto_quote
+from app.tools.consultations import list_consultations
 from app.tools.course import (
     DEFAULT_COURSE_LIMIT,
     list_courses,
@@ -929,6 +931,56 @@ def make_app(settings: Settings) -> MCPServer:
     ) -> Annotated[CallToolResult, StaffDetails]:
         details = await anyio.to_thread.run_sync(lambda: get_staff(name, include))
         return compact_result(details)
+
+    @mcp.tool(
+        name="list_consultations",
+        description=(
+            "Ги враќа термините за консултации на сите активни вработени во даден "
+            "период (стандардно следните 7 дена, најмногу 14): кој има консултации "
+            "на кој ден, во колку часот и каде, и кој нема термин во периодот. За "
+            "термините на еден вработен користи get_staff со `consultations`."
+        ),
+        annotations=ToolAnnotations(
+            title="Консултации по датум",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_consultations")
+    async def list_consultations_tool(
+        date_from: Annotated[
+            date | None,
+            Field(
+                description="Прв ден (YYYY-MM-DD). Стандардно денес.",
+                examples=["2026-12-21"],
+            ),
+        ] = None,
+        date_to: Annotated[
+            date | None,
+            Field(
+                description=(
+                    "Последен ден (YYYY-MM-DD), вклучително. Стандардно шест дена "
+                    "по првиот."
+                ),
+                examples=["2026-12-25"],
+            ),
+        ] = None,
+        position: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Дел од позицијата, без разлика на големи и мали букви, на "
+                    "пример Редовен професор, Доцент или Асистент."
+                ),
+                examples=["Редовен професор"],
+            ),
+        ] = None,
+    ) -> ConsultationsByDate:
+        return await anyio.to_thread.run_sync(
+            lambda: list_consultations(date_from, date_to, position)
+        )
 
     @mcp.tool(
         name="get_leadership",
