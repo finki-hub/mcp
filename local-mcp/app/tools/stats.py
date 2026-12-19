@@ -19,10 +19,10 @@ _COUNT = "aggregate[count]"
 _GROUP_BY = "groupBy[]"
 
 _OPTIONS: dict[StatsMetric, set[str]] = {
-    StatsMetric.TOP_COURSES: {"academic_year"},
+    StatsMetric.TOP_COURSES: {"academic_year", "ascending"},
     StatsMetric.THESES_PER_YEAR: {"kind", "staff"},
-    StatsMetric.TOP_MENTORS: {"year", "kind"},
-    StatsMetric.TEACHING_LOAD: set(),
+    StatsMetric.TOP_MENTORS: {"year", "kind", "ascending"},
+    StatsMetric.TEACHING_LOAD: {"ascending"},
 }
 
 # Per kind: the theses and their committee table (a dissertation has none).
@@ -55,8 +55,11 @@ def _names(collection: str) -> dict[int, str]:
     return {row["id"]: row["name"] for row in rows}
 
 
-def _ranked(rows: list[StatRow], limit: int) -> tuple[int, list[StatRow]]:
-    ordered = sorted(rows, key=lambda row: (-row.value, row.label))
+def _ranked(
+    rows: list[StatRow], limit: int, *, ascending: bool = False
+) -> tuple[int, list[StatRow]]:
+    sign = 1 if ascending else -1
+    ordered = sorted(rows, key=lambda row: (sign * row.value, row.label))
     return len(ordered), ordered[:limit]
 
 
@@ -85,7 +88,7 @@ def _enrolled_years() -> list[str]:
     )
 
 
-def _top_courses(academic_year: str | None, limit: int) -> Stats:
+def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> Stats:
     years = _enrolled_years()
     if not years:
         return Stats(metric=StatsMetric.TOP_COURSES, error="Нема податоци за запишани.")
@@ -112,7 +115,7 @@ def _top_courses(academic_year: str | None, limit: int) -> Stats:
         if row.get("course") in names
         and (value := _number((row.get("sum") or {}).get("count"))) > 0
     ]
-    total, top = _ranked(counted, limit)
+    total, top = _ranked(counted, limit, ascending=ascending)
     return Stats(
         metric=StatsMetric.TOP_COURSES,
         scope=year,
@@ -159,7 +162,9 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
     )
 
 
-def _top_mentors(kind: ThesisKind | None, year: int | None, limit: int) -> Stats:
+def _top_mentors(
+    kind: ThesisKind | None, year: int | None, limit: int, *, ascending: bool
+) -> Stats:
     per_staff: dict[int, Counter[str]] = {}
     for each in [kind] if kind else list(ThesisKind):
         table, field, filters = _mentoring(each)
@@ -183,6 +188,7 @@ def _top_mentors(kind: ThesisKind | None, year: int | None, limit: int) -> Stats
             if staff in names
         ],
         limit,
+        ascending=ascending,
     )
     return Stats(
         metric=StatsMetric.TOP_MENTORS,
@@ -193,7 +199,7 @@ def _top_mentors(kind: ThesisKind | None, year: int | None, limit: int) -> Stats
     )
 
 
-def _teaching_load(limit: int) -> Stats:
+def _teaching_load(limit: int, *, ascending: bool) -> Stats:
     timetable = current_timetable()
     if timetable is None:
         return Stats(metric=StatsMetric.TEACHING_LOAD, error="Нема главен распоред.")
@@ -221,6 +227,7 @@ def _teaching_load(limit: int) -> Stats:
             if row.get("staff") in names
         ],
         limit,
+        ascending=ascending,
     )
     return Stats(
         metric=StatsMetric.TEACHING_LOAD,
@@ -239,6 +246,7 @@ def stats(
     kind: ThesisKind | None = None,
     staff: str | None = None,
     limit: int = DEFAULT_STATS_LIMIT,
+    ascending: bool = False,
 ) -> Stats:
     given = {
         name
@@ -247,6 +255,7 @@ def stats(
             ("year", year),
             ("kind", kind),
             ("staff", staff.strip() if staff else None),
+            ("ascending", ascending),
         )
         if value
     }
@@ -257,11 +266,11 @@ def stats(
             error=f"{metric.value} не прима: {', '.join(unused)}.",
         )
     if metric == StatsMetric.TOP_COURSES:
-        return _top_courses(academic_year, limit)
+        return _top_courses(academic_year, limit, ascending=ascending)
     if metric == StatsMetric.TOP_MENTORS:
-        return _top_mentors(kind, year, limit)
+        return _top_mentors(kind, year, limit, ascending=ascending)
     if metric == StatsMetric.TEACHING_LOAD:
-        return _teaching_load(limit)
+        return _teaching_load(limit, ascending=ascending)
 
     staff_id: int | None = None
     scope: str | None = None
