@@ -16,7 +16,7 @@ MIN_QUERY_LENGTH = 3
 
 _STAFF_PARAMS: dict[str, str | int] = {"fields": "id,name", "limit": -1}
 _COURSE_PARAMS: dict[str, str | int] = {
-    "fields": "id,name,name_en,abbreviation,degree_cycle",
+    "fields": ("id,name,name_en,abbreviation,degree_cycle,equivalencies.members.label"),
     "limit": -1,
 }
 _ROOM_PARAMS: dict[str, str | int] = {"fields": "id,name,location", "limit": -1}
@@ -26,6 +26,7 @@ class Found(NamedTuple):
     record: dict | None
     error: str | None = None
     suggestions: list[str] | None = None
+    former_name: str | None = None
 
 
 def _by_label(
@@ -92,6 +93,26 @@ def course_labeller(courses: list[dict]) -> Callable[[dict], str]:
     return label
 
 
+def _by_former_name(normalized: str, courses: list[dict]) -> list[tuple[dict, str]]:
+    """The courses an earlier accreditation named so, with that name."""
+    matches = []
+    for record in courses:
+        for group in record.get("equivalencies") or []:
+            labels = [
+                member["label"]
+                for member in group.get("members") or []
+                if isinstance(member, dict) and member.get("label")
+            ]
+            name = next(
+                (n for n in labels if transliterate_and_normalize(n) == normalized),
+                None,
+            )
+            if name is not None:
+                matches.append((record, name))
+                break
+    return matches
+
+
 def find_course(query: str) -> Found:
     courses = get_directus_items("courses", _COURSE_PARAMS)
     label = course_labeller(courses)
@@ -120,6 +141,17 @@ def find_course(query: str) -> Found:
         exact = labelled or exact
     if len(exact) == 1:
         return Found(exact[0])
+    if not exact and normalized:
+        former = _by_former_name(normalized, courses)
+        if len(former) == 1:
+            record, former_name = former[0]
+            return Found(record, former_name=former_name)
+        if former:
+            return Found(
+                None,
+                f"Повеќе предмети одговараат на „{query}“",
+                [label(record) for record, _ in former],
+            )
     names = resolve_abbreviation(query, build_abbreviation_index(courses))
     if len(names) == 1:
         return Found(next(record for record in courses if record["name"] == names[0]))

@@ -329,6 +329,7 @@ def get_course(
         name=record["name"],
         name_en=record.get("name_en") or None,
         abbreviation=record.get("abbreviation") or None,
+        former_name=found.former_name,
         status=record.get("status") or None,
         tags=record.get("tags") or None,
         cycle=record.get("degree_cycle") or None,

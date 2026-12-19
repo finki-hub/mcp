@@ -19,6 +19,14 @@ _COURSES = [
         "name": "Алгоритми и податочни структури",
         "name_en": "Algorithms and Data Structures",
         "abbreviation": "АПС",
+        "equivalencies": [
+            {
+                "members": [
+                    {"label": "Алгоритми"},
+                    {"label": "Алгоритми и податочни структури"},
+                ],
+            },
+        ],
     },
 ]
 
@@ -250,6 +258,14 @@ def test_course_teaching_comes_from_the_latest_timetable_it_is_in() -> None:
         "Ристе Стојанов",
         "Ана Тодоровска",
     ]
+
+
+def test_course_found_by_a_former_name() -> None:
+    course = get_course("algoritmi")
+
+    assert course.name == "Алгоритми и податочни структури"
+    assert course.former_name == "Алгоритми"
+    assert get_course("АПС").former_name is None
 
 
 def test_course_not_found() -> None:
