@@ -2,6 +2,8 @@ from collections import Counter
 from collections.abc import Callable
 from typing import NamedTuple
 
+import httpx
+
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
     resolve_abbreviation,
@@ -93,23 +95,42 @@ def course_labeller(courses: list[dict]) -> Callable[[dict], str]:
     return label
 
 
+def _former_names(record: dict) -> list[str]:
+    """The names a course had in earlier accreditations (and its own)."""
+    return [
+        member["label"]
+        for group in record.get("equivalencies") or []
+        for member in group.get("members") or []
+        if isinstance(member, dict) and member.get("label")
+    ]
+
+
+def former_course_names() -> dict[str, list[str]]:
+    """
+    Each course's names in earlier accreditations, by its current name; none
+    when Directus cannot be read, so a course search still works.
+    """
+    try:
+        courses = get_directus_items("courses", _COURSE_PARAMS)
+    except httpx.HTTPError, ValueError:
+        return {}
+    return {record["name"]: _former_names(record) for record in courses}
+
+
 def _by_former_name(normalized: str, courses: list[dict]) -> list[tuple[dict, str]]:
     """The courses an earlier accreditation named so, with that name."""
     matches = []
     for record in courses:
-        for group in record.get("equivalencies") or []:
-            labels = [
-                member["label"]
-                for member in group.get("members") or []
-                if isinstance(member, dict) and member.get("label")
-            ]
-            name = next(
-                (n for n in labels if transliterate_and_normalize(n) == normalized),
-                None,
-            )
-            if name is not None:
-                matches.append((record, name))
-                break
+        name = next(
+            (
+                n
+                for n in _former_names(record)
+                if transliterate_and_normalize(n) == normalized
+            ),
+            None,
+        )
+        if name is not None:
+            matches.append((record, name))
     return matches
 
 

@@ -15,6 +15,7 @@ from app.schemas.course import (
     Staff,
     StudyProgram,
 )
+from app.tools.directus_lookup import former_course_names
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
     resolve_abbreviation,
@@ -386,6 +387,7 @@ def _course_snapshot() -> _Snapshot:
 class _QueryFilter(NamedTuple):
     normalized: str
     abbreviation_matches: list[str]
+    former_names: dict[str, list[str]]
 
 
 def _query_filter(query: str | None, records: list[dict]) -> _QueryFilter | None:
@@ -395,6 +397,7 @@ def _query_filter(query: str | None, records: list[dict]) -> _QueryFilter | None
     return _QueryFilter(
         transliterate_and_normalize(query),
         resolve_abbreviation(query, build_abbreviation_index(records)),
+        former_course_names(),
     )
 
 
@@ -406,6 +409,7 @@ def _matches_query(course: CourseData, query: _QueryFilter | None) -> bool:
         return course.name in query.abbreviation_matches
     names = [course.name, course.abbreviation or ""]
     names += [acc.name for acc in course.accreditations.values() if acc.name]
+    names += query.former_names.get(course.name, [])
     return any(query.normalized in transliterate_and_normalize(n) for n in names)
 
 

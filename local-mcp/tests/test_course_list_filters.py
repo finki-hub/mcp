@@ -1,3 +1,4 @@
+import httpx
 import pytest
 
 from app.schemas.course import (
@@ -7,6 +8,7 @@ from app.schemas.course import (
     StudyProgram,
 )
 from app.tools import course as course_tools
+from app.tools import directus_lookup
 from app.tools.course import list_courses
 
 
@@ -64,6 +66,11 @@ _COURSES = [
 @pytest.fixture(autouse=True)
 def _courses(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(course_tools, "get_courses", lambda: _COURSES)
+    monkeypatch.setattr(
+        course_tools,
+        "former_course_names",
+        lambda: {"Веб програмирање": ["Интернет програмирање", "Веб програмирање"]},
+    )
 
 
 def _names(
@@ -83,6 +90,7 @@ def _names(
         ("БП", ["Бази на податоци"]),
         ("np", ["Напредно програмирање"]),
         ("паметни", ["Вовед во паметни градови"]),
+        ("internet programiranje", ["Веб програмирање"]),
     ],
 )
 def test_query_matches_name_and_abbreviation(query: str, expected: list[str]) -> None:
@@ -252,3 +260,14 @@ def test_credits_filter_works_without_other_filters(
 
     assert [m.name for m in list_courses(credits=5.5).items] == [records[0]["name"]]
     assert list_courses(credits=4).items == []
+
+
+def test_query_works_without_former_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unreachable(_collection: str, _params: dict[str, str | int]) -> list[dict]:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.undo()
+    monkeypatch.setattr(course_tools, "get_courses", lambda: _COURSES)
+    monkeypatch.setattr(directus_lookup, "get_directus_items", unreachable)
+
+    assert _names(query="веб") == ["Веб програмирање"]
