@@ -1,0 +1,125 @@
+from datetime import date
+
+import pytest
+
+from app.tools import exam as exam_tools
+from app.tools.directus_lookup import Found
+from app.tools.exam import list_exams
+
+_JANUARY = "2025/2026 Јануари"
+_COLLOQUIUM = "2026/2027 Зимски - Прв Колоквиум"
+
+
+def _row(
+    session: str,
+    title: str,
+    day: str | None,
+    starts: str | None = None,
+    courses: tuple[str, ...] = (),
+) -> dict:
+    return {
+        "session": {"name": session},
+        "title": title,
+        "date": day,
+        "starts": starts,
+        "ends": None if starts is None else "10:00",
+        "rooms": None if starts is None else "117",
+        "by_arrangement": day is None,
+        "courses": [{"course": {"name": name, "id": 1}} for name in courses],
+    }
+
+
+_ROWS = [
+    _row(
+        _JANUARY,
+        "Дискретна математика",
+        "2026-01-20",
+        "08:00",
+        ("Дискретна математика",),
+    ),
+    _row(_COLLOQUIUM, "Калкулус 2", "2026-11-16", "12:00", ("Калкулус 2",)),
+    _row(
+        _COLLOQUIUM,
+        "Дискретна математика",
+        "2026-11-14",
+        "08:00",
+        ("Дискретна математика",),
+    ),
+    _row(_COLLOQUIUM, "Педагогија", None, courses=("Педагогија",)),
+    _row(_COLLOQUIUM, "Интернационални студенти", "2026-11-14", "13:00"),
+]
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    seen: list[dict] = []
+
+    def fake_items(collection: str, params: dict) -> list[dict]:
+        assert collection == "exams"
+        seen.append(params)
+        wanted = params.get("filter[courses][course][_eq]")
+        if wanted is None:
+            return _ROWS
+        return [row for row in _ROWS if "Дискретна математика" in str(row["courses"])]
+
+    def fake_course(query: str) -> Found:
+        if query == "ДМ":
+            return Found({"id": 57, "name": "Дискретна математика"})
+        return Found(
+            None, f"„{query}“ не е пронајден (предмети)", ["Дискретни структури 1"]
+        )
+
+    monkeypatch.setattr(exam_tools, "get_directus_items", fake_items)
+    monkeypatch.setattr(exam_tools, "find_course", fake_course)
+    return seen
+
+
+def test_without_filters_lists_the_newest_session_by_date_and_time(
+    calls: list[dict],
+) -> None:
+    page = list_exams()
+    assert [(e.title, e.date) for e in page.items] == [
+        ("Дискретна математика", "2026-11-14"),
+        ("Интернационални студенти", "2026-11-14"),
+        ("Калкулус 2", "2026-11-16"),
+        ("Педагогија", None),
+    ]
+    assert page.items[-1].by_arrangement is True
+    assert page.items[1].courses is None
+
+
+def test_a_course_lists_its_exams_in_every_session_newest_first(
+    calls: list[dict],
+) -> None:
+    page = list_exams(course=" ДМ ")
+    assert page.course == "Дискретна математика"
+    assert calls[0]["filter[courses][course][_eq]"] == 57
+    assert [(e.session, e.date) for e in page.items] == [
+        (_COLLOQUIUM, "2026-11-14"),
+        (_JANUARY, "2026-01-20"),
+    ]
+
+
+def test_an_unknown_course_answers_with_suggestions(calls: list[dict]) -> None:
+    page = list_exams(course="xyz")
+    assert page.total == 0
+    assert page.error is not None
+    assert page.suggestions == ["Дискретни структури 1"]
+    assert calls == []
+
+
+def test_a_session_matches_the_words_of_its_name_in_latin(calls: list[dict]) -> None:
+    page = list_exams(session="januari 2026")
+    assert [e.session for e in page.items] == [_JANUARY]
+
+
+def test_upcoming_leaves_out_past_and_arranged_exams(calls: list[dict]) -> None:
+    page = list_exams(upcoming=True, today=date(2026, 11, 15))
+    assert [e.title for e in page.items] == ["Калкулус 2"]
+
+
+def test_pages_the_list(calls: list[dict]) -> None:
+    page = list_exams(limit=2)
+    assert page.total == 4
+    assert page.truncated is True
+    assert len(page.items) == 2

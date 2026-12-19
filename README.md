@@ -45,6 +45,7 @@ Server runs on `http://localhost:8808`
 - Search theses by student (name or index), committee member and role, year and title (`find_theses`: bachelor's and master's, newest first); `get_diploma`/`get_master` give one thesis in full
 - Ranked statistics in one call (`stats`: `top_courses` by enrollment in an academic year, `theses_per_year` overall or for one mentor, `top_mentors`, `teaching_load` in the current timetable)
 - Get the dean's office (dean and vice deans) or the faculty student assembly (ФСС) of the current or a past term (`get_leadership`)
+- List exams from the exam session schedules (`list_exams`: date, time and rooms, or by arrangement; by course or abbreviation across sessions, by session, or only upcoming; without filters, the newest session)
 - List FINKI's current partners (companies, startups, public institutions, NGOs) by tier or name (`list_partners`)
 - Get a staff member with what is asked for (`get_staff`: profile, plus `teaching`, `schedule`, `theses` counts and recent mentorships, `programs` they coordinate)
 - Fuzzy query matching support
