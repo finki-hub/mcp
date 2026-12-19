@@ -217,7 +217,7 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
         upcoming: Annotated[
             bool,
-            Field(description="Само испитите од денес наваму."),
+            Field(description="Само испитите од денес наваму, без тие по договор."),
         ] = False,
         limit: Annotated[
             int,
