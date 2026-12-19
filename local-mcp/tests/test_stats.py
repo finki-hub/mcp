@@ -131,12 +131,20 @@ def test_teaching_load_in_the_current_timetable() -> None:
     ]
 
 
+def test_ascending_lists_the_smallest_first() -> None:
+    result = stats(StatsMetric.TEACHING_LOAD, limit=1, ascending=True)
+
+    assert result.total == 2
+    assert [r.label for r in result.rows or []] == ["Весна Димитрова"]
+
+
 def test_an_option_the_metric_cannot_apply_is_an_error() -> None:
     assert stats(StatsMetric.TOP_MENTORS, staff="Весна Димитрова").error == (
         "top_mentors не прима: staff."
     )
     assert stats(StatsMetric.THESES_PER_YEAR, year=2024).error
     assert stats(StatsMetric.TEACHING_LOAD, kind=ThesisKind.MASTER).error
+    assert stats(StatsMetric.THESES_PER_YEAR, ascending=True).error
 
 
 def test_a_year_without_enrollments_suggests_the_years_with_them() -> None:
