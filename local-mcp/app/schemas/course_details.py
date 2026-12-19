@@ -144,6 +144,11 @@ class CourseDetails(PrunedModel):
     name: str = Field(..., description="Име на предметот", examples=["Криптографија"])
     name_en: str | None = Field(None, description="Име на англиски")
     abbreviation: str | None = Field(None, description="Кратенка", examples=["АПС"])
+    former_name: str | None = Field(
+        None,
+        description="Поранешното име по кое е пронајден предметот",
+        examples=["Системи на знаење"],
+    )
     cycle: str | None = Field(
         None,
         description="Циклус: first (додипломски) или second (магистерски)",
