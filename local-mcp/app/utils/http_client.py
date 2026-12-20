@@ -382,6 +382,12 @@ _courses_cache = _JsonCache[list[dict]](
     "catalog/courses.json",
     base_url=_settings.DIRECTUS_URL,
 )
+# Each exam session's stable link, which Directus redirects to the
+# session's current schedule file.
+_exam_sessions_cache = _JsonCache[list[dict]](
+    "exam-sessions",
+    base_url=_settings.DIRECTUS_URL,
+)
 _timetables_cache = _JsonCache[list[dict]](
     "timetables",
     base_url=_settings.TIMETABLES_API_URL,
@@ -442,11 +448,6 @@ _ROOM_ITEM_PARAMS: Final[dict[str, str | int]] = {
     "limit": -1,
     "sort": "id",
 }
-_SESSION_ITEM_PARAMS: Final[dict[str, str | int]] = {
-    "fields": "name,file.id,file.filename_download",
-    "limit": -1,
-    "sort": "id",
-}
 _ANTO_ITEM_PARAMS: Final[dict[str, str | int]] = {
     "fields": "quote",
     "limit": -1,
@@ -480,16 +481,11 @@ def get_rooms() -> list[dict]:
 
 def get_exam_sessions() -> dict[str, str]:
     """
-    Fetch each exam session's schedule file path under Directus /assets,
-    returning a cached copy if it is less than one hour old.
+    Fetch each exam session's stable link path on Directus, such as
+    /exam-sessions/2025-2026-juni, returning a cached copy if it is less
+    than one hour old.
     """
-    return {
-        row["name"]: (
-            f"{row['file']['id']}/"
-            f"{urllib.parse.quote(row['file']['filename_download'])}"
-        )
-        for row in get_directus_items("exam_sessions", _SESSION_ITEM_PARAMS)
-    }
+    return {row["name"]: row["link"] for row in _exam_sessions_cache.get()}
 
 
 def get_anto_quotes() -> list[str]:

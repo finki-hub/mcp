@@ -9,8 +9,6 @@ class ExamSessionScheduleFile(BaseModel):
     )
     download_url: str = Field(
         ...,
-        description="Линк за преземање на распоредот.",
-        examples=[
-            "https://data.finki-hub.com/assets/e74eefcc-caca-4075-9bed-2a03f6dcfe5b/jun_2025_2026.xlsx"
-        ],
+        description="Траен линк за преземање на распоредот на сесијата.",
+        examples=["https://data.finki-hub.com/exam-sessions/2025-2026-juni"],
     )
