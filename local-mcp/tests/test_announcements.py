@@ -498,3 +498,16 @@ def test_events_and_jobs_read_their_own_board(
     detail = get_announcement(21700, Board.EVENTS)
     assert detail.title.startswith("Предавање")
     assert urls == []  # served from the events snapshot
+
+
+def test_first_load_on_a_freshly_booted_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Monotonic time counts from boot: right after a reboot it is below the TTL.
+    monkeypatch.setattr(announcements_client.time, "monotonic", lambda: 5.0)
+    monkeypatch.setattr(
+        announcements_client,
+        "_snapshot_cache",
+        AnnouncementSnapshotCache(snapshot_dir=""),
+    )
+    _use(monkeypatch, _snapshot(_GRANT))
+
+    assert [match.id for match in search_announcements().announcements] == [21744]
