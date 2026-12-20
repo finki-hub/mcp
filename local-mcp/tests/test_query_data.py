@@ -26,8 +26,6 @@ class _Cursor:
 
     def execute(self, sql: str) -> None:
         self.executed.append(sql)
-        if sql.startswith("set "):
-            return
         if self.error is not None:
             raise self.error
         self.description = [
@@ -43,6 +41,7 @@ class _Connection:
     def __init__(self, cursor: _Cursor) -> None:
         self._cursor = cursor
         self.read_only = False
+        self.cursor_name: str | None = None
 
     def __enter__(self) -> _Connection:
         return self
@@ -50,7 +49,11 @@ class _Connection:
     def __exit__(self, *_: object) -> None:
         return None
 
-    def cursor(self) -> _Cursor:
+    def execute(self, _sql: str) -> None:
+        return None
+
+    def cursor(self, name: str) -> _Cursor:
+        self.cursor_name = name
         return self._cursor
 
 
@@ -58,38 +61,53 @@ def _connect(
     monkeypatch: pytest.MonkeyPatch,
     rows: list[tuple] | None = None,
     error: Exception | None = None,
-) -> _Cursor:
-    cursor = _Cursor(rows or [], error)
-    connection = _Connection(cursor)
+    *,
+    unreachable: bool = False,
+) -> _Connection:
+    connection = _Connection(_Cursor(rows or [], error))
 
     def connect(*_: object, **__: object) -> _Connection:
-        if isinstance(error, psycopg.OperationalError) and not isinstance(
-            error, psycopg.errors.QueryCanceled
-        ):
-            raise error
+        if unreachable:
+            raise psycopg.OperationalError("connection to host secret failed")
         return connection
 
     monkeypatch.setattr(tool.psycopg, "connect", connect)
-    return cursor
+    return connection
+
+
+_URL = "postgresql://ask_reader@db/directus"
 
 
 def test_returns_columns_and_json_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    cursor = _connect(
-        monkeypatch, [("Ана", Decimal("2.5")), ("Борис", date(2026, 1, 2))]
+    connection = _connect(
+        monkeypatch,
+        [
+            ("Ана", Decimal("2.5")),
+            ("Борис", date(2026, 1, 2)),
+            (["А1", "Б1"], float("nan")),
+            ({"a": [1]}, b"\x01"),
+        ],
     )
 
-    result = tool.query_data("SELECT staff, hours FROM teaching;")
+    result = tool.query_data("SELECT staff, hours FROM teaching;", _URL)
 
-    assert cursor.executed[-1] == "SELECT staff, hours FROM teaching"
+    assert connection.read_only is True
+    assert connection.cursor_name is not None
+    assert connection._cursor.executed == ["SELECT staff, hours FROM teaching"]  # noqa: SLF001
     assert result.columns == ["staff", "hours"]
-    assert result.rows == [["Ана", 2.5], ["Борис", "2026-01-02"]]
+    assert result.rows == [
+        ["Ана", 2.5],
+        ["Борис", "2026-01-02"],
+        [["А1", "Б1"], None],
+        [{"a": [1]}, "01"],
+    ]
     assert result.truncated is None
 
 
 def test_caps_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     _connect(monkeypatch, [("x", 1)] * (tool.MAX_ROWS + 5))
 
-    result = tool.query_data("SELECT 1")
+    result = tool.query_data("SELECT 1", _URL)
 
     assert len(result.rows) == tool.MAX_ROWS
     assert result.truncated is True
@@ -99,29 +117,29 @@ def test_returns_the_database_error(monkeypatch: pytest.MonkeyPatch) -> None:
     error = psycopg.errors.UndefinedColumn()
     _connect(monkeypatch, error=error)
 
-    result = tool.query_data("SELECT nope FROM staff")
+    result = tool.query_data("SELECT nope FROM staff", _URL)
 
     assert result.error
     assert result.rows == []
 
 
-@pytest.mark.parametrize(
-    ("error", "expected"),
-    [
-        (psycopg.errors.QueryCanceled(), "5 секунди"),
-        (psycopg.OperationalError("host secret"), "не е достапна"),
-    ],
-)
-def test_timeouts_and_outages(
-    monkeypatch: pytest.MonkeyPatch, error: Exception, expected: str
-) -> None:
-    _connect(monkeypatch, error=error)
+def test_a_slow_query_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    _connect(monkeypatch, error=psycopg.errors.QueryCanceled())
 
-    result = tool.query_data("SELECT 1")
+    result = tool.query_data("SELECT 1", _URL)
 
     assert result.error is not None
-    assert expected in result.error
-    assert "secret" not in result.error
+    assert f"{tool.TIMEOUT_SECONDS} секунди" in result.error
+
+
+def test_an_unreachable_database_hides_the_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _connect(monkeypatch, unreachable=True)
+
+    result = tool.query_data("SELECT 1", _URL)
+
+    assert result.error == "Базата моментално не е достапна."
 
 
 @pytest.mark.parametrize(("url", "listed"), [("", False), ("postgresql://x", True)])

@@ -63,7 +63,7 @@ from app.tools.exam import DEFAULT_EXAM_LIMIT, list_exams
 from app.tools.leadership import get_leadership
 from app.tools.master import get_master
 from app.tools.partner import list_partners
-from app.tools.query_data import MAX_ROWS, VIEWS, query_data
+from app.tools.query_data import MAX_ROWS, TIMEOUT_SECONDS, VIEWS, query_data
 from app.tools.room import DEFAULT_ROOM_LIMIT, get_room_data, list_rooms
 from app.tools.schedule import schedule
 from app.tools.session import DEFAULT_SESSION_LIMIT, list_exam_session_schedules
@@ -1057,7 +1057,7 @@ def make_app(settings: Settings) -> MCPServer:
             name="query_data",
             description=(
                 "Извршува едно PostgreSQL SELECT барање врз јавните податоци на "
-                "ФИНКИ Хаб (само за читање, најмногу 5 секунди и "
+                f"ФИНКИ Хаб (само за читање, најмногу {TIMEOUT_SECONDS} секунди и "
                 f"{MAX_ROWS} редови). Користи го кога одговорот бара многу записи "
                 "или сложени услови: листи, табели, бројки, рангирања и споредби "
                 "низ вработени, предмети, термини, простории, програми или трудови "
@@ -1090,7 +1090,9 @@ def make_app(settings: Settings) -> MCPServer:
                 ),
             ],
         ) -> QueryResult:
-            return await anyio.to_thread.run_sync(lambda: query_data(sql))
+            return await anyio.to_thread.run_sync(
+                lambda: query_data(sql, settings.ASK_DATABASE_URL)
+            )
 
     @mcp.tool(
         name="get_leadership",

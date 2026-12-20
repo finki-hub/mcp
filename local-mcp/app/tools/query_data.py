@@ -1,4 +1,6 @@
 import logging
+import math
+import threading
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Final
@@ -7,7 +9,6 @@ import psycopg
 from pydantic import JsonValue
 
 from app.schemas.query_data import QueryResult
-from app.utils.settings import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +19,9 @@ logger = logging.getLogger(__name__)
 
 MAX_ROWS: Final = 200
 _CONNECT_TIMEOUT: Final = 5
-_TIMEOUT_SECONDS: Final = 5
-_settings = Settings()
+TIMEOUT_SECONDS: Final = 5
+# Queries running at once; more wait for a free slot.
+_slots: Final = threading.BoundedSemaphore(4)
 
 VIEWS: Final = """\
 Views made for questions (prefer these):
@@ -62,39 +64,51 @@ information_schema.columns for their columns."""
 
 
 def _value(value: object) -> JsonValue:
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if value is None or isinstance(value, bool | int | float | str):
         return value
-    if isinstance(value, Decimal):
-        return float(value)
+    if isinstance(value, list | tuple):
+        return [_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _value(item) for key, item in value.items()}
     if isinstance(value, datetime | date | time):
         return value.isoformat()
+    if isinstance(value, bytes):
+        return value.hex()
     return str(value)
 
 
-def query_data(sql: str) -> QueryResult:
-    try:
-        with (
-            psycopg.connect(
-                _settings.ASK_DATABASE_URL, connect_timeout=_CONNECT_TIMEOUT
-            ) as connection,
-            connection.cursor() as cursor,
-        ):
-            connection.read_only = True
-            cursor.execute(f"set statement_timeout = '{_TIMEOUT_SECONDS}s'")
-            cursor.execute(sql.strip().rstrip(";"))  # type: ignore[arg-type]
-            if cursor.description is None:
-                return QueryResult(error="Дозволено е само SELECT барање.")
-            fetched = cursor.fetchmany(MAX_ROWS + 1)
-            columns = [column.name for column in cursor.description]
-    except psycopg.errors.QueryCanceled:
-        return QueryResult(
-            error=f"Барањето трае подолго од {_TIMEOUT_SECONDS} секунди; поедностави го."
-        )
-    except psycopg.OperationalError:
-        logger.warning("query_data could not reach the database", exc_info=True)
-        return QueryResult(error="Базата моментално не е достапна.")
-    except psycopg.Error as error:
-        return QueryResult(error=error.diag.message_primary or type(error).__name__)
+def _connect(url: str) -> psycopg.Connection:
+    connection = psycopg.connect(url, connect_timeout=_CONNECT_TIMEOUT)
+    connection.read_only = True
+    return connection
+
+
+def query_data(sql: str, url: str) -> QueryResult:
+    with _slots:
+        try:
+            connection = _connect(url)
+        except psycopg.Error:
+            logger.warning("query_data could not reach the database", exc_info=True)
+            return QueryResult(error="Базата моментално не е достапна.")
+        try:
+            with connection, connection.cursor(name="query_data") as cursor:
+                connection.execute(f"set statement_timeout = '{TIMEOUT_SECONDS}s'")
+                # A server-side cursor takes only a SELECT (or WITH or VALUES) and
+                # sends no more rows than are fetched.
+                cursor.execute(sql.strip().rstrip(";"))  # type: ignore[arg-type]
+                fetched = cursor.fetchmany(MAX_ROWS + 1)
+                columns = [column.name for column in cursor.description or []]
+        except psycopg.errors.QueryCanceled:
+            return QueryResult(
+                error=f"Барањето трае подолго од {TIMEOUT_SECONDS} секунди; "
+                "поедностави го."
+            )
+        except psycopg.Error as error:
+            return QueryResult(error=error.diag.message_primary or type(error).__name__)
     return QueryResult(
         columns=columns,
         rows=[[_value(value) for value in row] for row in fetched[:MAX_ROWS]],
