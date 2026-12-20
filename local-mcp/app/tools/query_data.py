@@ -29,8 +29,9 @@ Views made for questions (prefer these):
 what this semester; role 'professor' (lectures) or 'assistant' (exercises); periods = \
 weekly classes for that course.
 - current_schedule(slot_id, day, day_name, starts, ends, periods, subject, course_id, \
-kind, groups, room, room_id, staff): every weekly class this semester; day 1 = Monday; \
-starts/ends 'HH:MM' text; kind 'предавања', 'вежби' or 'предавања и вежби'; staff is a \
+kind, groups, room, room_id, staff): every weekly class this semester; day 1 = Monday, \
+day_name lowercase ('понеделник'); starts/ends 'HH:MM' text; \
+groups e.g. '2г-КН, 2г-КИ'; kind 'предавања', 'вежби' or 'предавања и вежби'; staff is a \
 comma-separated list, so filter people through current_schedule_staff(slot_id, \
 staff_id, staff).
 - staff_directory(id, name, title, position, active, email, cabinet, institute, \
@@ -44,7 +45,10 @@ rooms share a number in different buildings: show location.
 - program_courses(program_code, program, cycle, accreditation, program_active, \
 course_id, course, semester, kind, credits, group_name): cycle 'first' (bachelor), \
 'second' (master) or 'third' (doctoral), and bachelor and master programs share names, \
-so always filter cycle; accreditation '2011' to '2023'; kind 'mandatory' or 'elective'.
+so always filter cycle; program_code is a Latin code that differs by accreditation \
+(Компјутерски науки is 'KN23', 'KN18', 'KNI13'; its master's 'KN23_1'), so for an \
+abbreviation like 'КН' filter on the full name (program ILIKE '%Компјутерски \
+науки%'); accreditation '2011' to '2023'; kind 'mandatory' or 'elective'.
 - course_names(course_id, course, former_name, accreditation): every name a course \
 had in each accreditation, for finding a course by an old name.
 - theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
