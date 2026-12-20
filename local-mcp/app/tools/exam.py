@@ -129,7 +129,13 @@ def list_exams(
         newest = max(latest, key=lambda name: (latest[name], name))
         exams = [exam for exam in exams if exam.session == newest]
 
-    page = paginate(_ordered(exams, latest), limit=limit, offset=offset)
+    # Upcoming exams the soonest first, across sessions.
+    ordered = (
+        sorted(exams, key=lambda exam: (exam.date or "", exam.starts or "", exam.title))
+        if upcoming
+        else _ordered(exams, latest)
+    )
+    page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(
         total=page.total,
         truncated=page.truncated,

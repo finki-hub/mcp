@@ -133,6 +133,17 @@ def test_upcoming_leaves_out_past_and_arranged_exams(calls: list[dict]) -> None:
     assert [e.title for e in page.items] == ["Калкулус 2"]
 
 
+def test_upcoming_lists_the_soonest_exams_first(calls: list[dict]) -> None:
+    page = list_exams(upcoming=True, today=date(2026, 1, 1))
+    assert [e.date for e in page.items] == [
+        "2026-01-20",
+        "2026-01-22",
+        "2026-11-14",
+        "2026-11-14",
+        "2026-11-16",
+    ]
+
+
 def test_pages_the_list(calls: list[dict]) -> None:
     page = list_exams(limit=2)
     assert page.total == 4
