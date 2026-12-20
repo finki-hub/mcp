@@ -11,8 +11,9 @@ from app.utils.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-# Runs the agent's SQL as a login that sees only the read-only `ask` views in
-# the Directus database; the role itself is read-only with a statement timeout,
+# Runs the agent's SQL as a login that sees only the `ask` views in the
+# Directus database (what its Public policy can read, built by
+# finki-hub/data deploy/ask_views.py); the role itself is read-only with a statement timeout,
 # and the extended protocol refuses more than one statement.
 
 MAX_ROWS: Final = 200
@@ -21,35 +22,43 @@ _TIMEOUT_SECONDS: Final = 5
 _settings = Settings()
 
 VIEWS: Final = """\
-- staff(id, name, title, position, active, email, cabinet, institute, doctoral_mentor): \
-position e.g. 'Редовен професор', 'Вонреден професор', 'Доцент', 'Асистент докторанд', \
-'Демонстратор', 'Надворешен соработник', 'Професор во пензија', or a non-teaching \
-department such as 'Одделение за студентски прашања'. active = still employed.
-- courses(id, name, abbreviation, name_en, degree_cycle, status)
-- teaching(course_id, course, staff_id, staff, role, periods): who teaches what in the \
-current semester; role 'professor' (lectures) or 'assistant' (exercises); periods = \
+Views made for questions (prefer these):
+- current_teaching(course_id, course, staff_id, staff, role, periods): who teaches \
+what this semester; role 'professor' (lectures) or 'assistant' (exercises); periods = \
 weekly classes for that course.
-- schedule(slot_id, day, day_name, starts, ends, periods, subject, course_id, kind, \
-groups, room, room_id, staff): every weekly class this semester. day 1 = Monday; \
-starts/ends 'HH:MM' text; kind 'предавања', 'вежби' or 'предавања и вежби'; room is \
-the timetable's room name; staff is a comma-separated list, so filter people through \
-schedule_staff.
-- schedule_staff(slot_id, staff_id, staff)
-- rooms(id, name, type, location, floor, capacity, aliases): type e.g. 'Амфитеатар', \
-'Предавална', 'Лабораторија', 'Кабинет'. aliases holds other spellings, including the \
-timetable's (schedule.room), so search name and aliases, or filter schedule.room. \
-Several rooms share a number in different buildings: show location.
+- current_schedule(slot_id, day, day_name, starts, ends, periods, subject, course_id, \
+kind, groups, room, room_id, staff): every weekly class this semester; day 1 = Monday; \
+starts/ends 'HH:MM' text; kind 'предавања', 'вежби' or 'предавања и вежби'; staff is a \
+comma-separated list, so filter people through current_schedule_staff(slot_id, \
+staff_id, staff).
+- staff_directory(id, name, title, position, active, email, cabinet, institute, \
+doctoral_mentor): position e.g. 'Редовен професор', 'Вонреден професор', 'Доцент', \
+'Асистент докторанд', 'Демонстратор', 'Надворешен соработник', 'Професор во пензија', \
+or a non-teaching department; active = still employed.
+- room_directory(id, name, type, location, floor, capacity, aliases): type e.g. \
+'Амфитеатар', 'Предавална', 'Лабораторија'; aliases holds other spellings, including \
+the timetable's, so search name and aliases or filter current_schedule.room. Several \
+rooms share a number in different buildings: show location.
 - program_courses(program_code, program, cycle, accreditation, program_active, \
-course_id, course, semester, kind, credits, group_name): study programs and their \
-courses. cycle 'first' (bachelor), 'second' (master), 'third' (doctoral); bachelor and \
-master programs can share a name, so always filter cycle. accreditation '2011', '2013', \
-'2018' or '2023'; kind 'mandatory' or 'elective'; program_code e.g. KN23.
-- theses(kind, id, year, title, status, date): kind 'bachelor' or 'master'; a \
-defended bachelor thesis has status 'Одбрана'.
-- thesis_committee(kind, thesis, role, staff_id, staff): role 'mentor', 'member' or \
-'president' (master only); join on kind and thesis = theses.id.
-- exams(session, course_id, course, date, starts, ends, rooms): exam and midterm \
-schedules; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text."""
+course_id, course, semester, kind, credits, group_name): cycle 'first' (bachelor), \
+'second' (master) or 'third' (doctoral), and bachelor and master programs share names, \
+so always filter cycle; accreditation '2011' to '2023'; kind 'mandatory' or 'elective'.
+- course_names(course_id, course, former_name, accreditation): every name a course \
+had in each accreditation, for finding a course by an old name.
+- theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
+staff_id, staff): kind 'bachelor' or 'master'; role 'mentor', 'member' or 'president'; \
+join on kind and id; a defended bachelor thesis has status 'Одбрана'.
+- exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
+midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
+The other views mirror the public FINKI Hub (Directus) collections. They link by \
+id (for example deans_office.staff = staff.id), so join them to show names: courses, \
+course_equivalencies, course_equivalency_members, course_accreditation_staff, \
+course_enrollments, academic_years, staff, staff_openalex_profiles, institutes, \
+institute_members, faculty_centers, deans_office, faculty_body_members, \
+student_council, students (council members only), doctoral_dissertations, partners, \
+discord_channels, discord_channel_courses, timetables, timetable_slots, exams, \
+exam_sessions and others. Read \
+information_schema.columns for their columns."""
 
 
 def _value(value: object) -> JsonValue:
