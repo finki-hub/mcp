@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     # Where the last good FINKI board snapshots are kept across restarts; empty keeps
     # them only in memory.
     SNAPSHOT_DIR: str = ""
+    # The read-only `ask_reader` login for query_data; empty leaves the tool out.
+    ASK_DATABASE_URL: str = ""
 
     APP_REVISION: str = ""
 
