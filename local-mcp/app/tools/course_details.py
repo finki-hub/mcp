@@ -5,10 +5,12 @@ from app.schemas.course_details import (
     CourseDiscordChannel,
     CourseInclude,
     CourseInProgram,
+    CourseRecordingGroup,
+    CourseRecordings,
     CourseSyllabusText,
     CourseTeacher,
 )
-from app.tools.directus_lookup import find_course
+from app.tools.directus_lookup import find_course, former_course_names
 from app.tools.prerequisites import courses_unlocked_by
 from app.tools.schedule import (
     course_ids,
@@ -17,7 +19,7 @@ from app.tools.schedule import (
     timetable_slots,
 )
 from app.utils.availability import is_open, study_window
-from app.utils.http_client import get_directus_items
+from app.utils.http_client import get_directus_items, get_recordings
 
 # A course from Directus, with what the caller includes: its place in each
 # accreditation, syllabus, equivalent courses, enrollments, and its staff
@@ -214,6 +216,38 @@ def _discord(record: dict) -> list[CourseDiscordChannel] | None:
     ] or None
 
 
+def _recordings(names: list[str]) -> CourseRecordings:
+    # The recordings site names its pages after the course, sometimes by an
+    # older name, so any of the course's names matches.
+    wanted = {name.casefold() for name in names}
+    try:
+        pages = get_recordings()
+    except Exception:
+        return CourseRecordings(available=False, error="Снимките не се достапни")
+    page = next(
+        (p for p in pages if str(p.get("course", "")).casefold() in wanted), None
+    )
+    if page is None:
+        return CourseRecordings(available=False)
+    return CourseRecordings(
+        available=True,
+        url=page.get("url"),
+        groups=[
+            CourseRecordingGroup(
+                section=section["section"],
+                label=group.get("label"),
+                recordings=group["recordings"],
+                first=group.get("from"),
+                last=group.get("to"),
+            )
+            for section in page.get("sections") or []
+            for group in section.get("groups") or []
+        ]
+        or None,
+        extras=page.get("extras") or None,
+    )
+
+
 def _teaching(course_id: int) -> tuple[str | None, list[CourseTeacher]]:
     # The latest main timetable the course is taught in: a summer course
     # keeps its summer staff through the winter.
@@ -336,4 +370,8 @@ def get_course(
     )
     _add_record_parts(details, record, wanted)
     _add_timetable_parts(details, record["id"], wanted)
+    if CourseInclude.RECORDINGS in wanted:
+        details.recordings = _recordings(
+            [record["name"], *former_course_names().get(record["name"], [])]
+        )
     return details

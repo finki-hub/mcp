@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     DIPLOMAS_API_URL: str = "https://bachelors-api.finki-hub.com/diplomas"
     MASTERS_API_URL: str = "https://masters-api.finki-hub.com/masters"
     TIMETABLES_API_URL: str = "https://timetables-api.finki-hub.com"
+    RECORDINGS_URL: str = "https://recordings.finki-hub.com"
     FINKI_ANNOUNCEMENTS_API_URL: str = (
         "https://finki.ukim.mk/wp-json/wp/v2/announcement"
     )

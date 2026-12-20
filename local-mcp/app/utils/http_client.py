@@ -393,6 +393,9 @@ _timetables_cache = _JsonCache[list[dict]](
     base_url=_settings.TIMETABLES_API_URL,
 )
 _timetable_detail_caches: dict[str, _JsonCache[dict]] = {}
+_recordings_cache = _JsonCache[dict](
+    "recordings.json", base_url=_settings.RECORDINGS_URL
+)
 _DEGREE_PROGRAM_FIELDS: Final = (
     "code",
     "name",
@@ -461,6 +464,12 @@ def get_courses() -> list[dict]:
     one hour old.
     """
     return _courses_cache.get()
+
+
+def get_recordings() -> list[dict]:
+    """The recordings site's index: each course page with its recording groups."""
+    courses = _recordings_cache.get().get("courses")
+    return courses if isinstance(courses, list) else []
 
 
 def get_staff() -> list[dict]:
