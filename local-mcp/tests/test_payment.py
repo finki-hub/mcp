@@ -110,6 +110,54 @@ def test_per_item_fees_and_the_municipality_account() -> None:
     assert fee.programme == "00"
 
 
+def test_every_word_of_the_query_must_match() -> None:
+    [index] = list_payments("дупликат на индекс").payments
+
+    assert index.title == "Индекс"
+
+
+def test_odd_amounts_and_unknown_accounts_are_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    odd = {
+        **_INDEX,
+        "presets": [
+            {
+                "id": "x",
+                "title": "Чудна уплата",
+                "account": "faculty-x",
+                "revenueCode": "723019",
+                "amount": "по договор",
+                "url": "https://payments.finki-hub.com/x/",
+            },
+            {
+                "id": "y",
+                "title": "Дропка",
+                "account": "finki",
+                "revenueCode": "723019",
+                "amount": "1.250,50",
+                "url": "https://payments.finki-hub.com/y/",
+            },
+        ],
+    }
+    monkeypatch.setattr(payment_tools, "get_payments", lambda: odd)
+    strange, fraction = list_payments().payments
+
+    assert (strange.amount, strange.budget_account) == (None, None)
+    assert fraction.amount == 1250.5
+
+
+def test_a_fee_without_a_purpose_code_says_so() -> None:
+    [fee] = list_payments("такса").payments
+
+    assert fee.purpose_code is None
+    _INDEX["presets"][3]["purposeCode"] = None
+    try:
+        assert list_payments("такса").payments[0].purpose_code == "без шифра"
+    finally:
+        del _INDEX["presets"][3]["purposeCode"]
+
+
 def test_no_match_returns_every_fee_with_a_note() -> None:
     result = list_payments("школарина за пливање")
 

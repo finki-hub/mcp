@@ -5,7 +5,7 @@ from app.schemas.base import PrunedModel
 
 class PaymentVariant(PrunedModel):
     label: str = Field(..., description="Варијанта", examples=["Дупликат индекс"])
-    amount: int | None = Field(None, description="Износ во денари")
+    amount: int | float | None = Field(None, description="Износ во денари")
     description: str | None = Field(None, description="Цел на дознаката")
 
 
@@ -14,7 +14,7 @@ class Payment(PrunedModel):
     group: str | None = Field(
         None, description="Група", examples=["Запишување семестар"]
     )
-    amount: int | None = Field(
+    amount: int | float | None = Field(
         None, description="Износ во денари; нема кога зависи од нешто друго"
     )
     amount_note: str | None = Field(None, description="Како се пресметува износот")
@@ -35,6 +35,9 @@ class Payment(PrunedModel):
     )
     revenue_code: str = Field(..., description="Приходна шифра", examples=["723012"])
     programme: str = Field(..., description="Програма", examples=["41"])
+    purpose_code: str | None = Field(
+        None, description="Шифра на цел на дознаката, кога се разликува од општата"
+    )
     url: str = Field(
         ..., description="Страница што ја пополнува уплатницата (КТБ) за оваа уплата"
     )

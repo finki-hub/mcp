@@ -470,8 +470,14 @@ def get_courses() -> list[dict]:
 def get_payments() -> dict:
     """The payment orders site's index: the fees with their accounts and pages."""
     index = _payments_cache.get()
-    if not isinstance(index.get("presets"), list):
-        msg = "payments.json has no preset list"
+    defaults = index.get("defaults")
+    if (
+        not isinstance(index.get("presets"), list)
+        or not isinstance(defaults, dict)
+        or not {"payeeName", "payeeAccount", "programme"} <= defaults.keys()
+        or not index.get("url")
+    ):
+        msg = "payments.json is missing its presets, defaults or url"
         raise TypeError(msg)
     return index
 
