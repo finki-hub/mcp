@@ -469,7 +469,10 @@ def get_courses() -> list[dict]:
 def get_recordings() -> list[dict]:
     """The recordings site's index: each course page with its recording groups."""
     courses = _recordings_cache.get().get("courses")
-    return courses if isinstance(courses, list) else []
+    if not isinstance(courses, list):
+        msg = "recordings.json has no course list"
+        raise TypeError(msg)
+    return courses
 
 
 def get_staff() -> list[dict]:

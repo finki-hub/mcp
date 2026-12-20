@@ -101,5 +101,18 @@ def test_an_unreachable_site_is_reported(monkeypatch: pytest.MonkeyPatch) -> Non
     assert recordings.error == "Снимките не се достапни"
 
 
+def test_a_malformed_index_is_reported_not_read_as_no_recordings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        course_details, "get_recordings", lambda: [{"course": "Физика"}]
+    )
+    course = get_course("Физика", [CourseInclude.RECORDINGS, CourseInclude.DISCORD])
+
+    assert course.name == "Физика"
+    assert course.recordings is not None
+    assert course.recordings.error == "Снимките не се достапни"
+
+
 def test_recordings_are_left_out_unless_asked_for() -> None:
     assert get_course("АПС").recordings is None

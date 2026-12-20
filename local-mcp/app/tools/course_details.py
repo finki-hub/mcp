@@ -1,3 +1,5 @@
+import logging
+
 from app.schemas.course_details import (
     AccreditationTeachers,
     CourseCurriculum,
@@ -24,6 +26,8 @@ from app.utils.http_client import get_directus_items, get_recordings
 # A course from Directus, with what the caller includes: its place in each
 # accreditation, syllabus, equivalent courses, enrollments, and its staff
 # and classes in the latest main timetable.
+
+logger = logging.getLogger(__name__)
 
 _NOT_OFFERED = "нема"
 _DISCORD_CHANNEL_URL = "https://discord.com/channels/810997107376914444/{}"
@@ -216,22 +220,20 @@ def _discord(record: dict) -> list[CourseDiscordChannel] | None:
     ] or None
 
 
-def _recordings(names: list[str]) -> CourseRecordings:
+def _name_key(name: object) -> str:
+    return " ".join(str(name).split()).casefold()
+
+
+def _recording_page(course: str) -> CourseRecordings:
     # The recordings site names its pages after the course, sometimes by an
     # older name, so any of the course's names matches.
-    wanted = {name.casefold() for name in names}
-    try:
-        pages = get_recordings()
-    except Exception:
-        return CourseRecordings(available=False, error="Снимките не се достапни")
-    page = next(
-        (p for p in pages if str(p.get("course", "")).casefold() in wanted), None
-    )
+    wanted = {_name_key(n) for n in [course, *former_course_names().get(course, [])]}
+    page = next((p for p in get_recordings() if _name_key(p["course"]) in wanted), None)
     if page is None:
         return CourseRecordings(available=False)
     return CourseRecordings(
         available=True,
-        url=page.get("url"),
+        url=page["url"],
         groups=[
             CourseRecordingGroup(
                 section=section["section"],
@@ -246,6 +248,15 @@ def _recordings(names: list[str]) -> CourseRecordings:
         or None,
         extras=page.get("extras") or None,
     )
+
+
+def _recordings(course: str) -> CourseRecordings:
+    """The course's page on the recordings site; an error when it can't be read."""
+    try:
+        return _recording_page(course)
+    except Exception:
+        logger.exception("Could not read the recordings of %s", course)
+        return CourseRecordings(available=False, error="Снимките не се достапни")
 
 
 def _teaching(course_id: int) -> tuple[str | None, list[CourseTeacher]]:
@@ -371,7 +382,5 @@ def get_course(
     _add_record_parts(details, record, wanted)
     _add_timetable_parts(details, record["id"], wanted)
     if CourseInclude.RECORDINGS in wanted:
-        details.recordings = _recordings(
-            [record["name"], *former_course_names().get(record["name"], [])]
-        )
+        details.recordings = _recordings(record["name"])
     return details
