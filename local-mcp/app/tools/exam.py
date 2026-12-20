@@ -1,0 +1,145 @@
+from datetime import date, datetime
+from typing import Final
+from zoneinfo import ZoneInfo
+
+from app.schemas.exam import Exam, ExamPage
+from app.tools.directus_lookup import find_course
+from app.utils.http_client import get_directus_items
+from app.utils.pagination import paginate
+from app.utils.query_matcher import normalized_words
+
+# The exams the Excel schedules of the exam sessions list, as Directus
+# imports them: one row per exam with its date, time and rooms, or held by
+# arrangement.
+
+DEFAULT_EXAM_LIMIT: Final = 30
+
+_SKOPJE: Final = ZoneInfo("Europe/Skopje")
+_FIELDS: Final = (
+    "session.name,title,date,starts,ends,rooms,by_arrangement,"
+    "courses.course.id,courses.course.name"
+)
+
+
+def _exam(row: dict) -> Exam:
+    courses = sorted(
+        {
+            link["course"]["name"]
+            for link in row.get("courses") or []
+            if isinstance(link, dict) and isinstance(link.get("course"), dict)
+        }
+    )
+    return Exam(
+        session=row["session"]["name"],
+        title=row["title"],
+        courses=courses or None,
+        date=row.get("date"),
+        starts=row.get("starts"),
+        ends=row.get("ends"),
+        rooms=row.get("rooms"),
+        by_arrangement=bool(row.get("by_arrangement")),
+    )
+
+
+def _latest_dates(rows: list[dict]) -> dict[str, str]:
+    """The last exam date of every session, which orders the sessions."""
+    latest: dict[str, str] = {}
+    for row in rows:
+        name = row["session"]["name"]
+        latest[name] = max(latest.get(name, ""), row.get("date") or "")
+    return latest
+
+
+def _links(row: dict, course_id: int) -> bool:
+    return any(
+        isinstance(link, dict)
+        and isinstance(link.get("course"), dict)
+        and link["course"].get("id") == course_id
+        for link in row.get("courses") or []
+    )
+
+
+def _ordered(exams: list[Exam], latest: dict[str, str]) -> list[Exam]:
+    """The newest session first; in a session by date and time, then the
+    exams by arrangement."""
+    in_session = sorted(
+        exams,
+        key=lambda exam: (
+            exam.by_arrangement,
+            exam.date or "",
+            exam.starts or "",
+            exam.title,
+        ),
+    )
+    # A stable sort keeps each session's order.
+    return sorted(
+        in_session,
+        key=lambda exam: (latest.get(exam.session, ""), exam.session),
+        reverse=True,
+    )
+
+
+def list_exams(
+    *,
+    course: str | None = None,
+    session: str | None = None,
+    upcoming: bool = False,
+    today: date | None = None,
+    limit: int = DEFAULT_EXAM_LIMIT,
+    offset: int = 0,
+) -> ExamPage:
+    matched: str | None = None
+    course_id: int | None = None
+    if course and course.strip():
+        found = find_course(course.strip())
+        if found.record is None:
+            return ExamPage(
+                total=0,
+                truncated=False,
+                error=found.error,
+                suggestions=found.suggestions,
+            )
+        matched = found.record["name"]
+        course_id = found.record["id"]
+
+    # The whole collection (cached), so that the sessions are ordered by all
+    # of their exams and not only by those of one course.
+    rows = get_directus_items("exams", {"fields": _FIELDS, "limit": -1, "sort": "id"})
+    latest = _latest_dates(rows)
+    if course_id is not None:
+        rows = [row for row in rows if _links(row, course_id)]
+
+    exams = [_exam(row) for row in rows]
+    # Every word of `session` in a word of the session's name, in any order.
+    wanted_session = normalized_words(session) if session else []
+    if wanted_session:
+        exams = [
+            exam
+            for exam in exams
+            if all(
+                any(word in name_word for name_word in normalized_words(exam.session))
+                for word in wanted_session
+            )
+        ]
+    if upcoming:
+        start = (today or datetime.now(_SKOPJE).date()).isoformat()
+        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
+    elif matched is None and not wanted_session and latest:
+        # Without a course or a session, the newest session's schedule.
+        newest = max(latest, key=lambda name: (latest[name], name))
+        exams = [exam for exam in exams if exam.session == newest]
+
+    # Upcoming exams the soonest first, across sessions.
+    ordered = (
+        sorted(exams, key=lambda exam: (exam.date or "", exam.starts or "", exam.title))
+        if upcoming
+        else _ordered(exams, latest)
+    )
+    page = paginate(ordered, limit=limit, offset=offset)
+    return ExamPage(
+        total=page.total,
+        truncated=page.truncated,
+        note=page.note,
+        items=page.items,
+        course=matched,
+    )

@@ -28,6 +28,7 @@ from app.schemas.course import (
 )
 from app.schemas.course_details import CourseDetails, CourseInclude
 from app.schemas.defense import DiplomaResult, MasterResult
+from app.schemas.exam import ExamPage
 from app.schemas.leadership import Leadership, LeadershipBody
 from app.schemas.partner import Partner, PartnerTier
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
@@ -57,6 +58,7 @@ from app.tools.course import (
 )
 from app.tools.course_details import get_course
 from app.tools.diploma import get_diploma
+from app.tools.exam import DEFAULT_EXAM_LIMIT, list_exams
 from app.tools.leadership import get_leadership
 from app.tools.master import get_master
 from app.tools.partner import list_partners
@@ -125,7 +127,8 @@ def make_app(settings: Settings) -> MCPServer:
             "Враќа датотеки со распореди за испитни сесии и колоквиумски недели, "
             "најновите прво. Секоја ставка содржи ознака на сесијата и линк за "
             "преземање. Филтрирај по академска година или клучен збор (на пр. „Јуни“, "
-            "„Колоквиум“) наместо да ги листаш сите."
+            "„Колоквиум“) наместо да ги листаш сите. За датум, време и простории "
+            "на испит по предмет користи `list_exams`."
         ),
         annotations=ToolAnnotations(
             title="Датотеки со распореди за испитни сесии",
@@ -171,6 +174,70 @@ def make_app(settings: Settings) -> MCPServer:
                 offset=offset,
             )
         )
+
+    @mcp.tool(
+        name="list_exams",
+        description=(
+            "Враќа испити и колоквиуми од распоредите на испитните сесии: сесија, "
+            "предмет, датум, почеток и крај, простории, или дека испитот е по "
+            "договор. Со `course` ги враќа испитите на еден предмет (име или "
+            "кратенка, на пр. „АПС“) низ сите сесии, најновата прва; со `session` "
+            "сесиите чие име ги содржи сите зборови (на пр. „Јануари“ ги дава "
+            "сите јануарски, „2025/2026 Јануари“ само една); "
+            "со `upcoming` само идните. Без филтри го враќа распоредот на "
+            "најновата сесија. Сесиите со распоред во PDF немаат испити тука: "
+            "нивниот распоред е во `list_exam_session_schedules`."
+        ),
+        annotations=ToolAnnotations(
+            title="Распоред на испити",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_exams")
+    async def list_exams_tool(
+        *,
+        course: Annotated[
+            str | None,
+            Field(
+                description="Име или кратенка на предметот.",
+                examples=["Дискретна математика", "АПС"],
+                max_length=128,
+            ),
+        ] = None,
+        session: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Дел од ознаката на сесијата (кирилица или латиница), на пр. "
+                    "„Јануари“, „2025/2026 Јуни“, „Прв Колоквиум“."
+                ),
+                examples=["Јануари", "2026/2027 Зимски - Прв Колоквиум"],
+                max_length=128,
+            ),
+        ] = None,
+        upcoming: Annotated[
+            bool,
+            Field(description="Само испитите од денес наваму, без тие по договор."),
+        ] = False,
+        limit: Annotated[
+            int,
+            Field(description="Максимален број на резултати.", ge=1, le=200),
+        ] = DEFAULT_EXAM_LIMIT,
+        offset: _Offset = 0,
+    ) -> Annotated[CallToolResult, ExamPage]:
+        result = await anyio.to_thread.run_sync(
+            lambda: list_exams(
+                course=course,
+                session=session,
+                upcoming=upcoming,
+                limit=limit,
+                offset=offset,
+            )
+        )
+        return compact_result(result)
 
     @mcp.tool(
         name="get_random_anto_quote",
