@@ -78,9 +78,9 @@ _DETAIL = {
 }
 
 _SESSIONS = {
-    "2025/2026 Јуни": "jun_2025_2026.xlsx",
-    "2025/2026 Летен - Прв Колоквиум": "leten_kol_1_2025_2026.xlsx",
-    "2024/2025 Јуни": "jun_2024_2025.xlsx",
+    "2025/2026 Јуни": "/exam-sessions/2025-2026-juni",
+    "2025/2026 Летен - Прв Колоквиум": "/exam-sessions/2025-2026-leten-prv-kolokvium",
+    "2024/2025 Јуни": "/exam-sessions/2024-2025-juni",
 }
 
 _ROOMS = [
@@ -155,6 +155,8 @@ def test_exam_session_filters() -> None:
         "2025/2026 Летен - Прв Колоквиум",
     ]
     assert list_exam_session_schedules(limit=1).truncated is True
+    [first] = list_exam_session_schedules(academic_year="2024/2025").items
+    assert first.download_url.endswith("/exam-sessions/2024-2025-juni")
 
 
 def test_rooms_query_and_limit() -> None:
