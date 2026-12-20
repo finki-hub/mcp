@@ -31,6 +31,7 @@ from app.schemas.defense import DiplomaResult, MasterResult
 from app.schemas.exam import ExamPage
 from app.schemas.leadership import Leadership, LeadershipBody
 from app.schemas.partner import Partner, PartnerTier
+from app.schemas.query_data import QueryResult
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.schedule import Schedule
 from app.schemas.session import ExamSessionScheduleFile
@@ -62,6 +63,7 @@ from app.tools.exam import DEFAULT_EXAM_LIMIT, list_exams
 from app.tools.leadership import get_leadership
 from app.tools.master import get_master
 from app.tools.partner import list_partners
+from app.tools.query_data import MAX_ROWS, TIMEOUT_SECONDS, VIEWS, query_data
 from app.tools.room import DEFAULT_ROOM_LIMIT, get_room_data, list_rooms
 from app.tools.schedule import schedule
 from app.tools.session import DEFAULT_SESSION_LIMIT, list_exam_session_schedules
@@ -1048,6 +1050,49 @@ def make_app(settings: Settings) -> MCPServer:
         return await anyio.to_thread.run_sync(
             lambda: list_consultations(date_from, date_to, position)
         )
+
+    if settings.ASK_DATABASE_URL:
+
+        @mcp.tool(
+            name="query_data",
+            description=(
+                "Извршува едно PostgreSQL SELECT барање врз јавните податоци на "
+                f"ФИНКИ Хаб (само за читање, најмногу {TIMEOUT_SECONDS} секунди и "
+                f"{MAX_ROWS} редови). Користи го кога одговорот бара многу записи "
+                "или сложени услови: листи, табели, бројки, рангирања и споредби "
+                "низ вработени, предмети, термини, простории, програми или трудови "
+                "(на пример часови на сите редовни професори, слободни простории "
+                "во даден термин, предмети по семестар и програма, број на "
+                "менторства). За еден вработен, предмет или просторија "
+                "претпочитај ги посебните алатки. Имињата се на кирилица: "
+                "латиничниот внес префрли го во кирилица и барај со ILIKE и дел "
+                "од името. Ако барањето врати грешка, поправи го и пробај пак; "
+                "празен резултат може да е точен одговор. Погледи:\n" + VIEWS
+            ),
+            annotations=ToolAnnotations(
+                title="SQL барање врз податоците на ФИНКИ",
+                destructiveHint=False,
+                idempotentHint=True,
+                openWorldHint=False,
+                readOnlyHint=True,
+            ),
+        )
+        @track_tool("query_data")
+        async def query_data_tool(
+            sql: Annotated[
+                str,
+                Field(
+                    description="Едно SELECT барање (може со WITH).",
+                    examples=[
+                        "SELECT staff, SUM(periods) AS hours FROM teaching GROUP BY staff"
+                    ],
+                    max_length=8000,
+                ),
+            ],
+        ) -> QueryResult:
+            return await anyio.to_thread.run_sync(
+                lambda: query_data(sql, settings.ASK_DATABASE_URL)
+            )
 
     @mcp.tool(
         name="get_leadership",

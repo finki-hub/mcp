@@ -1,0 +1,116 @@
+import logging
+import math
+import threading
+from datetime import date, datetime, time
+from decimal import Decimal
+from typing import Final
+
+import psycopg
+from pydantic import JsonValue
+
+from app.schemas.query_data import QueryResult
+
+logger = logging.getLogger(__name__)
+
+# Runs the agent's SQL as a login that sees only the `ask` views in the
+# Directus database (what its Public policy can read, built by
+# finki-hub/data deploy/ask_views.py); the role itself is read-only with a statement timeout,
+# and the extended protocol refuses more than one statement.
+
+MAX_ROWS: Final = 200
+_CONNECT_TIMEOUT: Final = 5
+TIMEOUT_SECONDS: Final = 5
+# Queries running at once; more wait for a free slot.
+_slots: Final = threading.BoundedSemaphore(4)
+
+VIEWS: Final = """\
+Views made for questions (prefer these):
+- current_teaching(course_id, course, staff_id, staff, role, periods): who teaches \
+what this semester; role 'professor' (lectures) or 'assistant' (exercises); periods = \
+weekly classes for that course.
+- current_schedule(slot_id, day, day_name, starts, ends, periods, subject, course_id, \
+kind, groups, room, room_id, staff): every weekly class this semester; day 1 = Monday; \
+starts/ends 'HH:MM' text; kind 'предавања', 'вежби' or 'предавања и вежби'; staff is a \
+comma-separated list, so filter people through current_schedule_staff(slot_id, \
+staff_id, staff).
+- staff_directory(id, name, title, position, active, email, cabinet, institute, \
+doctoral_mentor): position e.g. 'Редовен професор', 'Вонреден професор', 'Доцент', \
+'Асистент докторанд', 'Демонстратор', 'Надворешен соработник', 'Професор во пензија', \
+or a non-teaching department; active = still employed.
+- room_directory(id, name, type, location, floor, capacity, aliases): type e.g. \
+'Амфитеатар', 'Предавална', 'Лабораторија'; aliases holds other spellings, including \
+the timetable's, so search name and aliases or filter current_schedule.room. Several \
+rooms share a number in different buildings: show location.
+- program_courses(program_code, program, cycle, accreditation, program_active, \
+course_id, course, semester, kind, credits, group_name): cycle 'first' (bachelor), \
+'second' (master) or 'third' (doctoral), and bachelor and master programs share names, \
+so always filter cycle; accreditation '2011' to '2023'; kind 'mandatory' or 'elective'.
+- course_names(course_id, course, former_name, accreditation): every name a course \
+had in each accreditation, for finding a course by an old name.
+- theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
+staff_id, staff): kind 'bachelor' or 'master'; role 'mentor', 'member' or 'president'; \
+join on kind and id; a defended bachelor thesis has status 'Одбрана'.
+- exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
+midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
+The other views mirror the public FINKI Hub (Directus) collections. They link by \
+id (for example deans_office.staff = staff.id), so join them to show names: courses, \
+course_equivalencies, course_equivalency_members, course_accreditation_staff, \
+course_enrollments, academic_years, staff, staff_openalex_profiles, institutes, \
+institute_members, faculty_centers, deans_office, faculty_body_members, \
+student_council, students (council members only), doctoral_dissertations, partners, \
+discord_channels, discord_channel_courses, timetables, timetable_slots, exams, \
+exam_sessions and others. Read \
+information_schema.columns for their columns."""
+
+
+def _value(value: object) -> JsonValue:
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    if isinstance(value, list | tuple):
+        return [_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _value(item) for key, item in value.items()}
+    if isinstance(value, datetime | date | time):
+        return value.isoformat()
+    if isinstance(value, bytes):
+        return value.hex()
+    return str(value)
+
+
+def _connect(url: str) -> psycopg.Connection:
+    connection = psycopg.connect(url, connect_timeout=_CONNECT_TIMEOUT)
+    connection.read_only = True
+    return connection
+
+
+def query_data(sql: str, url: str) -> QueryResult:
+    with _slots:
+        try:
+            connection = _connect(url)
+        except psycopg.Error:
+            logger.warning("query_data could not reach the database", exc_info=True)
+            return QueryResult(error="Базата моментално не е достапна.")
+        try:
+            with connection, connection.cursor(name="query_data") as cursor:
+                connection.execute(f"set statement_timeout = '{TIMEOUT_SECONDS}s'")
+                # A server-side cursor takes only a SELECT (or WITH or VALUES) and
+                # sends no more rows than are fetched.
+                cursor.execute(sql.strip().rstrip(";"))  # type: ignore[arg-type]
+                fetched = cursor.fetchmany(MAX_ROWS + 1)
+                columns = [column.name for column in cursor.description or []]
+        except psycopg.errors.QueryCanceled:
+            return QueryResult(
+                error=f"Барањето трае подолго од {TIMEOUT_SECONDS} секунди; "
+                "поедностави го."
+            )
+        except psycopg.Error as error:
+            return QueryResult(error=error.diag.message_primary or type(error).__name__)
+    return QueryResult(
+        columns=columns,
+        rows=[[_value(value) for value in row] for row in fetched[:MAX_ROWS]],
+        truncated=len(fetched) > MAX_ROWS or None,
+    )
