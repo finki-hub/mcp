@@ -51,7 +51,9 @@ abbreviation like 'КН' filter on the full name (program ILIKE '%Компјут
 науки%'); accreditation '2011' to '2023'; kind 'mandatory' or 'elective'.
 - courses(id, name, abbreviation, objectives, content): content is the course's \
 syllabus, its topics week by week, so search content and objectives with ILIKE to \
-find which courses teach a topic, language or tool (for example Python).
+find which courses teach a topic, language or tool; the text is Macedonian, so \
+search topics in Macedonian ('бази на податоци') and tools by name ('Python'), and \
+select course names rather than the long content.
 - course_names(course_id, course, former_name, accreditation): every name a course \
 had in each accreditation, for finding a course by an old name.
 - theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
