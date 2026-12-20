@@ -147,15 +147,27 @@ def test_odd_amounts_and_unknown_accounts_are_left_out(
     assert fraction.amount == 1250.5
 
 
-def test_a_fee_without_a_purpose_code_says_so() -> None:
-    [fee] = list_payments("такса").payments
+def test_a_fee_without_a_purpose_code_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fee = {
+        "id": "administrative-fee",
+        "title": "Административна такса",
+        "account": "municipality",
+        "revenueCode": "722313",
+        "amount": "50,00",
+        "purposeCode": None,
+        "url": "https://payments.finki-hub.com/administrative-fee/",
+    }
+    monkeypatch.setattr(
+        payment_tools, "get_payments", lambda: {**_INDEX, "presets": [fee]}
+    )
 
-    assert fee.purpose_code is None
-    _INDEX["presets"][3]["purposeCode"] = None
-    try:
-        assert list_payments("такса").payments[0].purpose_code == "без шифра"
-    finally:
-        del _INDEX["presets"][3]["purposeCode"]
+    assert list_payments("такса").payments[0].purpose_code == "без шифра"
+
+
+def test_the_default_purpose_code_is_not_repeated() -> None:
+    assert list_payments("такса").payments[0].purpose_code is None
 
 
 def test_no_match_returns_every_fee_with_a_note() -> None:
