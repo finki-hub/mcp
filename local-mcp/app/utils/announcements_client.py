@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -195,7 +196,9 @@ class AnnouncementSnapshotCache:
         self._refresh_lock = threading.Lock()
         self._records: tuple[AnnouncementRecord, ...] | None = None
         self._fetched_at = datetime.min.replace(tzinfo=UTC)
-        self._timestamp = 0.0
+        # Never refreshed: monotonic time counts from boot, so a 0.0 start would
+        # hold the first load back until the host has been up for a whole TTL.
+        self._timestamp = -math.inf
         self._retry_after = 0.0
         self._failed = False
 
