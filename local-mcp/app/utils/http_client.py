@@ -393,6 +393,7 @@ _timetables_cache = _JsonCache[list[dict]](
     base_url=_settings.TIMETABLES_API_URL,
 )
 _timetable_detail_caches: dict[str, _JsonCache[dict]] = {}
+_payments_cache = _JsonCache[dict]("payments.json", base_url=_settings.PAYMENTS_URL)
 _recordings_cache = _JsonCache[dict](
     "recordings.json", base_url=_settings.RECORDINGS_URL
 )
@@ -464,6 +465,15 @@ def get_courses() -> list[dict]:
     one hour old.
     """
     return _courses_cache.get()
+
+
+def get_payments() -> dict:
+    """The payment orders site's index: the fees with their accounts and pages."""
+    index = _payments_cache.get()
+    if not isinstance(index.get("presets"), list):
+        msg = "payments.json has no preset list"
+        raise TypeError(msg)
+    return index
 
 
 def get_recordings() -> list[dict]:

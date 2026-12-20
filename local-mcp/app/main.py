@@ -31,6 +31,7 @@ from app.schemas.defense import DiplomaResult, MasterResult
 from app.schemas.exam import ExamPage
 from app.schemas.leadership import Leadership, LeadershipBody
 from app.schemas.partner import Partner, PartnerTier
+from app.schemas.payment import PaymentList
 from app.schemas.query_data import QueryResult
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.schedule import Schedule
@@ -63,6 +64,7 @@ from app.tools.exam import DEFAULT_EXAM_LIMIT, list_exams
 from app.tools.leadership import get_leadership
 from app.tools.master import get_master
 from app.tools.partner import list_partners
+from app.tools.payment import list_payments
 from app.tools.query_data import MAX_ROWS, TIMEOUT_SECONDS, VIEWS, query_data
 from app.tools.room import DEFAULT_ROOM_LIMIT, get_room_data, list_rooms
 from app.tools.schedule import schedule
@@ -1186,6 +1188,42 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
     ) -> list[Partner]:
         return await anyio.to_thread.run_sync(lambda: list_partners(tier, query))
+
+    @mcp.tool(
+        name="list_payments",
+        description=(
+            "Враќа ги уплатите што студентите ги плаќаат на ФИНКИ и УКИМ (партиципација, "
+            "ИКСА, Е-УКИМ, запишување семестар, казни, испити, мирување, промена на "
+            "програма, индекс, документи по дипломирање, административна такса и др.): "
+            "износ, цел на дознаката, сметка на буџетскиот корисник, приходна шифра и "
+            "програма, примачот (Трезор) и линк до страница на payments.finki-hub.com "
+            "што ја пополнува новата уплатница (КТБ) за печатење или е-банкарство. "
+            "Партиципацијата се пресметува од кредитите (цените по кредит се во "
+            "`credit_prices`)."
+        ),
+        annotations=ToolAnnotations(
+            title="Уплати и уплатници",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_payments")
+    async def list_payments_tool(
+        query: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Дел од името на уплатата или варијантата; празно за сите. "
+                    "Ако нема совпаѓање, се враќаат сите."
+                ),
+                examples=["ИКСА", "индекс", "испит"],
+                max_length=128,
+            ),
+        ] = None,
+    ) -> PaymentList:
+        return await anyio.to_thread.run_sync(lambda: list_payments(query))
 
     @mcp.tool(
         name="get_course",
