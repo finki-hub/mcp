@@ -17,6 +17,7 @@ class CourseInclude(StrEnum):
     UNLOCKS = "unlocks"
     DISCORD = "discord"
     ACCREDITATION_TEACHERS = "accreditation_teachers"
+    RECORDINGS = "recordings"
 
 
 class CourseInProgram(PrunedModel):
@@ -54,6 +55,36 @@ class CourseDiscordChannel(PrunedModel):
         examples=["https://discord.com/channels/810997107376914444/811007810309324861"],
     )
     materials: str | None = Field(None, description="Линк до каналот #материјали")
+
+
+class CourseRecordingGroup(PrunedModel):
+    section: str = Field(..., description="Вид на снимките", examples=["Предавања"])
+    label: str | None = Field(
+        None,
+        description="Наставник и/или година на снимките",
+        examples=["проф. Тојтовска, 2020/2021"],
+    )
+    recordings: int = Field(..., description="Број на снимки", examples=[16])
+    first: str | None = Field(None, description="Датум на првата снимка")
+    last: str | None = Field(None, description="Датум на последната снимка")
+
+
+class CourseRecordings(PrunedModel):
+    available: bool = Field(
+        ...,
+        description=(
+            "Дали предметот има страница на ФИНКИ Хаб Снимки; false значи дека "
+            "таму нема снимки за него"
+        ),
+    )
+    url: str | None = Field(None, description="Страницата со снимките на предметот")
+    groups: list[CourseRecordingGroup] | None = Field(
+        None, description="Снимките по вид, наставник и година"
+    )
+    extras: int | None = Field(
+        None, description="Број на дополнителни линкови (плејлисти, задачи)"
+    )
+    error: str | None = Field(None, description="Ако снимките не можеа да се прочитаат")
 
 
 class CourseUnlock(PrunedModel):
@@ -225,6 +256,13 @@ class CourseDetails(PrunedModel):
             "Наставниците што ги наведува секоја акредитација (силабусот), "
             "најновата прва (со `accreditation_teachers`). Тоа се предвидените "
             "наставници, не нужно тие што го држат сега; за тековните `teaching`."
+        ),
+    )
+    recordings: CourseRecordings | None = Field(
+        None,
+        description=(
+            "Неофицијални снимки од предавања и вежби на ФИНКИ Хаб Снимки, по "
+            "наставник и година (со `recordings`)"
         ),
     )
     error: str | None = Field(None, description="Порака за грешка")
