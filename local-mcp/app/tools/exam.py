@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from app.schemas.exam import Exam, ExamPage
+from app.schemas.exam import Exam, ExamPage, ExamRoom
 from app.tools.directus_lookup import find_course
 from app.utils.http_client import get_directus_items
 from app.utils.pagination import paginate
@@ -17,8 +17,27 @@ DEFAULT_EXAM_LIMIT: Final = 30
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
 _FIELDS: Final = (
     "session.name,title,date,starts,ends,rooms,by_arrangement,"
-    "courses.course.id,courses.course.name"
+    "courses.course.id,courses.course.name,"
+    "room_links.room.name,room_links.room.location,room_links.room.floor"
 )
+
+
+def _text(value: object) -> str | None:
+    return None if value is None or str(value).strip() == "" else str(value).strip()
+
+
+def _matched_rooms(row: dict) -> list[ExamRoom] | None:
+    rooms = {
+        (room["name"], _text(room.get("location")), _text(room.get("floor")))
+        for link in row.get("room_links") or []
+        if isinstance(link, dict)
+        and isinstance(room := link.get("room"), dict)
+        and _text(room.get("name"))
+    }
+    return [
+        ExamRoom(name=name, location=location, floor=floor)
+        for name, location, floor in sorted(rooms, key=lambda r: (r[1] or "", r[0]))
+    ] or None
 
 
 def _exam(row: dict) -> Exam:
@@ -37,6 +56,7 @@ def _exam(row: dict) -> Exam:
         starts=row.get("starts"),
         ends=row.get("ends"),
         rooms=row.get("rooms"),
+        matched_rooms=_matched_rooms(row),
         by_arrangement=bool(row.get("by_arrangement")),
     )
 

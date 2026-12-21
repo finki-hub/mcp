@@ -3,6 +3,18 @@ from pydantic import Field
 from app.schemas.base import ListPage, PrunedModel
 
 
+class ExamRoom(PrunedModel):
+    name: str = Field(
+        ...,
+        description="Името на просторијата во базата, за get_room_data",
+        examples=["200аб"],
+    )
+    location: str | None = Field(
+        None, description="Зграда или локација", examples=["ТМФ"]
+    )
+    floor: str | None = Field(None, description="Кат", examples=["2"])
+
+
 class Exam(PrunedModel):
     session: str = Field(
         ...,
@@ -33,6 +45,14 @@ class Exam(PrunedModel):
         None,
         description="Простории како што ги наведува распоредот",
         examples=["лаб. 138, 117"],
+    )
+    matched_rooms: list[ExamRoom] | None = Field(
+        None,
+        description=(
+            "Просториите од базата што ги означуваат имињата во `rooms` (на пр. "
+            "„лаб. 200a“ е 200аб); име без простор (online) нема тука"
+        ),
+        examples=[[{"name": "138", "location": "ТМФ", "floor": "1"}]],
     )
     by_arrangement: bool = Field(
         ...,

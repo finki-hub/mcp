@@ -190,7 +190,9 @@ def make_app(settings: Settings) -> MCPServer:
             "сите јануарски, „2025/2026 Јануари“ само една); "
             "со `upcoming` само идните. Без филтри го враќа распоредот на "
             "најновата сесија. Сесиите со распоред во PDF немаат испити тука: "
-            "нивниот распоред е во `list_exam_session_schedules`."
+            "нивниот распоред е во `list_exam_session_schedules`. `matched_rooms` "
+            "ги дава просториите од базата (зграда, кат); за насоки до нив "
+            "повикај `get_room_data` со нивното име."
         ),
         annotations=ToolAnnotations(
             title="Распоред на испити",
