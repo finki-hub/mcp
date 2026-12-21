@@ -403,3 +403,64 @@ def test_get_course_tool_returns_structured_content() -> None:
 
     assert structured is not None
     assert structured["enrollments"] == {"2026/2027": 468, "2025/2026": 877}
+
+
+_FORMER = {
+    "id": 8,
+    "title": "Е-влада",
+    "student_name": "Сара Сарова",
+    "mentor": "Вангел Фуштиќ",
+    "year": 2012,
+    "status": "Завршена",
+    "presented": "2012-05-01",
+}
+
+
+@pytest.fixture
+def _former_mentor(monkeypatch: pytest.MonkeyPatch) -> None:
+    staff = [*_STAFF, {"id": 50, "name": "Вангел Ајановски"}]
+
+    def items(collection: str, params: dict[str, str | int]) -> list[dict]:
+        if collection == "staff":
+            return staff
+        if collection == "master_theses":
+            return [*_MASTER, _FORMER]
+        if collection == "bachelor_thesis_staff" and params["filter[staff][_eq]"] == 50:
+            return []
+        return _items(collection, params)
+
+    for module in (directus_lookup, thesis_search):
+        monkeypatch.setattr(module, "get_directus_items", items)
+
+
+@pytest.mark.usefixtures("_former_mentor")
+@pytest.mark.parametrize("query", ["Вангел Фуштиќ", "vangel fustik", "Фуштиќ"])
+def test_a_former_staff_member_is_found_as_mentor(query: str) -> None:
+    result = find_theses(staff=query)
+
+    assert result.error is None
+    assert result.staff == "Вангел Фуштиќ"
+    assert [(t.title, t.role) for t in result.items or []] == [
+        ("Е-влада", ThesisRole.MENTOR),
+    ]
+
+
+@pytest.mark.usefixtures("_former_mentor")
+def test_a_current_staff_member_named_exactly_still_wins() -> None:
+    result = find_theses(staff="Вангел Ајановски")
+
+    assert result.staff == "Вангел Ајановски"
+    assert result.total == 0
+
+
+@pytest.mark.usefixtures("_former_mentor")
+def test_a_former_mentor_is_never_a_committee_member() -> None:
+    assert find_theses(staff="Вангел Фуштиќ", role=ThesisRole.MEMBER).error
+
+
+@pytest.mark.usefixtures("_former_mentor")
+def test_a_current_staff_member_is_never_taken_for_a_former_one() -> None:
+    result = find_theses(staff="Весна Димитрова")
+
+    assert result.staff == "Весна Димитрова"
+    assert ThesisRole.MEMBER in {t.role for t in result.items or []}

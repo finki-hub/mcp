@@ -69,6 +69,10 @@ def _by_label(
     )
 
 
+def staff_names() -> set[str]:
+    return {record["name"] for record in get_directus_items("staff", _STAFF_PARAMS)}
+
+
 def find_staff(query: str) -> Found:
     return _by_label(
         query,

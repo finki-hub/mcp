@@ -1380,7 +1380,10 @@ def make_app(settings: Settings) -> MCPServer:
         staff: Annotated[
             str | None,
             Field(
-                description="Име на вработен во комисијата (ментор или член).",
+                description=(
+                    "Име на вработен во комисијата (ментор или член); поранешен "
+                    "вработен се наоѓа како ментор."
+                ),
                 max_length=256,
             ),
         ] = None,

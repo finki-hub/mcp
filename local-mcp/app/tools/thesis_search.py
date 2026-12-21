@@ -6,7 +6,7 @@ from app.schemas.thesis_search import (
     ThesisRole,
     ThesisSearch,
 )
-from app.tools.directus_lookup import find_staff
+from app.tools.directus_lookup import find_staff, staff_names
 from app.utils.http_client import get_directus_items
 from app.utils.query_matcher import resolve_query, transliterate_and_normalize
 from app.utils.site_links import thesis_url
@@ -195,14 +195,66 @@ class _Filters:
         return self.matches_student(thesis)
 
 
+# A former staff member is known only by the mentor name on their theses, so
+# they are found as mentors only. Up to this many names are taken together.
+_MAX_FORMER_MENTORS = 3
+
+
+def _former_mentors(
+    query: str,
+    theses: dict[ThesisKind, list[dict]],
+    current: set[str],
+) -> list[str]:
+    """The mentor names, not of current staff, that the query names.
+
+    An exact name alone, else names whose words the query's words start, else
+    the closest names to a misspelt query.
+    """
+    names = {
+        thesis["mentor"]
+        for rows in theses.values()
+        for thesis in rows
+        if isinstance(thesis.get("mentor"), str)
+        and thesis["mentor"].strip()
+        and thesis["mentor"] not in current
+    }
+    wanted = transliterate_and_normalize(query)
+    exact = [name for name in names if transliterate_and_normalize(name) == wanted]
+    if exact:
+        return exact
+    starting = sorted(_names_starting_with(wanted.split(), names))
+    if starting:
+        return starting
+    resolution = resolve_query(query, sorted(names))
+    if resolution["status"] == "matched" and resolution["match"]:
+        return [resolution["match"]]
+    if resolution["status"] == "ambiguous":
+        return list(resolution["candidates"])
+    return []
+
+
+def _mentor_roles(rows: list[dict], mentors: set[str]) -> dict[int, ThesisRole]:
+    return {
+        thesis["id"]: ThesisRole.MENTOR
+        for thesis in rows
+        if thesis.get("mentor") in mentors
+    }
+
+
 def _matches(
     theses: dict[ThesisKind, list[dict]],
     staff_id: int | None,
     filters: _Filters,
+    mentors: set[str] | None = None,
 ) -> list[tuple[tuple[int, str], ThesisMatch]]:
     matches: list[tuple[tuple[int, str], ThesisMatch]] = []
     for each, rows in theses.items():
-        roles = _staff_roles(each, staff_id, rows) if staff_id is not None else None
+        if mentors is not None:
+            roles: dict[int, ThesisRole] | None = _mentor_roles(rows, mentors)
+        elif staff_id is not None:
+            roles = _staff_roles(each, staff_id, rows)
+        else:
+            roles = None
         _collection, _staff, date = _KINDS[each]
         for thesis in rows:
             held = roles.get(thesis["id"]) if roles is not None else None
@@ -210,6 +262,39 @@ def _matches(
                 key = (thesis.get("year") or 0, thesis.get(date) or "")
                 matches.append((key, _match(each, thesis, held)))
     return matches
+
+
+def _resolve_staff(
+    query: str,
+    theses: dict[ThesisKind, list[dict]],
+    role: ThesisRole | None,
+) -> tuple[int | None, str, set[str] | None] | ThesisSearch:
+    """The staff member the query names, or a former one by their theses' mentor.
+
+    A current staff member named exactly wins; a former mentor named exactly
+    wins over a staff member the name only resembles.
+    """
+    found = find_staff(query)
+    record = found.record
+    wanted = transliterate_and_normalize(query)
+    if record is not None and transliterate_and_normalize(record["name"]) == wanted:
+        return record["id"], record["name"], None
+    former = _former_mentors(query, theses, staff_names())
+    exact = [name for name in former if transliterate_and_normalize(name) == wanted]
+    if record is not None and not exact:
+        return record["id"], record["name"], None
+    if not former:
+        return ThesisSearch(error=found.error, suggestions=found.suggestions)
+    if len(former) > _MAX_FORMER_MENTORS:
+        return ThesisSearch(
+            error=f"Повеќе ментори одговараат на „{query}“",
+            suggestions=former[:10],
+        )
+    if role not in {None, ThesisRole.MENTOR}:
+        return ThesisSearch(
+            error="Поранешните вработени се наоѓаат само како ментори.",
+        )
+    return None, ", ".join(former), set(former)
 
 
 def find_theses(
@@ -232,15 +317,16 @@ def find_theses(
     if error is not None:
         return ThesisSearch(error=error)
 
+    theses = {each: _theses(each) for each in ([kind] if kind else list(ThesisKind))}
     staff_id: int | None = None
     staff_name: str | None = None
+    mentors: set[str] | None = None
     if staff is not None:
-        found = find_staff(staff)
-        if found.record is None:
-            return ThesisSearch(error=found.error, suggestions=found.suggestions)
-        staff_id, staff_name = found.record["id"], found.record["name"]
+        resolved = _resolve_staff(staff, theses, role)
+        if isinstance(resolved, ThesisSearch):
+            return resolved
+        staff_id, staff_name, mentors = resolved
 
-    theses = {each: _theses(each) for each in ([kind] if kind else list(ThesisKind))}
     filters = _Filters(
         role=role,
         year=year,
@@ -250,7 +336,7 @@ def find_theses(
             [thesis for rows in theses.values() for thesis in rows],
         ),
     )
-    matches = _matches(theses, staff_id, filters)
+    matches = _matches(theses, staff_id, filters, mentors)
 
     # Newest first: by year, then by date within it.
     matches.sort(key=lambda pair: pair[0], reverse=True)
