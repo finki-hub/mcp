@@ -17,6 +17,7 @@ from app.schemas.announcement import (
 )
 from app.schemas.anto import AntoQuote
 from app.schemas.base import ListPage
+from app.schemas.calendar import AcademicCalendar, CalendarCycle
 from app.schemas.consultation import ConsultationsByDate
 from app.schemas.course import (
     AccreditationYear,
@@ -53,6 +54,7 @@ from app.schemas.timetable import (
 )
 from app.tools.announcement import get_announcement, search_announcements
 from app.tools.anto import get_random_anto_quote
+from app.tools.calendar import academic_calendar
 from app.tools.consultations import list_consultations
 from app.tools.course import (
     DEFAULT_COURSE_LIMIT,
@@ -1146,6 +1148,74 @@ def make_app(settings: Settings) -> MCPServer:
     ) -> Annotated[CallToolResult, Leadership]:
         result = await anyio.to_thread.run_sync(lambda: get_leadership(body, year))
         return compact_result(result)
+
+    @mcp.tool(
+        name="academic_calendar",
+        description=(
+            "Го враќа академскиот календар на ФИНКИ од објавените календари на "
+            "факултетот: настава по семестри, колоквиумски недели, испитни сесии, "
+            "упис на семестар, пријавување испити, неработни денови и Ден на ФИНКИ, "
+            "секој со прв и последен ден (вклучително) и статус во однос на денес. "
+            "Стандардно ги враќа настаните за прв циклус што сè уште не завршиле. "
+            "Користи го за прашања како кога почнува или завршува семестарот или "
+            "сесијата, дали е некој ден неработен и колку недели настава остануваат. "
+            "За распоредот на испитите во една сесија користи list_exams."
+        ),
+        annotations=ToolAnnotations(
+            title="Академски календар",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("academic_calendar")
+    async def academic_calendar_tool(
+        cycle: Annotated[
+            CalendarCycle | None,
+            Field(
+                description=(
+                    "Циклус: first (прв, стандардно) или second (втор, магистерски); "
+                    "null за двата."
+                ),
+                examples=["first"],
+            ),
+        ] = CalendarCycle.FIRST,
+        date_from: Annotated[
+            date | None,
+            Field(
+                description=(
+                    "Почеток на периодот (YYYY-MM-DD): настаните што завршуваат "
+                    "пред него се изоставени. Стандардно денес."
+                ),
+                examples=["2026-10-01"],
+            ),
+        ] = None,
+        date_to: Annotated[
+            date | None,
+            Field(
+                description=(
+                    "Крај на периодот (YYYY-MM-DD), вклучително: настаните што "
+                    "почнуваат по него се изоставени. Стандардно без крај."
+                ),
+                examples=["2027-02-28"],
+            ),
+        ] = None,
+        query: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Дел од името на настанот, на пример „испитна сесија“, "
+                    "„Колоквиумска“, „Неработен“ или „Настава“."
+                ),
+                examples=["испитна сесија"],
+                max_length=128,
+            ),
+        ] = None,
+    ) -> AcademicCalendar:
+        return await anyio.to_thread.run_sync(
+            lambda: academic_calendar(cycle, date_from, date_to, query)
+        )
 
     @mcp.tool(
         name="list_partners",
