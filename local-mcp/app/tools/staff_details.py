@@ -21,6 +21,7 @@ from app.tools.schedule import (
 )
 from app.utils.consultations_client import get_consultations
 from app.utils.http_client import get_directus_items
+from app.utils.site_links import timetable_url
 
 # A staff member from Directus, with what the caller includes: the courses
 # and classes of the latest main timetable, their theses and the programs
@@ -238,6 +239,7 @@ def get_staff(
         staff=_profile(record),
         institute=staff_institute(staff_id),
         roles=staff_roles(staff_id) or None,
+        timetable_url=timetable_url("teacher", record["name"]),
         bio=(record.get("bio") or None) if StaffInclude.BIO in wanted else None,
     )
 

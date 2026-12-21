@@ -9,6 +9,7 @@ from app.schemas.thesis_search import (
 from app.tools.directus_lookup import find_staff
 from app.utils.http_client import get_directus_items
 from app.utils.query_matcher import resolve_query, transliterate_and_normalize
+from app.utils.site_links import thesis_url
 
 # Bachelor's and master's theses and doctoral dissertations from Directus,
 # searched by any staff member of the committee (each name matched to staff
@@ -97,6 +98,13 @@ def _match(kind: ThesisKind, thesis: dict, role: ThesisRole | None) -> ThesisMat
         date=thesis.get(date),
         status=thesis.get("status") or None,
         role=role,
+        url=thesis_url(
+            kind,
+            title=thesis.get("title"),
+            student=thesis.get("student_name"),
+            student_index=thesis.get("student_index"),
+            mentor=thesis.get("mentor"),
+        ),
     )
 
 

@@ -47,6 +47,10 @@ class ThesisMatch(PrunedModel):
         None,
         description="Улогата на бараниот вработен во трудот (само со `staff`)",
     )
+    url: str | None = Field(
+        None,
+        description="Трудот на theses.finki-hub.com",
+    )
 
 
 class ThesisSearch(PrunedModel):
