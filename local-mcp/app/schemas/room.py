@@ -86,6 +86,13 @@ class Room(BaseModel):
         description="Линк до MRBS распоредот за просторијата",
         examples=["https://mrbs.finki.ukim.mk/week.php?area=1&room=19"],
     )
+    timetable_url: str | None = Field(
+        None,
+        description="Часовите во просторијата на timetables.finki-hub.com",
+        examples=[
+            "https://timetables.finki-hub.com/?view=classroom&entity=%D0%9B%D0%90%D0%91%20117"
+        ],
+    )
 
 
 class RoomData(PrunedModel):

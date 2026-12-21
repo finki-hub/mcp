@@ -8,6 +8,7 @@ from app.schemas.room import Room, RoomData, RoomLocation, RoomMatch, RoomType
 from app.utils.http_client import get_rooms
 from app.utils.pagination import paginate
 from app.utils.query_matcher import transliterate_and_normalize
+from app.utils.site_links import timetable_urls
 
 _ROOM_FUZZY_THRESHOLD = 88
 _SHORT_ROOM_FUZZY_THRESHOLD = 92
@@ -144,6 +145,13 @@ def _build_room(record: dict) -> Room:
         capacity=_clean(record.get("capacity")),
         mrbs=_clean(record.get("mrbs")),
     )
+
+
+def _with_timetables(rooms: list[Room]) -> list[Room]:
+    urls = timetable_urls("classroom", [room.name for room in rooms])
+    for room, url in zip(rooms, urls, strict=True):
+        room.timetable_url = url
+    return rooms
 
 
 def _build_room_match(record: dict) -> RoomMatch:
@@ -394,6 +402,6 @@ def get_room_data(name: str) -> RoomData:
 
     return RoomData(
         name=_clean(found.records[0].get("name")) or name,
-        rooms=[_build_room(record) for record in found.records],
+        rooms=_with_timetables([_build_room(record) for record in found.records]),
         match_info=found.match_info,
     )

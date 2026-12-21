@@ -113,6 +113,10 @@ class StaffDetails(PrunedModel):
         None,
         description="Распоредот од кој се `teaching` и `schedule`",
     )
+    timetable_url: str | None = Field(
+        None,
+        description="Неделниот распоред на лицето на timetables.finki-hub.com",
+    )
     teaching: list[TaughtCourse] | None = Field(
         None,
         description="Предмети што ги држи во најновиот главен распоред (со `teaching`)",
