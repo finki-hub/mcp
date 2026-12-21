@@ -29,6 +29,8 @@ class Found(NamedTuple):
     error: str | None = None
     suggestions: list[str] | None = None
     former_name: str | None = None
+    # Several records fit the query, rather than none.
+    ambiguous: bool = False
 
 
 def _by_label(
@@ -55,18 +57,25 @@ def _by_label(
             None,
             f"Повеќе {noun} се викаат „{resolution['match']}“",
             [resolution["match"]],
+            ambiguous=True,
         )
     if resolution["status"] == "ambiguous":
         return Found(
             None,
             f"Повеќе {noun} одговараат на „{query}“",
             resolution["candidates"],
+            ambiguous=True,
         )
     return Found(
         None,
         f"„{query}“ не е пронајден ({noun})",
         resolution["candidates"] or None,
     )
+
+
+def staff_names() -> set[str]:
+    records = get_directus_items("staff", _STAFF_PARAMS)
+    return {record["name"] for record in records if record.get("name")}
 
 
 def find_staff(query: str) -> Found:
