@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from app.schemas.exam import ExamRoom
 from app.tools import exam as exam_tools
 from app.tools.directus_lookup import Found
 from app.tools.exam import list_exams
@@ -24,7 +25,10 @@ def _row(
         "date": day,
         "starts": starts,
         "ends": None if starts is None else "10:00",
-        "rooms": None if starts is None else "117",
+        "rooms": None if starts is None else "117, online",
+        "room_links": []
+        if starts is None
+        else [{"room": {"name": "117", "location": "ТМФ", "floor": 1}}],
         "by_arrangement": day is None,
         "courses": [
             {"course": {"name": name, "id": _COURSE_IDS[name]}} for name in courses
@@ -149,3 +153,15 @@ def test_pages_the_list(calls: list[dict]) -> None:
     assert page.total == 4
     assert page.truncated is True
     assert len(page.items) == 2
+
+
+def test_an_exam_names_the_rooms_its_schedule_names_stand_for(
+    calls: list[dict],
+) -> None:
+    page = list_exams()
+    assert page.items[0].rooms == "117, online"
+    assert page.items[0].matched_rooms == [
+        ExamRoom(name="117", location="ТМФ", floor="1")
+    ]
+    assert page.items[-1].matched_rooms is None
+    assert "room_links.room.name" in calls[0]["fields"]
