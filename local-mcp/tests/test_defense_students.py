@@ -15,7 +15,10 @@ from app.tools.defense import (
 
 
 def _master(
-    student: str, title: str = "Наслов", date: str = "01.01.2015"
+    student: str,
+    title: str = "Наслов",
+    date: str = "01.01.2015",
+    mentor: str = "Ментор",
 ) -> MasterPayload:
     return MasterPayload.model_validate(
         {
@@ -23,7 +26,7 @@ def _master(
             "description": "",
             "fileId": None,
             "member": "",
-            "mentor": "Ментор",
+            "mentor": mentor,
             "president": "",
             "status": "24. Магистерската е завршена.",
             "student": student,
@@ -42,7 +45,7 @@ def test_reads_a_student_named_without_an_index() -> None:
     assert (parsed.canonical_index, parsed.name) == (None, "Марко Петров")
 
 
-@pytest.mark.parametrize("raw", ["", "   ", "249048", "249048 -"])
+@pytest.mark.parametrize("raw", ["", "   ", "249048", "249048 -", "(-)"])
 def test_refuses_a_student_with_no_name(raw: str) -> None:
     with pytest.raises(InvalidUpstreamStudentError):
         parse_upstream_student(raw)
@@ -78,4 +81,17 @@ def test_tells_apart_a_name_with_and_without_an_index() -> None:
 
     outcome = resolve_defense_lookup(masters, StudentNameFilter("Марко Петров"))
 
+    assert isinstance(outcome, DefenseLookupFailure)
+
+
+def test_tells_apart_two_students_of_one_name_by_their_mentors() -> None:
+    masters = [
+        _master("Марко Петров", "Прв", "01.01.2012", mentor="Ана Анова"),
+        _master("Марко Петров", "Втор", "01.01.2014", mentor="Иван Иванов"),
+    ]
+
+    kept = collapse_defense_records(masters, lambda m: m.date_of_presentation)
+    outcome = resolve_defense_lookup(kept, StudentNameFilter("Марко Петров"))
+
+    assert [m.title for m in kept] == ["Прв", "Втор"]
     assert isinstance(outcome, DefenseLookupFailure)
