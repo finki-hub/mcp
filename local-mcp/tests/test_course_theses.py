@@ -416,15 +416,23 @@ _FORMER = {
 }
 
 
+_FORMER_RISTO = {**_FORMER, "id": 9, "title": "Мрежи", "mentor": "Ристо Ристовски"}
+
+
 @pytest.fixture
 def _former_mentor(monkeypatch: pytest.MonkeyPatch) -> None:
-    staff = [*_STAFF, {"id": 50, "name": "Вангел Ајановски"}]
+    staff = [
+        *_STAFF,
+        {"id": 50, "name": "Вангел Ајановски"},
+        {"id": 51, "name": "Ристо Ристов"},
+        {"id": 52, "name": "Ристо Ристески"},
+    ]
 
     def items(collection: str, params: dict[str, str | int]) -> list[dict]:
         if collection == "staff":
             return staff
         if collection == "master_theses":
-            return [*_MASTER, _FORMER]
+            return [*_MASTER, _FORMER, _FORMER_RISTO]
         if collection == "bachelor_thesis_staff" and params["filter[staff][_eq]"] == 50:
             return []
         return _items(collection, params)
@@ -464,3 +472,11 @@ def test_a_current_staff_member_is_never_taken_for_a_former_one() -> None:
 
     assert result.staff == "Весна Димитрова"
     assert ThesisRole.MEMBER in {t.role for t in result.items or []}
+
+
+@pytest.mark.usefixtures("_former_mentor")
+def test_several_current_staff_stay_a_choice_with_the_former_mentor() -> None:
+    result = find_theses(staff="Ристо")
+
+    assert result.error
+    assert "Ристо Ристовски" in (result.suggestions or [])

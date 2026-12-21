@@ -216,7 +216,7 @@ def _former_mentors(
         for thesis in rows
         if isinstance(thesis.get("mentor"), str)
         and thesis["mentor"].strip()
-        and thesis["mentor"] not in current
+        and transliterate_and_normalize(thesis["mentor"]) not in current
     }
     wanted = transliterate_and_normalize(query)
     exact = [name for name in names if transliterate_and_normalize(name) == wanted]
@@ -279,10 +279,17 @@ def _resolve_staff(
     wanted = transliterate_and_normalize(query)
     if record is not None and transliterate_and_normalize(record["name"]) == wanted:
         return record["id"], record["name"], None
-    former = _former_mentors(query, theses, staff_names())
+    current = {transliterate_and_normalize(name) for name in staff_names()}
+    former = _former_mentors(query, theses, current)
     exact = [name for name in former if transliterate_and_normalize(name) == wanted]
     if record is not None and not exact:
         return record["id"], record["name"], None
+    if found.ambiguous and not exact:
+        # Several current staff fit; a former mentor is one more choice.
+        return ThesisSearch(
+            error=found.error,
+            suggestions=[*(found.suggestions or []), *former][:10],
+        )
     if not former:
         return ThesisSearch(error=found.error, suggestions=found.suggestions)
     if len(former) > _MAX_FORMER_MENTORS:
