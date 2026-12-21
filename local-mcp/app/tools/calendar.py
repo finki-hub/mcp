@@ -1,12 +1,15 @@
 from datetime import date
 from typing import Final
 
+import httpx
+
 from app.schemas.calendar import (
     AcademicCalendar,
     CalendarCycle,
     CalendarEvent,
     EventStatus,
 )
+from app.tools.session import schedule_links, session_name
 from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
 
@@ -21,6 +24,33 @@ def _status(starts: str, ends: str, today: str) -> EventStatus:
     if starts > today:
         return EventStatus.UPCOMING
     return EventStatus.ONGOING
+
+
+def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
+    """The events, its exam sessions named and linked to their schedules.
+
+    The published schedules are of the first cycle's sessions. When they cannot
+    be read the sessions stay unnamed, since a named one without a link reads as
+    not published yet.
+    """
+    names = [
+        session_name(event.name, event.starts)
+        if event.cycle == CalendarCycle.FIRST
+        else None
+        for event in events
+    ]
+    if not any(names):
+        return events
+    try:
+        links = schedule_links()
+    except httpx.HTTPError, ValueError:
+        return events
+    return [
+        event.model_copy(update={"session": name, "schedule_url": links.get(name)})
+        if name
+        else event
+        for event, name in zip(events, names, strict=True)
+    ]
 
 
 def academic_calendar(
@@ -68,4 +98,6 @@ def academic_calendar(
             "погледни го првиот циклус или страницата."
         )
     )
-    return AcademicCalendar(today=day, source=CALENDAR_PAGE, note=note, events=events)
+    return AcademicCalendar(
+        today=day, source=CALENDAR_PAGE, note=note, events=_with_sessions(events)
+    )
