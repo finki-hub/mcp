@@ -26,12 +26,31 @@ def _status(starts: str, ends: str, today: str) -> EventStatus:
     return EventStatus.ONGOING
 
 
-def _links() -> dict[str, str]:
+def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
+    """The events, its exam sessions named and linked to their schedules.
+
+    The published schedules are of the first cycle's sessions. When they cannot
+    be read the sessions stay unnamed, since a named one without a link reads as
+    not published yet.
+    """
+    names = [
+        session_name(event.name, event.starts)
+        if event.cycle == CalendarCycle.FIRST
+        else None
+        for event in events
+    ]
+    if not any(names):
+        return events
     try:
-        return schedule_links()
+        links = schedule_links()
     except httpx.HTTPError, ValueError:
-        # The dates are still worth giving without the schedules.
-        return {}
+        return events
+    return [
+        event.model_copy(update={"session": name, "schedule_url": links.get(name)})
+        if name
+        else event
+        for event, name in zip(events, names, strict=True)
+    ]
 
 
 def academic_calendar(
@@ -58,27 +77,14 @@ def academic_calendar(
     if cycle is not None:
         params["filter[cycle][_eq]"] = cycle.value
     needle = " ".join(query.split()).casefold() if query else ""
-    links = _links()
-
-    def event(row: dict[str, str]) -> CalendarEvent:
-        # The published schedules are of the first cycle's sessions.
-        session = (
-            session_name(row["name"], row["starts"])
-            if row["cycle"] == CalendarCycle.FIRST
-            else None
-        )
-        return CalendarEvent(
+    events = [
+        CalendarEvent(
             name=row["name"],
             cycle=row["cycle"],
             starts=row["starts"],
             ends=row["ends"],
             status=_status(row["starts"], row["ends"], day),
-            session=session,
-            schedule_url=links.get(session) if session else None,
         )
-
-    events = [
-        event(row)
         for row in get_directus_items("academic_calendar", params)
         if row["ends"] >= start
         and (end is None or row["starts"] <= end)
@@ -92,4 +98,6 @@ def academic_calendar(
             "погледни го првиот циклус или страницата."
         )
     )
-    return AcademicCalendar(today=day, source=CALENDAR_PAGE, note=note, events=events)
+    return AcademicCalendar(
+        today=day, source=CALENDAR_PAGE, note=note, events=_with_sessions(events)
+    )

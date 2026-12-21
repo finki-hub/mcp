@@ -121,7 +121,7 @@ def test_sessions_carry_their_name_and_published_schedule(calls: list[dict]) -> 
     ]
 
 
-def test_the_dates_are_given_without_the_schedules(
+def test_unread_schedules_are_not_taken_for_unpublished_ones(
     calls: list[dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail() -> dict[str, str]:
@@ -131,6 +131,4 @@ def test_the_dates_are_given_without_the_schedules(
     monkeypatch.setattr(calendar_tools, "schedule_links", fail)
     result = academic_calendar(query="сесија", today=_TODAY)
 
-    assert [(e.session, e.schedule_url) for e in result.events] == [
-        ("2026/2027 Јануари", None)
-    ]
+    assert [(e.session, e.schedule_url) for e in result.events] == [(None, None)]
