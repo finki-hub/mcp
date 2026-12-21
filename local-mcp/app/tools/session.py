@@ -1,6 +1,14 @@
-from app.schemas.base import ListPage
-from app.schemas.session import ExamSessionScheduleFile
-from app.utils.http_client import get_exam_sessions
+from typing import Final
+
+import httpx
+
+from app.schemas.session import (
+    ComingExamSession,
+    ExamSessionPage,
+    ExamSessionScheduleFile,
+)
+from app.utils.availability import skopje_today
+from app.utils.http_client import get_directus_items, get_exam_sessions
 from app.utils.pagination import paginate
 from app.utils.query_matcher import transliterate_and_normalize
 from app.utils.settings import Settings
@@ -9,6 +17,56 @@ DEFAULT_SESSION_LIMIT = 10
 
 _settings = Settings()
 
+_CALENDAR_PARAMS: Final[dict[str, str | int]] = {
+    "fields": "name,starts,ends",
+    "filter[cycle][_eq]": "first",
+    "sort": "starts,ends,sort",
+    "limit": -1,
+}
+# The schedules name a session by its month, the calendar by its order ("Прва
+# испитна сесија"), so the two meet on the month a session starts in.
+_SESSIONS: Final = {1: "Јануари", 6: "Јуни", 8: "Септември"}
+_MIDTERMS: Final = {
+    11: "Зимски - Прв Колоквиум",
+    1: "Зимски - Втор Колоквиум",
+    4: "Летен - Прв Колоквиум",
+    5: "Летен - Втор Колоквиум",
+}
+_FIRST_MONTH: Final = 10
+
+
+def _session_name(event: str, starts: str) -> str | None:
+    """The schedules' name for a calendar event; none for any other event."""
+    name = event.casefold()
+    year, month = int(starts[:4]), int(starts[5:7])
+    if "сесија" in name:
+        label = _SESSIONS.get(month)
+    elif "колоквиумска" in name or "парцијални" in name:
+        label = _MIDTERMS.get(month)
+    else:
+        return None
+    first_year = year if month >= _FIRST_MONTH else year - 1
+    return f"{first_year}/{first_year + 1} {label}" if label else None
+
+
+def _coming(links: dict[str, str], today: str) -> list[ComingExamSession]:
+    try:
+        events = get_directus_items("academic_calendar", _CALENDAR_PARAMS)
+    except httpx.HTTPError, ValueError:
+        # The schedules are still worth listing without the calendar.
+        return []
+    return [
+        ComingExamSession(
+            session=name,
+            starts=event["starts"],
+            ends=event["ends"],
+            download_url=links.get(name),
+        )
+        for event in events
+        if event["ends"] >= today
+        and (name := _session_name(event["name"], event["starts"]))
+    ]
+
 
 def list_exam_session_schedules(
     *,
@@ -16,16 +74,39 @@ def list_exam_session_schedules(
     query: str | None = None,
     limit: int = DEFAULT_SESSION_LIMIT,
     offset: int = 0,
-) -> ListPage[ExamSessionScheduleFile]:
+    today: str | None = None,
+) -> ExamSessionPage:
     base_url = _settings.DIRECTUS_URL.rstrip("/")
+    links = {
+        session: f"{base_url}{link}" for session, link in get_exam_sessions().items()
+    }
     normalized_query = transliterate_and_normalize(query) if query else ""
-    files = [
-        ExamSessionScheduleFile(session=session, download_url=f"{base_url}{link}")
-        for session, link in get_exam_sessions().items()
-        if (academic_year is None or session.startswith(academic_year.strip()))
-        and (
-            not normalized_query
-            or normalized_query in transliterate_and_normalize(session)
+
+    def named(session: str) -> bool:
+        return not normalized_query or normalized_query in transliterate_and_normalize(
+            session
         )
-    ]
-    return paginate(files, limit=limit, offset=offset)
+
+    page = paginate(
+        [
+            ExamSessionScheduleFile(session=session, download_url=url)
+            for session, url in links.items()
+            if (academic_year is None or session.startswith(academic_year.strip()))
+            and named(session)
+        ],
+        limit=limit,
+        offset=offset,
+    )
+    return ExamSessionPage(
+        total=page.total,
+        truncated=page.truncated,
+        note=page.note,
+        items=page.items,
+        # Not narrowed by the academic year: "јануари 2026" is asked in
+        # December 2026 too, meaning the session about to start.
+        coming=[
+            item
+            for item in _coming(links, today or skopje_today())
+            if named(item.session)
+        ],
+    )

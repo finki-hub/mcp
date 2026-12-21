@@ -95,6 +95,7 @@ def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(timetable_tools, "get_timetables", lambda: _TIMETABLES)
     monkeypatch.setattr(timetable_tools, "get_timetable_detail", lambda _id: _DETAIL)
     monkeypatch.setattr(session_tools, "get_exam_sessions", lambda: _SESSIONS)
+    monkeypatch.setattr(session_tools, "get_directus_items", lambda _c, _p: [])
     monkeypatch.setattr(room_tools, "get_rooms", lambda: _ROOMS)
     monkeypatch.setattr(
         study_program_tools,

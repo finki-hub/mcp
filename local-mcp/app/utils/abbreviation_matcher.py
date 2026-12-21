@@ -3,6 +3,7 @@ import re
 import cyrtranslit  # type: ignore[import-untyped]
 
 _SEPARATORS_RE = re.compile(r"[\s.\-]+")
+_WORD_RE = re.compile(r"\w+")
 # cyrtranslit's Macedonian table expects diacritics (š, č, ž), so ASCII digraphs
 # typed by students would otherwise become two letters (sh -> сх).
 _ASCII_DIGRAPHS = {
@@ -16,6 +17,7 @@ _ASCII_DIGRAPHS = {
 _DIGRAPH_RE = re.compile("|".join(_ASCII_DIGRAPHS), re.IGNORECASE)
 _MAX_ABBREVIATION_LENGTH = 10
 _MIN_CAPITALS = 2
+_MIN_INITIALS = 3
 
 type AbbreviationIndex = tuple[dict[str, list[str]], dict[str, list[str]]]
 
@@ -98,3 +100,13 @@ def resolve_abbreviation(query: str, index: AbbreviationIndex) -> list[str]:
             if form in table:
                 return list(table[form])
     return []
+
+
+def matches_initials(query: str, name: str) -> bool:
+    """
+    Whether the query is the first letter of every word of the name (ВВКН for
+    Вовед во компјутерските науки), as students shorten a course whose official
+    abbreviation is another (ВвКомН).
+    """
+    initials = "".join(word[0] for word in _WORD_RE.findall(name)).casefold()
+    return len(initials) >= _MIN_INITIALS and initials in _query_forms(query)
