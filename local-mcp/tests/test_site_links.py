@@ -1,6 +1,6 @@
 import pytest
 
-from app.tools import room, staff_details, thesis_search
+from app.tools import room, thesis_search
 from app.utils import site_links
 
 _TIMETABLE = {
@@ -109,4 +109,17 @@ def test_tools_carry_the_links(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert match.url is not None
     assert match.url.startswith("https://theses.finki-hub.com/?thesis=")
-    assert staff_details.timetable_url is site_links.timetable_url
+
+
+def test_a_thesis_with_odd_fields_still_gets_a_link() -> None:
+    assert site_links.thesis_url(
+        "bachelor", title="T", student="S", student_index=203233, mentor="M"
+    ) == "https://theses.finki-hub.com/?thesis=" + site_links._thesis_key(  # noqa: SLF001
+        "203233 - S", "T", "M"
+    )
+    assert (
+        site_links.thesis_url(
+            "bachelor", title="T", student="S", student_index=None, mentor={"id": 1}
+        )
+        is None
+    )

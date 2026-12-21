@@ -89,7 +89,9 @@ class Room(BaseModel):
     timetable_url: str | None = Field(
         None,
         description="Часовите во просторијата на timetables.finki-hub.com",
-        examples=["https://timetables.finki-hub.com/?view=classroom&entity=223"],
+        examples=[
+            "https://timetables.finki-hub.com/?view=classroom&entity=%D0%9B%D0%90%D0%91%20117"
+        ],
     )
 
 
