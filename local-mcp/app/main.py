@@ -36,7 +36,7 @@ from app.schemas.payment import PaymentList
 from app.schemas.query_data import QueryResult
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.schedule import Schedule
-from app.schemas.session import ExamSessionScheduleFile
+from app.schemas.session import ExamSessionPage
 from app.schemas.staff import (
     StaffMatch,
     StaffTitle,
@@ -133,8 +133,11 @@ def make_app(settings: Settings) -> MCPServer:
             "Враќа датотеки со распореди за испитни сесии и колоквиумски недели, "
             "најновите прво. Секоја ставка содржи ознака на сесијата и линк за "
             "преземање. Филтрирај по академска година или клучен збор (на пр. „Јуни“, "
-            "„Колоквиум“) наместо да ги листаш сите. За датум, време и простории "
-            "на испит по предмет користи `list_exams`."
+            "„Колоквиум“) наместо да ги листаш сите. `coming` ги дава сесиите што "
+            "се во тек или претстојат, со датуми и со линк ако распоредот е "
+            "објавен. Кога бараната сесија е веќе помината, кажи го тоа и дај ја "
+            "и претстојната сесија од `coming`. За датум, време и простории на "
+            "испит по предмет користи `list_exams`."
         ),
         annotations=ToolAnnotations(
             title="Датотеки со распореди за испитни сесии",
@@ -171,15 +174,16 @@ def make_app(settings: Settings) -> MCPServer:
             Field(description="Максимален број на резултати.", ge=1, le=100),
         ] = DEFAULT_SESSION_LIMIT,
         offset: _Offset = 0,
-    ) -> Annotated[CallToolResult, ListPage[ExamSessionScheduleFile]]:
-        return compact_result(
-            list_exam_session_schedules(
+    ) -> Annotated[CallToolResult, ExamSessionPage]:
+        result = await anyio.to_thread.run_sync(
+            lambda: list_exam_session_schedules(
                 academic_year=academic_year,
                 query=query,
                 limit=limit,
                 offset=offset,
             )
         )
+        return compact_result(result)
 
     @mcp.tool(
         name="list_exams",

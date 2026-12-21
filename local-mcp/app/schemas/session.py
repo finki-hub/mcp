@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from app.schemas.base import ListPage, PrunedModel
+
 
 class ExamSessionScheduleFile(BaseModel):
     session: str = Field(
@@ -11,4 +13,33 @@ class ExamSessionScheduleFile(BaseModel):
         ...,
         description="Траен линк за преземање на распоредот на сесијата.",
         examples=["https://data.finki-hub.com/exam-sessions/2025-2026-juni"],
+    )
+
+
+class ComingExamSession(PrunedModel):
+    session: str = Field(
+        ...,
+        description="Ознака на испитната сесија или колоквиумската недела.",
+        examples=["2026/2027 Јануари"],
+    )
+    starts: str = Field(
+        ..., description="Прв ден (YYYY-MM-DD)", examples=["2027-01-18"]
+    )
+    ends: str = Field(
+        ..., description="Последен ден (YYYY-MM-DD)", examples=["2027-02-12"]
+    )
+    download_url: str | None = Field(
+        None,
+        description="Линк до распоредот; нема кога распоредот уште не е објавен.",
+        examples=["https://data.finki-hub.com/exam-sessions/2026-2027-januari"],
+    )
+
+
+class ExamSessionPage(ListPage[ExamSessionScheduleFile]):
+    coming: list[ComingExamSession] = Field(
+        default_factory=list,
+        description=(
+            "Сесиите и колоквиумските недели за прв циклус што се во тек или "
+            "претстојат според академскиот календар, најблиската прва."
+        ),
     )

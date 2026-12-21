@@ -6,6 +6,7 @@ from app.tools.course import list_courses
 from app.tools.directus_lookup import find_course
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
+    matches_initials,
     resolve_abbreviation,
 )
 
@@ -33,6 +34,9 @@ _COURSES = [
     {"name": "Шаблони за дизајн на кориснички интерфејси", "abbreviation": "ШДКИ"},
     {"name": "Web3 апликации", "abbreviation": "Web3"},
     {"name": "Физика", "abbreviation": "Физика"},
+    {"name": "Вовед во компјутерските науки", "abbreviation": "ВвКомН"},
+    {"name": "Вовед во когнитивни науки", "abbreviation": "ВвКогН"},
+    {"name": "Дигитално процесирање на слика", "abbreviation": "ДПСл"},
 ]
 
 
@@ -137,3 +141,27 @@ def test_full_name_matches_in_any_case_and_script() -> None:
 def test_list_courses_includes_abbreviation() -> None:
     by_name = {match.name: match.abbreviation for match in list_courses().items}
     assert by_name["Бази на податоци"] == "БнП"
+
+
+@pytest.mark.parametrize("query", ["ДПНС", "dpns"])
+def test_initials_of_every_word_find_the_course(query: str) -> None:
+    found = find_course(query)
+
+    assert found.record is not None
+    assert found.record["name"] == "Дигитално процесирање на слика"
+
+
+@pytest.mark.parametrize("query", ["ВВКН", "vvkn"])
+def test_shared_initials_offer_only_their_courses(query: str) -> None:
+    found = find_course(query)
+
+    assert found.record is None
+    assert found.ambiguous
+    assert found.suggestions == [
+        "Вовед во компјутерските науки",
+        "Вовед во когнитивни науки",
+    ]
+
+
+def test_initials_match_only_as_typed() -> None:
+    assert not matches_initials("ДиПНС", "Дигитално процесирање на слика")

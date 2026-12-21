@@ -3,6 +3,7 @@ import re
 import cyrtranslit  # type: ignore[import-untyped]
 
 _SEPARATORS_RE = re.compile(r"[\s.\-]+")
+_WORD_RE = re.compile(r"\w+")
 # cyrtranslit's Macedonian table expects diacritics (š, č, ž), so ASCII digraphs
 # typed by students would otherwise become two letters (sh -> сх).
 _ASCII_DIGRAPHS = {
@@ -16,6 +17,7 @@ _ASCII_DIGRAPHS = {
 _DIGRAPH_RE = re.compile("|".join(_ASCII_DIGRAPHS), re.IGNORECASE)
 _MAX_ABBREVIATION_LENGTH = 10
 _MIN_CAPITALS = 2
+_MIN_INITIALS = 3
 
 type AbbreviationIndex = tuple[dict[str, list[str]], dict[str, list[str]]]
 
@@ -67,16 +69,20 @@ def build_abbreviation_index(courses: list[dict]) -> AbbreviationIndex:
     return full, capitals
 
 
+def _cyrillic_variants(compact: str) -> list[str]:
+    variants = [_to_cyrillic(compact)]
+    with_digraphs = _to_cyrillic(_DIGRAPH_RE.sub(_replace_digraph, compact))
+    if with_digraphs not in variants:
+        variants.append(with_digraphs)
+    return variants
+
+
 def _query_forms(query: str) -> list[str]:
     compact = _compact(query)
     if not compact:
         return []
 
-    variants = [_to_cyrillic(compact)]
-    with_digraphs = _to_cyrillic(_DIGRAPH_RE.sub(_replace_digraph, compact))
-    if with_digraphs not in variants:
-        variants.append(with_digraphs)
-
+    variants = _cyrillic_variants(compact)
     forms = [variant.casefold() for variant in variants]
     if len(query.split()) == 1 and len(compact) <= _MAX_ABBREVIATION_LENGTH:
         for variant in variants:
@@ -98,3 +104,15 @@ def resolve_abbreviation(query: str, index: AbbreviationIndex) -> list[str]:
             if form in table:
                 return list(table[form])
     return []
+
+
+def matches_initials(query: str, name: str) -> bool:
+    """
+    Whether the query is the first letter of every word of the name (ВВКН for
+    Вовед во компјутерските науки), as students shorten a course whose official
+    abbreviation is another (ВвКомН).
+    """
+    initials = "".join(word[0] for word in _WORD_RE.findall(name)).casefold()
+    return len(initials) >= _MIN_INITIALS and initials in [
+        variant.casefold() for variant in _cyrillic_variants(_compact(query))
+    ]
