@@ -6,6 +6,7 @@ from app.tools.course import list_courses
 from app.tools.directus_lookup import find_course
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
+    matches_initials,
     resolve_abbreviation,
 )
 
@@ -160,3 +161,7 @@ def test_shared_initials_offer_only_their_courses(query: str) -> None:
         "Вовед во компјутерските науки",
         "Вовед во когнитивни науки",
     ]
+
+
+def test_initials_match_only_as_typed() -> None:
+    assert not matches_initials("ДиПНС", "Дигитално процесирање на слика")

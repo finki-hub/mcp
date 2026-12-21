@@ -84,3 +84,32 @@ def test_schedules_are_listed_without_the_calendar(
 
     assert page.total == len(_LINKS)
     assert page.coming == []
+
+
+@pytest.mark.parametrize(
+    "query", ["Јануари 2026", "2025/2026 Јануари", "јануарска сесија", "januarska"]
+)
+def test_a_year_or_an_inflected_month_still_finds_the_coming_session(
+    query: str,
+) -> None:
+    page = list_exam_session_schedules(query=query, today=_TODAY)
+
+    assert [item.session for item in page.coming] == ["2026/2027 Јануари"]
+
+
+def test_a_session_moved_to_the_next_month_keeps_its_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    moved = [
+        _event("Втора испитна сесија", "2027-05-31", "2027-07-02"),
+        _event("Трета испитна сесија", "2027-09-01", "2027-09-30"),
+    ]
+    monkeypatch.setattr(
+        session_tools, "get_directus_items", lambda _collection, _params: moved
+    )
+    page = list_exam_session_schedules(today=_TODAY)
+
+    assert [item.session for item in page.coming] == [
+        "2026/2027 Јуни",
+        "2026/2027 Септември",
+    ]

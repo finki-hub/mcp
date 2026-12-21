@@ -175,14 +175,15 @@ def make_app(settings: Settings) -> MCPServer:
         ] = DEFAULT_SESSION_LIMIT,
         offset: _Offset = 0,
     ) -> Annotated[CallToolResult, ExamSessionPage]:
-        return compact_result(
-            list_exam_session_schedules(
+        result = await anyio.to_thread.run_sync(
+            lambda: list_exam_session_schedules(
                 academic_year=academic_year,
                 query=query,
                 limit=limit,
                 offset=offset,
             )
         )
+        return compact_result(result)
 
     @mcp.tool(
         name="list_exams",

@@ -69,16 +69,20 @@ def build_abbreviation_index(courses: list[dict]) -> AbbreviationIndex:
     return full, capitals
 
 
+def _cyrillic_variants(compact: str) -> list[str]:
+    variants = [_to_cyrillic(compact)]
+    with_digraphs = _to_cyrillic(_DIGRAPH_RE.sub(_replace_digraph, compact))
+    if with_digraphs not in variants:
+        variants.append(with_digraphs)
+    return variants
+
+
 def _query_forms(query: str) -> list[str]:
     compact = _compact(query)
     if not compact:
         return []
 
-    variants = [_to_cyrillic(compact)]
-    with_digraphs = _to_cyrillic(_DIGRAPH_RE.sub(_replace_digraph, compact))
-    if with_digraphs not in variants:
-        variants.append(with_digraphs)
-
+    variants = _cyrillic_variants(compact)
     forms = [variant.casefold() for variant in variants]
     if len(query.split()) == 1 and len(compact) <= _MAX_ABBREVIATION_LENGTH:
         for variant in variants:
@@ -109,4 +113,6 @@ def matches_initials(query: str, name: str) -> bool:
     abbreviation is another (ВвКомН).
     """
     initials = "".join(word[0] for word in _WORD_RE.findall(name)).casefold()
-    return len(initials) >= _MIN_INITIALS and initials in _query_forms(query)
+    return len(initials) >= _MIN_INITIALS and initials in [
+        variant.casefold() for variant in _cyrillic_variants(_compact(query))
+    ]
