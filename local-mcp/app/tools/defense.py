@@ -154,11 +154,15 @@ def _student_name(record: DefenseRecord) -> str:
 
 
 def _student_key(record: DefenseRecord) -> str:
-    """The student's index, or their name when the record has no index."""
+    """The student's index; without one, their name and mentor.
+
+    Two students of one name are told apart by their mentors.
+    """
     parsed = parse_upstream_student(record.student)
     if parsed.canonical_index is not None:
         return parsed.canonical_index
-    return f"name:{transliterate_and_normalize(parsed.name)}"
+    name = transliterate_and_normalize(parsed.name)
+    return f"name:{name}:{transliterate_and_normalize(record.mentor)}"
 
 
 def _resolve_name_lookup[RecordT: DefenseRecord](

@@ -41,7 +41,7 @@ def parse_upstream_student(raw: str) -> ParsedUpstreamStudent:
             name=name,
         )
     name = raw.strip()
-    if not name or name[0].isdigit():
+    if not name or name[0].isdigit() or not any(char.isalpha() for char in name):
         raise InvalidUpstreamStudentError
     return ParsedUpstreamStudent(raw=raw, canonical_index=None, name=name)
 
