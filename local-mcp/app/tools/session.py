@@ -50,7 +50,7 @@ _FIRST_MONTH: Final = 10
 _STEM_LENGTH: Final = 5
 
 
-def _session_name(event: str, starts: str) -> str | None:
+def session_name(event: str, starts: str) -> str | None:
     """The schedules' name for a calendar event; none for any other event."""
     name = event.casefold()
     year, month = int(starts[:4]), int(starts[5:7])
@@ -62,6 +62,14 @@ def _session_name(event: str, starts: str) -> str | None:
         return None
     first_year = year if month >= _FIRST_MONTH else year - 1
     return f"{first_year}/{first_year + 1} {label}" if label else None
+
+
+def schedule_links() -> dict[str, str]:
+    """The published schedules by session name, as absolute links."""
+    base_url = _settings.DIRECTUS_URL.rstrip("/")
+    return {
+        session: f"{base_url}{link}" for session, link in get_exam_sessions().items()
+    }
 
 
 def _coming(links: dict[str, str], today: str) -> list[ComingExamSession]:
@@ -79,7 +87,7 @@ def _coming(links: dict[str, str], today: str) -> list[ComingExamSession]:
         )
         for event in events
         if event["ends"] >= today
-        and (name := _session_name(event["name"], event["starts"]))
+        and (name := session_name(event["name"], event["starts"]))
     ]
 
 
@@ -112,10 +120,7 @@ def list_exam_session_schedules(
     offset: int = 0,
     today: str | None = None,
 ) -> ExamSessionPage:
-    base_url = _settings.DIRECTUS_URL.rstrip("/")
-    links = {
-        session: f"{base_url}{link}" for session, link in get_exam_sessions().items()
-    }
+    links = schedule_links()
     normalized_query = transliterate_and_normalize(query) if query else ""
 
     page = paginate(

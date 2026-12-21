@@ -1,5 +1,6 @@
 from datetime import date
 
+import httpx
 import pytest
 
 from app.schemas.calendar import CalendarCycle, EventStatus
@@ -35,6 +36,15 @@ _ROWS: list[dict[str, str]] = [
 ]
 
 _TODAY = "2026-12-21"
+
+
+@pytest.fixture(autouse=True)
+def _links(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        calendar_tools,
+        "schedule_links",
+        lambda: {"2026/2027 Зимски - Прв Колоквиум": "https://data.example/prv"},
+    )
 
 
 @pytest.fixture
@@ -94,3 +104,33 @@ def test_explains_an_empty_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     result = academic_calendar(cycle=CalendarCycle.SECOND, today=_TODAY)
     assert result.events == []
     assert result.note is not None
+
+
+def test_sessions_carry_their_name_and_published_schedule(calls: list[dict]) -> None:
+    result = academic_calendar(date_from=date(2026, 11, 1), today=_TODAY)
+
+    assert [(e.name, e.session, e.schedule_url) for e in result.events] == [
+        (
+            "Колоквиумска недела",
+            "2026/2027 Зимски - Прв Колоквиум",
+            "https://data.example/prv",
+        ),
+        ("Настава", None, None),
+        ("Неработен ден", None, None),
+        ("Прва испитна сесија", "2026/2027 Јануари", None),
+    ]
+
+
+def test_the_dates_are_given_without_the_schedules(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> dict[str, str]:
+        msg = "down"
+        raise httpx.ConnectError(msg)
+
+    monkeypatch.setattr(calendar_tools, "schedule_links", fail)
+    result = academic_calendar(query="сесија", today=_TODAY)
+
+    assert [(e.session, e.schedule_url) for e in result.events] == [
+        ("2026/2027 Јануари", None)
+    ]

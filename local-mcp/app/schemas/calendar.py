@@ -42,6 +42,16 @@ class CalendarEvent(PrunedModel):
         description="Во однос на денес: past (поминат), ongoing (во тек) или upcoming (претстои)",
         examples=["upcoming"],
     )
+    session: str | None = Field(
+        None,
+        description="Ознака на испитната сесија или колоквиумската недела, само за нив",
+        examples=["2026/2027 Јануари"],
+    )
+    schedule_url: str | None = Field(
+        None,
+        description="Линк до распоредот на сесијата; нема кога уште не е објавен",
+        examples=["https://data.finki-hub.com/exam-sessions/2026-2027-januari"],
+    )
 
 
 class AcademicCalendar(PrunedModel):

@@ -1,12 +1,15 @@
 from datetime import date
 from typing import Final
 
+import httpx
+
 from app.schemas.calendar import (
     AcademicCalendar,
     CalendarCycle,
     CalendarEvent,
     EventStatus,
 )
+from app.tools.session import schedule_links, session_name
 from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
 
@@ -21,6 +24,14 @@ def _status(starts: str, ends: str, today: str) -> EventStatus:
     if starts > today:
         return EventStatus.UPCOMING
     return EventStatus.ONGOING
+
+
+def _links() -> dict[str, str]:
+    try:
+        return schedule_links()
+    except httpx.HTTPError, ValueError:
+        # The dates are still worth giving without the schedules.
+        return {}
 
 
 def academic_calendar(
@@ -47,14 +58,27 @@ def academic_calendar(
     if cycle is not None:
         params["filter[cycle][_eq]"] = cycle.value
     needle = " ".join(query.split()).casefold() if query else ""
-    events = [
-        CalendarEvent(
+    links = _links()
+
+    def event(row: dict[str, str]) -> CalendarEvent:
+        # The published schedules are of the first cycle's sessions.
+        session = (
+            session_name(row["name"], row["starts"])
+            if row["cycle"] == CalendarCycle.FIRST
+            else None
+        )
+        return CalendarEvent(
             name=row["name"],
             cycle=row["cycle"],
             starts=row["starts"],
             ends=row["ends"],
             status=_status(row["starts"], row["ends"], day),
+            session=session,
+            schedule_url=links.get(session) if session else None,
         )
+
+    events = [
+        event(row)
         for row in get_directus_items("academic_calendar", params)
         if row["ends"] >= start
         and (end is None or row["starts"] <= end)
