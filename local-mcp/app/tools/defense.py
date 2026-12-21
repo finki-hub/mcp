@@ -49,7 +49,7 @@ class DefenseLookupCategory(StrEnum):
 @dataclass(frozen=True, slots=True)
 class DefenseLookupSuccess[RecordT: DefenseRecord]:
     record: RecordT
-    canonical_index: str
+    canonical_index: str | None
     normalized_name: str
 
 
@@ -77,8 +77,7 @@ def collapse_defense_records[RecordT: DefenseRecord](
 ) -> list[RecordT]:
     groups: dict[str, list[RecordT]] = {}
     for record in records:
-        index = parse_upstream_student(record.student).canonical_index
-        groups.setdefault(index, []).append(record)
+        groups.setdefault(_student_key(record), []).append(record)
 
     selected: list[RecordT] = []
     for group in groups.values():
@@ -154,6 +153,14 @@ def _student_name(record: DefenseRecord) -> str:
     return parse_upstream_student(record.student).name
 
 
+def _student_key(record: DefenseRecord) -> str:
+    """The student's index, or their name when the record has no index."""
+    parsed = parse_upstream_student(record.student)
+    if parsed.canonical_index is not None:
+        return parsed.canonical_index
+    return f"name:{transliterate_and_normalize(parsed.name)}"
+
+
 def _resolve_name_lookup[RecordT: DefenseRecord](
     records: Sequence[RecordT],
     name: str,
@@ -188,11 +195,11 @@ def _resolve_name_lookup[RecordT: DefenseRecord](
         for row in records
         if transliterate_and_normalize(_student_name(row)) == normalized_name
     ]
-    indexes = {parse_upstream_student(row.student).canonical_index for row in matches}
-    if len(indexes) != 1:
+    students = {_student_key(row) for row in matches}
+    if len(students) != 1:
         return DefenseLookupFailure(
             DefenseLookupCategory.AMBIGUOUS,
             tuple(to_defense_matches(matches)),
         )
-    canonical_index = next(iter(indexes))
+    canonical_index = parse_upstream_student(matches[0].student).canonical_index
     return DefenseLookupSuccess(matches[0], canonical_index, normalized_name)

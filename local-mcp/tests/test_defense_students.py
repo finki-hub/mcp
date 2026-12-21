@@ -1,0 +1,81 @@
+import pytest
+
+from app.schemas.defense import (
+    InvalidUpstreamStudentError,
+    MasterPayload,
+    parse_upstream_student,
+)
+from app.tools.defense import (
+    DefenseLookupFailure,
+    DefenseLookupSuccess,
+    StudentNameFilter,
+    collapse_defense_records,
+    resolve_defense_lookup,
+)
+
+
+def _master(
+    student: str, title: str = "Наслов", date: str = "01.01.2015"
+) -> MasterPayload:
+    return MasterPayload.model_validate(
+        {
+            "dateOfPresentation": date,
+            "description": "",
+            "fileId": None,
+            "member": "",
+            "mentor": "Ментор",
+            "president": "",
+            "status": "24. Магистерската е завршена.",
+            "student": student,
+            "title": title,
+        }
+    )
+
+
+def test_reads_a_student_with_an_index() -> None:
+    parsed = parse_upstream_student("0249048 - Петров Марко")
+    assert (parsed.canonical_index, parsed.name) == ("249048", "Петров Марко")
+
+
+def test_reads_a_student_named_without_an_index() -> None:
+    parsed = parse_upstream_student(" Марко Петров ")
+    assert (parsed.canonical_index, parsed.name) == (None, "Марко Петров")
+
+
+@pytest.mark.parametrize("raw", ["", "   ", "249048", "249048 -"])
+def test_refuses_a_student_with_no_name(raw: str) -> None:
+    with pytest.raises(InvalidUpstreamStudentError):
+        parse_upstream_student(raw)
+
+
+def test_finds_a_master_by_name_without_an_index() -> None:
+    masters = [_master("Марко Петров"), _master("249001 - Ана Анова")]
+
+    outcome = resolve_defense_lookup(masters, StudentNameFilter("Марко Петров"))
+
+    assert isinstance(outcome, DefenseLookupSuccess)
+    assert outcome.record.student == "Марко Петров"
+    assert outcome.canonical_index is None
+
+
+def test_keeps_the_latest_thesis_of_a_student_without_an_index() -> None:
+    masters = [
+        _master("Марко Петров", "Стар", "01.01.2014"),
+        _master("Марко Петров", "Нов", "01.01.2016"),
+        _master("Ана Анова", "Друг"),
+    ]
+
+    titles = [
+        m.title
+        for m in collapse_defense_records(masters, lambda m: m.date_of_presentation)
+    ]
+
+    assert titles == ["Нов", "Друг"]
+
+
+def test_tells_apart_a_name_with_and_without_an_index() -> None:
+    masters = [_master("Марко Петров"), _master("249048 - Марко Петров")]
+
+    outcome = resolve_defense_lookup(masters, StudentNameFilter("Марко Петров"))
+
+    assert isinstance(outcome, DefenseLookupFailure)
