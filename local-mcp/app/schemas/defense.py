@@ -16,27 +16,34 @@ STUDENT_LABEL_PATTERN: Final = re.compile(
 @dataclass(slots=True)  # MUTABLE_OK: CPython writes traceback metadata onto exceptions.
 class InvalidUpstreamStudentError(ValueError):
     def __str__(self) -> str:
-        return "student must contain an ASCII numeric prefix, hyphen, and name"
+        return "student must be a name, or an ASCII numeric index, hyphen and name"
 
 
 @dataclass(frozen=True, slots=True)
 class ParsedUpstreamStudent:
     raw: str
-    canonical_index: str
+    canonical_index: str | None
     name: str
 
 
 def parse_upstream_student(raw: str) -> ParsedUpstreamStudent:
-    match = STUDENT_LABEL_PATTERN.fullmatch(raw)
-    if match is None:
-        raise InvalidUpstreamStudentError
+    """The index and name of "index - name", or a bare name.
 
-    index, name = match.groups()
-    return ParsedUpstreamStudent(
-        raw=raw,
-        canonical_index=index.lstrip("0") or "0",
-        name=name,
-    )
+    Master's theses from before the thesis system come from FINKI's sheet,
+    which names the student without an index.
+    """
+    match = STUDENT_LABEL_PATTERN.fullmatch(raw)
+    if match is not None:
+        index, name = match.groups()
+        return ParsedUpstreamStudent(
+            raw=raw,
+            canonical_index=index.lstrip("0") or "0",
+            name=name,
+        )
+    name = raw.strip()
+    if not name or name[0].isdigit() or not any(char.isalpha() for char in name):
+        raise InvalidUpstreamStudentError
+    return ParsedUpstreamStudent(raw=raw, canonical_index=None, name=name)
 
 
 def _preserve_valid_student(raw: str) -> str:
@@ -193,7 +200,10 @@ class MasterDefense(BaseModel):
     )
     student: str = Field(
         ...,
-        description="Студент во формат „број на индекс - име“.",
+        description=(
+            "Студент во формат „број на индекс - име“; само име за трудовите"
+            " одбранети пред системот за магистерски."
+        ),
         examples=["95110 - Ана Анова"],
     )
     title: str = Field(
