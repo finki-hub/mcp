@@ -64,7 +64,7 @@ def test_entry_filters(monkeypatch: pytest.MonkeyPatch) -> None:
         {"end_before": "09:59"},
     ]
     for filters in filter_cases:
-        assert timetable.list_timetable_entries(**({"course_id": "c"} | filters)) == []
+        assert timetable.list_timetable_entries(**{"course_id": "c", **filters}) == []
     card["startTime"] = None
     assert timetable.list_timetable_entries(course_id="c", start_after="09:00") == []
     card["endTime"] = " "
