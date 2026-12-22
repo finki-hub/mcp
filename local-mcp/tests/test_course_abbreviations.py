@@ -163,5 +163,19 @@ def test_shared_initials_offer_only_their_courses(query: str) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("query", "names"),
+    [
+        ("ВВКН", ["Вовед во компјутерските науки", "Вовед во когнитивни науки"]),
+        ("vvkn", ["Вовед во компјутерските науки", "Вовед во когнитивни науки"]),
+        ("ДПНС", ["Дигитално процесирање на слика"]),
+        ("ВНП", ["Вовед во науката за податоци"]),
+        ("ЏЏЏЏ", []),
+    ],
+)
+def test_list_courses_finds_courses_by_initials(query: str, names: list[str]) -> None:
+    assert [match.name for match in list_courses(query=query).items] == names
+
+
 def test_initials_match_only_as_typed() -> None:
     assert not matches_initials("ДиПНС", "Дигитално процесирање на слика")

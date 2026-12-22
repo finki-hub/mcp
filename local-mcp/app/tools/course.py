@@ -18,6 +18,7 @@ from app.schemas.course import (
 from app.tools.directus_lookup import former_course_names
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
+    matches_initials,
     resolve_abbreviation,
 )
 from app.utils.availability import StudyWindow, is_open
@@ -390,15 +391,24 @@ class _QueryFilter(NamedTuple):
     former_names: dict[str, list[str]]
 
 
-def _query_filter(query: str | None, records: list[dict]) -> _QueryFilter | None:
+def _query_filter(query: str | None, snapshot: _Snapshot) -> _QueryFilter | None:
     query = (query or "").strip()
     if not query:
         return None
-    return _QueryFilter(
+    query_filter = _QueryFilter(
         transliterate_and_normalize(query),
-        resolve_abbreviation(query, build_abbreviation_index(records)),
+        resolve_abbreviation(query, build_abbreviation_index(snapshot.records)),
         former_course_names(),
     )
+    if any(_matches_query(course, query_filter) for course in snapshot.courses):
+        return query_filter
+    # Last, as in find_course: initials can also be part of another name.
+    by_initials = [
+        course.name
+        for course in snapshot.courses
+        if matches_initials(query, course.name)
+    ]
+    return query_filter._replace(abbreviation_matches=by_initials)
 
 
 def _matches_query(course: CourseData, query: _QueryFilter | None) -> bool:
@@ -512,7 +522,7 @@ def list_courses(
     if unknown_staff:
         return _course_list([], participant_filter, limit, offset)
 
-    query_filter = _query_filter(query, snapshot.records)
+    query_filter = _query_filter(query, snapshot)
     accreditation_filter = _AccreditationFilter(
         program,
         status,
