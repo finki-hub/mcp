@@ -9,7 +9,10 @@ _INDEX = {
         "finki": {"label": "ФИНКИ", "number": "160016170078813"},
         "ukim": {"label": "УКИМ (Ректорат)", "number": "160010368978818"},
     },
-    "creditPrices": [{"id": "state", "label": "Државна квота", "price": 205}],
+    "creditPrices": [
+        {"id": "state", "label": "Државна квота", "price": 205},
+        {"id": "masters", "label": "Двогодишни магистерски", "price": 1281.25},
+    ],
     "defaults": {
         "payeeName": "Трезор на Министерството за финансии",
         "payeeAccount": "100000000063095",
@@ -79,7 +82,10 @@ def test_a_fee_has_its_amount_account_code_and_page() -> None:
     result = list_payments("икса")
 
     assert result.payee == "Трезор на Министерството за финансии, 100000000063095"
-    assert result.credit_prices == ["Државна квота: 205 ден."]
+    assert result.credit_prices == [
+        "Државна квота: 205 ден.",
+        "Двогодишни магистерски: 1.281,25 ден.",
+    ]
     [iksa] = result.payments
     assert iksa.amount == 750
     assert iksa.budget_account == "УКИМ (Ректорат): 160010368978818"
