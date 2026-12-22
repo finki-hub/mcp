@@ -27,6 +27,12 @@ def _denars(amount: object) -> int | float | None:
     return int(value) if value.is_integer() else value
 
 
+def _written(amount: float) -> str:
+    """An amount as Macedonian texts write it: 205, 1.281,25."""
+    text = f"{amount:,.2f}".removesuffix(".00")
+    return text.translate(str.maketrans(",.", ".,"))
+
+
 def _account(preset: dict, accounts: dict) -> str | None:
     key = preset.get("account")
     if key == "municipality":
@@ -92,7 +98,7 @@ def list_payments(query: str | None = None) -> PaymentList:
         payee=f"{defaults['payeeName']}, {defaults['payeeAccount']}",
         purpose_code=defaults.get("purposeCode"),
         credit_prices=[
-            f"{price['label']}: {price['price']} ден."
+            f"{price['label']}: {_written(price['price'])} ден."
             for price in index.get("creditPrices") or []
         ],
         payments=[_payment(p, index, groups) for p in found or presets],
