@@ -565,7 +565,9 @@ def make_app(settings: Settings) -> MCPServer:
             "тип на семестар и кредити (`credits`, на пр. 5.5) се проверуваат "
             "заедно во рамки на една акредитација; "
             "предметот се вклучува ако барем една акредитација ги исполнува, а "
-            "совпаднатите акредитации се прикажуваат со семестар. Филтрите за број на "
+            "совпаднатите акредитации се прикажуваат со семестар и предуслов. Предмети "
+            "без предуслов: `without_prerequisite`. Што може да се запише со положен "
+            "предмет X: `get_course` со `include` „unlocks“. Филтрите за број на "
             "запишани студенти (`min_participants`, `max_participants`, "
             "`sort_by_participants`) додаваат број на запишани по предмет, така што "
             "не е потребно `get_course` за секој предмет. Резултатот е "
@@ -639,6 +641,10 @@ def make_app(settings: Settings) -> MCPServer:
                 ge=0,
             ),
         ] = None,
+        without_prerequisite: Annotated[
+            bool,
+            Field(description="Само предмети без предуслов во акредитацијата."),
+        ] = False,
         tags: Annotated[
             list[CourseTag] | None,
             Field(
@@ -728,6 +734,7 @@ def make_app(settings: Settings) -> MCPServer:
                 semester_type=semester_type,
                 accreditation=accreditation,
                 credits=credits,
+                without_prerequisite=without_prerequisite,
                 tags=tags,
                 professors=professors,
                 assistants=assistants,

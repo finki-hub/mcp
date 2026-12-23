@@ -184,6 +184,22 @@ class AccreditationMatch(PrunedModel):
         description="Семестар во оваа акредитација (се изоставува ако е филтриран)",
         examples=[5],
     )
+    prerequisite: str | None = Field(
+        None,
+        description=(
+            "Предуслов за запишување во оваа акредитација: предмети или број на "
+            "кредити; „нема“ ако предметот нема предуслов"
+        ),
+        examples=["Структурно програмирање", "150 кредити", "нема"],
+    )
+    active: bool | None = Field(
+        None,
+        description=(
+            "Само кога е false: предметот веќе не може да се запише по оваа "
+            "акредитација"
+        ),
+        examples=[False],
+    )
 
 
 class CourseMatch(PrunedModel):
