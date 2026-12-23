@@ -1294,7 +1294,10 @@ def make_app(settings: Settings) -> MCPServer:
         query: Annotated[
             str | None,
             Field(
-                description="Дел од името на партнерот.",
+                description=(
+                    "Дел од името на партнерот, на кирилица или латиница. Ако нема "
+                    "резултат, пробај пократок дел пред да кажеш дека не е партнер."
+                ),
                 examples=["Netcetera"],
                 max_length=128,
             ),

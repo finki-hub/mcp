@@ -39,3 +39,24 @@ def test_filters_by_tier_in_directus(calls: list[dict]) -> None:
 
 def test_query_matches_part_of_the_name_ignoring_case(calls: list[dict]) -> None:
     assert [p.name for p in list_partners(query=" NETC ")] == ["Netcetera"]
+
+
+@pytest.mark.parametrize(
+    ("query", "name"),
+    [
+        ("Endava", "Ендава"),
+        ("CrazyLabs", "Матрикс Глобал (crazy labs)"),
+        ("Valtech", "Валтек"),
+    ],
+)
+def test_finds_a_partner_in_either_script_or_by_its_site(
+    monkeypatch: pytest.MonkeyPatch, query: str, name: str
+) -> None:
+    rows = [
+        {"name": "Ендава", "tier": "basic", "website": None},
+        {"name": "Матрикс Глобал (crazy labs)", "tier": "industrial", "website": None},
+        {"name": "Валтек", "tier": "gold", "website": "https://www.valtech.com"},
+    ]
+    monkeypatch.setattr(partner_tools, "get_directus_items", lambda *_: rows)
+
+    assert [partner.name for partner in list_partners(query=query)] == [name]
