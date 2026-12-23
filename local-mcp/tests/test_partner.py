@@ -46,7 +46,10 @@ def test_query_matches_part_of_the_name_ignoring_case(calls: list[dict]) -> None
     [
         ("Endava", "Ендава"),
         ("CrazyLabs", "Матрикс Глобал (crazy labs)"),
+        ("Crazy-Labs", "Матрикс Глобал (crazy labs)"),
         ("Valtech", "Валтек"),
+        ("GreenJobs", "Green Jobs"),
+        ("Gree", "Green Jobs"),
     ],
 )
 def test_finds_a_partner_in_either_script_or_by_its_site(
@@ -55,8 +58,14 @@ def test_finds_a_partner_in_either_script_or_by_its_site(
     rows = [
         {"name": "Ендава", "tier": "basic", "website": None},
         {"name": "Матрикс Глобал (crazy labs)", "tier": "industrial", "website": None},
-        {"name": "Валтек", "tier": "gold", "website": "https://www.valtech.com"},
+        {"name": "Валтек", "tier": "gold", "website": "www.valtech.com"},
+        {"name": "Green Jobs", "tier": "gold", "website": "http://[x"},
     ]
     monkeypatch.setattr(partner_tools, "get_directus_items", lambda *_: rows)
 
     assert [partner.name for partner in list_partners(query=query)] == [name]
+
+
+def test_a_common_part_of_an_address_is_not_a_name(calls: list[dict]) -> None:
+    assert list_partners(query="www") == []
+    assert list_partners(query="ком") == []
