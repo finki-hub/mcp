@@ -199,7 +199,12 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
         for year, count in _defended_counts(each, "year", staff_id).items():
             per_year.setdefault(year, Counter())[each.value] += count
     rows_out = [
-        StatRow(label=str(year), value=sum(parts.values()), parts=dict(parts))
+        StatRow(
+            # Bachelor's theses alone: the year itself says what it stands for.
+            label=f"пријавени во {year}" if kind == ThesisKind.BACHELOR else str(year),
+            value=sum(parts.values()),
+            parts=dict(parts),
+        )
         for year, parts in sorted(per_year.items(), reverse=True)
     ]
     unit = "одбранети трудови" if staff_id is None else "одбранети трудови како ментор"
