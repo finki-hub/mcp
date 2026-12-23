@@ -50,10 +50,6 @@ def _purpose_code(preset: dict) -> str | None:
     return preset["purposeCode"] or _NO_PURPOSE_CODE
 
 
-def _grouped(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".")
-
-
 def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
     per_item = preset.get("perItem")
     return Payment(
@@ -61,7 +57,7 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
         group=groups.get(preset.get("group", "")),
         amount=_denars(preset.get("amount")),
         amount_note=preset.get("amountHint"),
-        per_item=f"{_grouped(per_item['amount'])} ден. × {per_item['label']}"
+        per_item=f"{_written(per_item['amount'])} ден. × {per_item['label']}"
         if per_item
         else None,
         variants=[

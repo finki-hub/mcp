@@ -10,7 +10,7 @@ from app.utils.theses import is_defended_master
 
 # Bounded statistics over Directus, each one aggregate query grouped by
 # course, staff member or year: the model gets ranked rows, never the raw
-# tables.
+# tables. Only master's theses are counted from their rows.
 
 DEFAULT_STATS_LIMIT = 10
 
