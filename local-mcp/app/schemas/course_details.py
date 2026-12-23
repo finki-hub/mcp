@@ -250,6 +250,10 @@ class CourseDetails(PrunedModel):
             "нуди замена („или“)."
         ),
     )
+    unlocks_note: str | None = Field(
+        None,
+        description="Како да се дознае кои од `unlocks` се во програма или семестар",
+    )
     accreditation_teachers: list[AccreditationTeachers] | None = Field(
         None,
         description=(

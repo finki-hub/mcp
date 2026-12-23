@@ -296,6 +296,14 @@ def _teaching(course_id: int) -> tuple[str | None, list[CourseTeacher]]:
     )
 
 
+# Without it the model tries to work the programmes and semesters out in SQL.
+_UNLOCKS_NOTE = (
+    "Списокот е за сите програми и семестри. За одредена програма или семестар "
+    "повикај `list_courses` со `prerequisite`: „{name}“ и `program`, `semester` "
+    "или двете."
+)
+
+
 def _unlocks(record: dict) -> list:
     # The course's own name and the names of its accreditation subjects.
     names = [record["name"]] + [
@@ -322,6 +330,8 @@ def _add_record_parts(
         details.programs = _programs(record)
     if CourseInclude.UNLOCKS in wanted:
         details.unlocks = _unlocks(record) or None
+        if details.unlocks:
+            details.unlocks_note = _UNLOCKS_NOTE.format(name=record["name"])
     if CourseInclude.DISCORD in wanted:
         details.discord = _discord(record)
     if CourseInclude.ACCREDITATION_TEACHERS in wanted:

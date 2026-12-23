@@ -1,6 +1,10 @@
 import pytest
 
+from app.schemas.course_details import CourseInclude, CourseUnlock
+from app.tools import course_details
 from app.tools import prerequisites as prerequisite_tools
+from app.tools.course_details import get_course
+from app.tools.directus_lookup import Found
 from app.tools.prerequisites import courses_unlocked_by, name_index, named_courses
 
 _NAMES = [
@@ -80,3 +84,28 @@ def test_unlocked_courses_newest_accreditation_first(
         ("2018", "Дизајн на компјутерски мрежи"),
     ]
     assert unlocked[0].prerequisites.startswith("Оперативни системи и")
+
+
+def test_the_unlocked_courses_say_how_to_narrow_them_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = {"id": 1, "name": "Бази на податоци"}
+    unlock = CourseUnlock(
+        course="Администрација на бази на податоци",
+        accreditation="2023",
+        prerequisites="Бази на податоци",
+    )
+    unlocked = [unlock]
+    monkeypatch.setattr(course_details, "get_directus_items", lambda *_: [record])
+    monkeypatch.setattr(
+        course_details, "find_course", lambda _: Found(record, None, None)
+    )
+    monkeypatch.setattr(course_details, "courses_unlocked_by", lambda _: unlocked)
+
+    note = get_course("Бази на податоци", [CourseInclude.UNLOCKS]).unlocks_note
+
+    assert note is not None
+    assert "`prerequisite`: „Бази на податоци“" in note
+    unlocked.clear()
+    empty = get_course("Бази на податоци", [CourseInclude.UNLOCKS])
+    assert empty.unlocks_note is None
