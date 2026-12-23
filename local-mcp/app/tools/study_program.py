@@ -9,9 +9,11 @@ from app.schemas.study_program import (
 from app.utils.http_client import get_degree_programs, get_directus_items
 from app.utils.query_matcher import transliterate_and_normalize
 
-# The most programs `details` adds the description and rules to; a broader
-# list stays brief so one call cannot return every program's full text.
+# The most programs `details` adds the description and rules to. A broader list
+# gets only descriptions, one per program name, and none past the second limit,
+# so one call cannot return every program's full text.
 MAX_DETAILED_PROGRAMS = 5
+MAX_DESCRIBED_NAMES = 10
 
 # Directus names the cycles in English; the tool keeps its Macedonian values.
 _CYCLES = {
@@ -138,6 +140,25 @@ def _matches_query(program: StudyProgramInfo, query: str) -> bool:
     return any(query in transliterate_and_normalize(field) for field in fields if field)
 
 
+def _with_descriptions(
+    matches: list[tuple[StudyProgramInfo, dict]],
+) -> list[StudyProgramInfo]:
+    """Describe each program name once; its other durations share the text."""
+    programs = [program for program, _record in matches]
+    if len({program.name for program in programs}) > MAX_DESCRIBED_NAMES:
+        return programs
+    described: set[str] = set()
+    result: list[StudyProgramInfo] = []
+    for program, record in matches:
+        description = record.get("description")
+        if description and program.name not in described:
+            described.add(program.name)
+            result.append(program.model_copy(update={"description": description}))
+        else:
+            result.append(program)
+    return result
+
+
 def list_study_programs(
     *,
     cycle: StudyCycle | None = None,
@@ -154,8 +175,10 @@ def list_study_programs(
         and (accreditation is None or program.accreditation == accreditation)
         and (not normalized_query or _matches_query(program, normalized_query))
     ]
-    if not details or len(matches) > MAX_DETAILED_PROGRAMS:
+    if not details:
         return [program for program, _record in matches]
+    if len(matches) > MAX_DETAILED_PROGRAMS:
+        return _with_descriptions(matches)
     with_faculty = len(matches) == 1
     return [
         program.model_copy(

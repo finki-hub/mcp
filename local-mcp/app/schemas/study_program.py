@@ -130,7 +130,7 @@ class StudyProgramInfo(PrunedModel):
         None,
         description=(
             "Општи информации за програмата, на јазикот на кој ги дава "
-            "страницата (само со `details`)"
+            "страницата (само со `details`; во подолга листа еднаш за секое име)"
         ),
     )
     curriculum: ProgramCurriculum | None = Field(
