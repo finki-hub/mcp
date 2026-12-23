@@ -33,13 +33,27 @@ _THESIS_TABLES: dict[ThesisKind, tuple[str, str | None]] = {
 }
 
 
+# A bachelor thesis is listed from the day it is proposed, a master's only gets
+# its year with a defense date, and every dissertation is defended.
+_DEFENDED = "Одбрана"
+
+
+def _defended(kind: ThesisKind) -> dict[str, str | int]:
+    if kind != ThesisKind.BACHELOR:
+        return {}
+    return {"filter[status][_eq]": _DEFENDED}
+
+
 def _mentoring(kind: ThesisKind) -> tuple[str, str, dict[str, str | int]]:
     """Where a kind's mentorships are counted: table, staff field, filters."""
     theses, staff_table = _THESIS_TABLES[kind]
     if staff_table is None:
         # A dissertation names its mentor itself, with no committee table.
         return theses, "mentor", {}
-    return staff_table, "staff", {"filter[role][_eq]": "mentor"}
+    filters: dict[str, str | int] = {"filter[role][_eq]": "mentor"}
+    if kind == ThesisKind.BACHELOR:
+        filters["filter[thesis][status][_eq]"] = _DEFENDED
+    return staff_table, "staff", filters
 
 
 def _number(value: object) -> int:
@@ -132,7 +146,7 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
         if staff_id is None:
             rows = get_directus_items(
                 theses,
-                {_COUNT: "id", _GROUP_BY: "year", "limit": -1},
+                {_COUNT: "id", _GROUP_BY: "year", **_defended(each), "limit": -1},
             )
         else:
             table, field, filters = _mentoring(each)
@@ -156,7 +170,9 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
     ]
     return Stats(
         metric=StatsMetric.THESES_PER_YEAR,
-        unit="трудови" if staff_id is None else "трудови како ментор",
+        unit="одбранети трудови"
+        if staff_id is None
+        else "одбранети трудови како ментор",
         total=len(rows_out),
         rows=rows_out or None,
     )
@@ -193,7 +209,7 @@ def _top_mentors(
     return Stats(
         metric=StatsMetric.TOP_MENTORS,
         scope=str(year) if year is not None else "сите години",
-        unit="трудови како ментор",
+        unit="одбранети трудови како ментор",
         total=total,
         rows=top or None,
     )

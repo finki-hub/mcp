@@ -30,6 +30,12 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
             {"course": 2, "sum": {"count": "983"}},
             {"course": 99, "sum": {"count": "5"}},
         ]
+    if collection == "bachelor_theses":
+        assert params["filter[status][_eq]"] == "Одбрана"
+    if collection == "bachelor_thesis_staff":
+        assert params["filter[thesis][status][_eq]"] == "Одбрана"
+    if collection.startswith("master_"):
+        assert not any("status" in name for name in params)
     if collection in {"bachelor_theses", "master_theses"}:
         return (
             [
@@ -105,7 +111,7 @@ def test_theses_per_year_of_one_mentor() -> None:
     result = stats(StatsMetric.THESES_PER_YEAR, staff="Весна Димитрова")
 
     assert result.scope == "Весна Димитрова"
-    assert result.unit == "трудови како ментор"
+    assert result.unit == "одбранети трудови како ментор"
     assert [(r.label, r.value) for r in result.rows or []] == [("2026", 12)]
 
 
