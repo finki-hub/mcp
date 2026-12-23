@@ -401,3 +401,39 @@ def test_reports_only_the_accreditation_that_requires_it(
     result = list_courses(prerequisite="Бази на податоци")
 
     assert [list(item.accreditations or {}) for item in result.items] == [["2023"]]
+
+
+def test_a_programmes_own_semester_replaces_the_usual_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    states = {"kn": "изборен", "pit": "задолжителен (сем. 1)"}
+    course = _course("Дискретна математика", "ДМ", 2, {}, states)
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [course])
+
+    def found(program: StudyProgram, semester: int) -> bool:
+        return bool(list_courses(program=program, semester=semester).items)
+
+    assert found(StudyProgram.KN, 2)
+    assert found(StudyProgram.PIT, 1)
+    assert not found(StudyProgram.PIT, 2)
+    listed = list_courses(program=StudyProgram.PIT, semester_type=SemesterType.WINTER)
+    assert (listed.items[0].accreditations or {})["2023"].semester == 1
+
+
+def test_a_programmes_own_semester_decides_whether_the_course_is_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    states = {"kn": "изборен", "pit": "задолжителен (сем. 2)"}
+    course = _course("Дискретна математика", "ДМ", 1, {}, states) | {
+        "2023-available": "FALSE",
+    }
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [course])
+    monkeypatch.setattr(course_tools, "is_open", lambda window: window[1] > "2031-12")
+
+    def active(program: StudyProgram) -> bool | None:
+        result = list_courses(program=program)
+        return (result.items[0].accreditations or {})["2023"].active
+
+    assert active(StudyProgram.KN) is False
+    # A summer course can be passed until the January session after its last year.
+    assert active(StudyProgram.PIT) is None

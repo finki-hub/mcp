@@ -181,7 +181,10 @@ class AccreditationMatch(PrunedModel):
     )
     semester: int | None = Field(
         None,
-        description="Семестар во оваа акредитација (се изоставува ако е филтриран)",
+        description=(
+            "Семестар во оваа акредитација, односно во филтрираната програма "
+            "(се изоставува ако е филтриран)"
+        ),
         examples=[5],
     )
     prerequisite: str | None = Field(
