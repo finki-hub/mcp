@@ -46,6 +46,7 @@ Server runs on `http://localhost:8808`
 - Ranked statistics in one call (`stats`: `top_courses` by enrollment in an academic year, `theses_per_year` overall or for one mentor, `top_mentors`, `teaching_load` in the current timetable)
 - Get the dean's office (dean and vice deans) or the faculty student assembly (ФСС) of the current or a past term (`get_leadership`)
 - List exams from the exam session schedules (`list_exams`: date, time and rooms, or by arrangement; by course or abbreviation across sessions, by session, or only upcoming; without filters, the newest session)
+- List the internships advertised at FINKI in the last 18 months, by technology (`list_internships`)
 - List FINKI's current partners (companies, startups, public institutions, NGOs) by tier or name (`list_partners`)
 - Read the academic calendar of each cycle: teaching periods, colloquium weeks, exam sessions and non-working days, with their first and last days (`academic_calendar`)
 - Get a staff member with what is asked for (`get_staff`: profile, plus `teaching`, `schedule`, `theses` counts and recent mentorships, `programs` they coordinate)
