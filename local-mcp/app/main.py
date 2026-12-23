@@ -30,6 +30,7 @@ from app.schemas.course import (
 from app.schemas.course_details import CourseDetails, CourseInclude
 from app.schemas.defense import DiplomaResult, MasterResult
 from app.schemas.exam import ExamPage
+from app.schemas.internship import InternshipSearchResult
 from app.schemas.leadership import Leadership, LeadershipBody
 from app.schemas.partner import Partner, PartnerTier
 from app.schemas.payment import PaymentList
@@ -63,6 +64,7 @@ from app.tools.course import (
 from app.tools.course_details import get_course
 from app.tools.diploma import get_diploma
 from app.tools.exam import DEFAULT_EXAM_LIMIT, list_exams
+from app.tools.internship import DEFAULT_INTERNSHIP_LIMIT, list_internships
 from app.tools.leadership import get_leadership
 from app.tools.master import get_master
 from app.tools.partner import list_partners
@@ -1260,13 +1262,13 @@ def make_app(settings: Settings) -> MCPServer:
         name="list_partners",
         description=(
             "Враќа ги тековните партнери на ФИНКИ (компании, стартапи, јавни "
-            "институции и невладини организации) од страницата „Партнерства“, по "
-            "редоследот на страницата: име, ниво на партнерство и веб-страница. "
+            "институции и невладини организации) од порталот за партнери, по "
+            "редоследот на порталот: име, ниво на партнерство и веб-страница. "
             "Компанија станува партнер со потпишување меморандум (индустриски "
             "соработник, основен, сребрен или златен) испратен на "
             "sorabotka@finki.ukim.mk; детали: "
-            "https://finki.ukim.mk/za-nas/administracija-i-dokumenti/partnerstva/. "
-            "Огласи за пракса и работа: `search_announcements` со „работа и пракса“."
+            "https://partneri.finki.ukim.mk/partners. За тоа каде или во која "
+            "компанија да се бара пракса користи `list_internships`."
         ),
         annotations=ToolAnnotations(
             title="Партнери на ФИНКИ",
@@ -1299,6 +1301,50 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
     ) -> list[Partner]:
         return await anyio.to_thread.run_sync(lambda: list_partners(tier, query))
+
+    @mcp.tool(
+        name="list_internships",
+        description=(
+            "Враќа огласи за пракса објавени на ФИНКИ во последните 18 месеци, со "
+            "текстот на огласот и партнерот на ФИНКИ. Користи ја секогаш кога "
+            "студент прашува каде, во која компанија или со која технологија да "
+            "најде пракса, или дали има нови огласи за пракса. Наведи повеќе "
+            "различни компании ако ги има. За секоја кажи дали огласот е отворен "
+            "(рокот не поминал), затворен (рокот поминал) или без наведен рок, со "
+            "датумот на објавување; затворен оглас е сепак добра насока каде да се "
+            "праша. Надомест, рок и работа од далечина кажи само ако ги пишува во "
+            "огласот. За правилата и признавањето на праксата не е оваа алатка."
+        ),
+        annotations=ToolAnnotations(
+            title="Огласи за пракса",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_internships")
+    async def list_internships_tool(
+        technologies: Annotated[
+            list[str] | None,
+            Field(
+                description=(
+                    "Технологии или области, како што се пишуваат во огласите: на "
+                    "англиски, со синоними. Доволно е да се совпадне една. Празно за "
+                    "сите огласи."
+                ),
+                examples=[["full-stack"], ["data science", "machine learning", "AI"]],
+                max_length=10,
+            ),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(description="Максимален број на огласи.", ge=1, le=15, examples=[8]),
+        ] = DEFAULT_INTERNSHIP_LIMIT,
+    ) -> InternshipSearchResult:
+        return await anyio.to_thread.run_sync(
+            list_internships, technologies or [], limit
+        )
 
     @mcp.tool(
         name="list_payments",
@@ -1684,7 +1730,8 @@ def make_app(settings: Settings) -> MCPServer:
             "рокови за упис и заверка на семестар, пријавување испити, уписни рокови, "
             "конкурси, стипендии, промени во работно време. Користи ја за прашања за "
             "тековни рокови и датуми. Со `board` ги пребарува и настаните на ФИНКИ "
-            "(„настани“) и огласите за работа и пракса („работа и пракса“). Секој "
+            "(„настани“) и огласите за работа („работа и пракса“); за пракса користи "
+            "`list_internships`. Секој "
             "резултат содржи наслов, датум, линк и извадок; за целиот текст користи "
             "get_announcement со истиот `board`."
         ),
