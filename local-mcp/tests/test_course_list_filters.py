@@ -345,3 +345,20 @@ def test_marks_only_courses_that_are_closed(monkeypatch: pytest.MonkeyPatch) -> 
         False,
         None,
     ]
+
+
+def test_finds_the_courses_that_require_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    both = _COURSES[0] | {
+        "2018-available": "TRUE",
+        "2018-name": "Бази на податоци",
+        "2018-semester": "5",
+        "2018-prerequisite": "Виртуелизација",
+        "2023-prerequisite": "Структурно програмирање или 150 кредити",
+    }
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [both, *_COURSES[1:]])
+
+    result = list_courses(prerequisite="strukturno programiranje")
+
+    assert [item.name for item in result.items] == ["Бази на податоци"]
+    # Only the accreditation that requires it.
+    assert list(result.items[0].accreditations or {}) == ["2023"]

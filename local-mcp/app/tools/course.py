@@ -196,6 +196,8 @@ class _AccreditationFilter(NamedTuple):
     accreditation: AccreditationYear | None
     credits: float | None = None
     without_prerequisite: bool = False
+    # Part of a prerequisite, normalized.
+    prerequisite: str | None = None
 
     @property
     def reports(self) -> bool:
@@ -206,6 +208,7 @@ class _AccreditationFilter(NamedTuple):
             or self.semester_type is not None
             or self.credits is not None
             or self.without_prerequisite
+            or self.prerequisite is not None
         )
 
     @property
@@ -236,6 +239,19 @@ def _matches_semester(
     )
 
 
+def _matches_prerequisite(
+    accreditation: Accreditation,
+    filters: _AccreditationFilter,
+) -> bool:
+    required = accreditation.prerequisite or ""
+    if filters.without_prerequisite and required:
+        return False
+    return (
+        filters.prerequisite is None
+        or filters.prerequisite in transliterate_and_normalize(required)
+    )
+
+
 def _evaluate_accreditation(
     accreditation: Accreditation,
     filters: _AccreditationFilter,
@@ -251,7 +267,7 @@ def _evaluate_accreditation(
         offered_match = None
     if filters.credits is not None and accreditation.credits != filters.credits:
         matched = False
-    if filters.without_prerequisite and accreditation.prerequisite:
+    if not _matches_prerequisite(accreditation, filters):
         matched = False
     matched = matched and _matches_semester(
         accreditation,
@@ -527,6 +543,7 @@ def list_courses(
     accreditation: AccreditationYear | None = None,
     credits: float | None = None,
     without_prerequisite: bool = False,
+    prerequisite: str | None = None,
     tags: list[CourseTag] | None = None,
     professors: list[str] | None = None,
     assistants: list[str] | None = None,
@@ -572,6 +589,7 @@ def list_courses(
         accreditation,
         credits,
         without_prerequisite,
+        transliterate_and_normalize(prerequisite or "") or None,
     )
 
     current_names = {_letters(course.name) for course in courses}
