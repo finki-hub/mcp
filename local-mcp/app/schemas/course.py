@@ -192,6 +192,14 @@ class AccreditationMatch(PrunedModel):
         ),
         examples=["Структурно програмирање", "150 кредити", "нема"],
     )
+    active: bool | None = Field(
+        None,
+        description=(
+            "Само кога е false: предметот веќе не може да се запише по оваа "
+            "акредитација"
+        ),
+        examples=[False],
+    )
 
 
 class CourseMatch(PrunedModel):

@@ -195,6 +195,7 @@ class _AccreditationFilter(NamedTuple):
     semester_type: SemesterType | None
     accreditation: AccreditationYear | None
     credits: float | None = None
+    without_prerequisite: bool = False
 
     @property
     def reports(self) -> bool:
@@ -204,6 +205,7 @@ class _AccreditationFilter(NamedTuple):
             or self.semester is not None
             or self.semester_type is not None
             or self.credits is not None
+            or self.without_prerequisite
         )
 
     @property
@@ -249,6 +251,8 @@ def _evaluate_accreditation(
         offered_match = None
     if filters.credits is not None and accreditation.credits != filters.credits:
         matched = False
+    if filters.without_prerequisite and accreditation.prerequisite:
+        matched = False
     matched = matched and _matches_semester(
         accreditation,
         filters.semester,
@@ -260,6 +264,7 @@ def _evaluate_accreditation(
         programs=programs,
         semester=accreditation.semester if filters.semester is None else None,
         prerequisite=accreditation.prerequisite or _NO_PREREQUISITE,
+        active=False if accreditation.active is False else None,
     ), matched
 
 
@@ -521,6 +526,7 @@ def list_courses(
     semester_type: SemesterType | None = None,
     accreditation: AccreditationYear | None = None,
     credits: float | None = None,
+    without_prerequisite: bool = False,
     tags: list[CourseTag] | None = None,
     professors: list[str] | None = None,
     assistants: list[str] | None = None,
@@ -565,6 +571,7 @@ def list_courses(
         semester_type,
         accreditation,
         credits,
+        without_prerequisite,
     )
 
     current_names = {_letters(course.name) for course in courses}

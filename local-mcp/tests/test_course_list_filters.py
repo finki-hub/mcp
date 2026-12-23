@@ -322,3 +322,26 @@ def test_leaves_requirements_out_of_a_plain_search() -> None:
     result = list_courses(query="Веб програмирање")
 
     assert result.items[0].accreditations is None
+
+
+def test_filters_to_courses_without_a_prerequisite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [_COURSES[0] | {"2023-prerequisite": "150 кредити"}, *_COURSES[1:]]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+
+    result = list_courses(semester=5, without_prerequisite=True)
+
+    assert [item.name for item in result.items] == ["Веб програмирање"]
+
+
+def test_marks_only_courses_that_are_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    records = [_COURSES[0] | {"2023-available": "FALSE"}, _COURSES[1]]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+
+    result = list_courses(semester=5)
+
+    assert [(item.accreditations or {})["2023"].active for item in result.items] == [
+        False,
+        None,
+    ]
