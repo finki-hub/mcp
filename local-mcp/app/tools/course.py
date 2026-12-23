@@ -332,9 +332,11 @@ def _course_match(
     accreditations: dict[str, AccreditationMatch] | None,
     *,
     participants: int | None = None,
+    former_name: str | None = None,
 ) -> CourseMatch:
     return CourseMatch(
         name=course.name,
+        former_name=former_name,
         abbreviation=course.abbreviation,
         tags=course.tags if tags is not None else None,
         professors=[p for p in course.staff.professors if p in professors.candidates]
@@ -417,10 +419,33 @@ def _matches_query(course: CourseData, query: _QueryFilter | None) -> bool:
     # An exact abbreviation wins over substrings, so "НП" does not also match "БнП".
     if query.abbreviation_matches:
         return course.name in query.abbreviation_matches
-    names = [course.name, course.abbreviation or ""]
-    names += [acc.name for acc in course.accreditations.values() if acc.name]
+    return (
+        _in_current_name(course, query)
+        or _matched_former_name(course, query) is not None
+    )
+
+
+def _in_current_name(course: CourseData, query: _QueryFilter) -> bool:
+    return any(
+        query.normalized in transliterate_and_normalize(name)
+        for name in (course.name, course.abbreviation or "")
+    )
+
+
+def _matched_former_name(course: CourseData, query: _QueryFilter) -> str | None:
+    names = [acc.name for acc in course.accreditations.values() if acc.name]
     names += query.former_names.get(course.name, [])
-    return any(query.normalized in transliterate_and_normalize(n) for n in names)
+    return next(
+        (n for n in names if query.normalized in transliterate_and_normalize(n)),
+        None,
+    )
+
+
+def _former_name(course: CourseData, query: _QueryFilter | None) -> str | None:
+    """The old name the query found the course by, when its own name does not fit."""
+    if query is None or query.abbreviation_matches or _in_current_name(course, query):
+        return None
+    return _matched_former_name(course, query)
 
 
 class _ParticipantFilter(NamedTuple):
@@ -555,6 +580,7 @@ def list_courses(
                 assistant_filter,
                 accreditations,
                 participants=participants,
+                former_name=_former_name(course, query_filter),
             ),
         )
 

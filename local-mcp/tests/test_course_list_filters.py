@@ -262,6 +262,23 @@ def test_credits_filter_works_without_other_filters(
     assert list_courses(credits=4).items == []
 
 
+@pytest.mark.parametrize(
+    ("query", "former_name"),
+    [
+        ("internet programiranje", "Интернет програмирање"),
+        ("веб", None),
+        (None, None),
+    ],
+)
+def test_course_found_by_an_old_name_carries_it(
+    query: str | None,
+    former_name: str | None,
+) -> None:
+    found = {m.name: m.former_name for m in list_courses(query=query).items}
+
+    assert found["Веб програмирање"] == former_name
+
+
 def test_query_works_without_former_names(monkeypatch: pytest.MonkeyPatch) -> None:
     def unreachable(_collection: str, _params: dict[str, str | int]) -> list[dict]:
         raise httpx.ConnectError("down")
