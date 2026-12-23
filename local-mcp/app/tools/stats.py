@@ -32,8 +32,10 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
 _DEFENDED = "Одбрана"
 
 _BACHELOR_YEAR_NOTE = (
-    "Кај дипломските годината е годината на пријавување, не на одбрана."
+    "Кажи го ова во одговорот: дипломските се бројат според годината на "
+    "пријавување, па не се знае колку се одбранети во таа година."
 )
+_BY_SUBMISSION = " (дипломските според година на пријавување)"
 
 
 def _year_note(kinds: Iterable[Counter[str]]) -> str | None:
@@ -200,14 +202,14 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
         StatRow(label=str(year), value=sum(parts.values()), parts=dict(parts))
         for year, parts in sorted(per_year.items(), reverse=True)
     ]
+    unit = "одбранети трудови" if staff_id is None else "одбранети трудови како ментор"
+    note = _year_note(per_year.values())
     return Stats(
         metric=StatsMetric.THESES_PER_YEAR,
-        unit="одбранети трудови"
-        if staff_id is None
-        else "одбранети трудови како ментор",
+        unit=unit + _BY_SUBMISSION if note else unit,
         total=len(rows_out),
         rows=rows_out or None,
-        note=_year_note(per_year.values()),
+        note=note,
     )
 
 
