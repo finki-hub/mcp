@@ -122,14 +122,26 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
             {
                 "role": "mentor",
                 "year": 2025,
-                "thesis": {"title": "Стара", "submitted": "2025-01-01"},
+                "thesis": {
+                    "title": "Стара",
+                    "submitted": "2025-01-01",
+                    "status": "Одбрана",
+                },
             },
             {
                 "role": "mentor",
                 "year": 2026,
-                "thesis": {"title": "Нова", "submitted": "2026-11-01"},
+                "thesis": {
+                    "title": "Нова",
+                    "submitted": "2026-11-01",
+                    "status": "Пријава",
+                },
             },
-            {"role": "member", "year": 2026, "thesis": {"title": "Туѓа"}},
+            {
+                "role": "member",
+                "year": 2026,
+                "thesis": {"title": "Туѓа", "status": "Одбрана"},
+            },
         ]
     if collection == "master_thesis_staff":
         return [{"role": "president", "year": 2026, "thesis": {"title": "М"}}]
@@ -286,7 +298,7 @@ def test_get_staff_with_everything() -> None:
     assert [c.course for c in details.teaching or []] == ["Криптографија"]
     assert len(details.schedule or []) == 3
     assert details.theses is not None
-    assert details.theses.bachelor.mentor == 2
+    assert details.theses.bachelor.mentor == 1
     assert details.theses.bachelor.member == 1
     assert details.theses.master.president == 1
     assert details.theses.doctoral == 1

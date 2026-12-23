@@ -148,7 +148,14 @@ def _theses(staff_id: int) -> StaffTheses:
         reverse=True,
     )
     return StaffTheses(
-        bachelor=_counts(bachelor),
+        # As in `stats`: a proposed thesis is not yet one they mentored.
+        bachelor=_counts(
+            [
+                row
+                for row in bachelor
+                if (row.get("thesis") or {}).get("status") == "Одбрана"
+            ]
+        ),
         master=_counts(master),
         doctoral=len(doctoral),
         recent_mentored=[thesis for _date, thesis in mentored[:_RECENT_MENTORED]]

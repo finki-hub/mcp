@@ -67,7 +67,9 @@ class MentoredThesis(PrunedModel):
 
 
 class StaffTheses(PrunedModel):
-    bachelor: ThesisRoleCounts = Field(..., description="Дипломски работи по улога")
+    bachelor: ThesisRoleCounts = Field(
+        ..., description="Одбранети дипломски работи по улога"
+    )
     master: ThesisRoleCounts = Field(..., description="Магистерски трудови по улога")
     doctoral: int = Field(
         0,
