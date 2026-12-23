@@ -10,10 +10,10 @@ from app.utils.http_client import get_degree_programs, get_directus_items
 from app.utils.query_matcher import transliterate_and_normalize
 
 # The most programs `details` adds the description and rules to. A broader list
-# gets only descriptions, one per program name, and none past the second limit,
-# so one call cannot return every program's full text.
+# gets only descriptions, each text once, and none past the second limit, which
+# fits one cycle of one accreditation but not every program.
 MAX_DETAILED_PROGRAMS = 5
-MAX_DESCRIBED_NAMES = 10
+MAX_DESCRIPTIONS = 20
 
 # Directus names the cycles in English; the tool keeps its Macedonian values.
 _CYCLES = {
@@ -143,16 +143,15 @@ def _matches_query(program: StudyProgramInfo, query: str) -> bool:
 def _with_descriptions(
     matches: list[tuple[StudyProgramInfo, dict]],
 ) -> list[StudyProgramInfo]:
-    """Describe each program name once; its other durations share the text."""
-    programs = [program for program, _record in matches]
-    if len({program.name for program in programs}) > MAX_DESCRIBED_NAMES:
-        return programs
-    described: set[str] = set()
+    """Add each description once; a program's other durations often share it."""
+    texts = {record.get("description") for _program, record in matches} - {None, ""}
+    if len(texts) > MAX_DESCRIPTIONS:
+        return [program for program, _record in matches]
     result: list[StudyProgramInfo] = []
     for program, record in matches:
         description = record.get("description")
-        if description and program.name not in described:
-            described.add(program.name)
+        if description in texts:
+            texts.remove(description)
             result.append(program.model_copy(update={"description": description}))
         else:
             result.append(program)
