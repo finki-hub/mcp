@@ -36,7 +36,7 @@ class Internship(PrunedModel):
     text: str = Field(
         ...,
         description=(
-            "Текст на огласот; ако е долг, средината е изоставена („…“). Рок, "
+            "Текст на огласот; ако е долг, средината е изоставена („…“) и целиот е во get_announcement. Рок, "
             "надомест и траење кажи само ако ги пишува."
         ),
         examples=["Applications are open until October 25, 2026."],
@@ -65,4 +65,9 @@ class InternshipSearchResult(BaseModel):
         ...,
         description="Време (UTC) кога огласите последен пат се преземени од finki.ukim.mk.",
         examples=["2026-10-24T15:30:00Z"],
+    )
+    stale: bool = Field(
+        ...,
+        description="Дали огласите се од постара копија бидејќи освежувањето не успеало.",
+        examples=[False],
     )

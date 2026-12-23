@@ -25,11 +25,21 @@ def _ad(id: int, published: str, title: str, text: str) -> AnnouncementRecord:
 
 _ADS = (
     _ad(1, "2025-01-10", "Java Intern", "Too old."),
-    _ad(2, "2026-04-16", "Summer Internship – Full Stack", "VASS. Java, React."),
+    _ad(
+        2,
+        "2026-04-16",
+        "Summer Internship – Full Stack",
+        "VASS. Java, React. https://x.com/?c=vass",
+    ),
     _ad(3, "2026-05-06", "Web Developer Intern", "Motion Source. ASP.NET, C#."),
-    _ad(4, "2026-08-27", "CrazyLabs – Internship program", "JavaScript, fullstack."),
+    _ad(
+        4,
+        "2026-08-27",
+        "CrazyLabs – Internship program",
+        "JavaScript, fullstack. You can go deeper. Client: Ендава.",
+    ),
     _ad(5, "2026-11-20", "QA Internship – Endava", "Write test cases."),
-    _ad(6, "2026-12-01", "Junior Developer", "Java. Вработување."),
+    _ad(6, "2026-12-01", "Junior Developer", "Java. Познавање на добри пракси."),
 )
 _PARTNERS = ("Ендава", "MOTION SOURCE", "Матрикс Глобал (crazy labs)", "VASS")
 
@@ -60,13 +70,14 @@ def test_lists_recent_internships_newest_first() -> None:
     assert (result.matched, result.total) == (True, 4)
 
 
-def test_puts_an_internship_for_the_technology_before_one_that_mentions_it() -> None:
-    assert _ids("full-stack") == [2, 4]
+@pytest.mark.parametrize("name", ["full-stack", "Full Stack", "fullstack"])
+def test_reads_compounds_and_puts_the_title_match_first(name: str) -> None:
+    assert _ids(name) == [2, 4]
 
 
 @pytest.mark.parametrize(
     ("technology", "ids"),
-    [("Java", [2]), ("C#", [3]), (".NET", [3]), ("C", []), ("QA", [5])],
+    [("Java", [2]), ("C#", [3]), (".NET", [3]), ("C", []), ("QA", [5]), ("Go", [])],
 )
 def test_matches_whole_technology_names(technology: str, ids: list[int]) -> None:
     result = list_internships([technology])
@@ -74,6 +85,16 @@ def test_matches_whole_technology_names(technology: str, ids: list[int]) -> None
     assert result.matched is bool(ids)
     if ids:
         assert [item.id for item in result.internships] == ids
+
+
+def test_says_when_the_ads_are_an_older_copy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        internship_tools,
+        "get_announcement_snapshot",
+        lambda _board: AnnouncementSnapshot(_ADS, datetime.now(UTC), True),
+    )
+
+    assert list_internships().stale is True
 
 
 def test_falls_back_to_the_newest_when_nothing_matches() -> None:

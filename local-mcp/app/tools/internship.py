@@ -20,11 +20,18 @@ DEFAULT_INTERNSHIP_LIMIT: Final = 8
 _LOOKBACK: Final = timedelta(days=548)
 _HEAD_LENGTH: Final = 1500
 _TAIL_LENGTH: Final = 600
-_INTERNSHIP: Final = re.compile(r"пракс|практикант|\bintern(?:s|ships?)?\b|\bco-?op\b")
+# "Добри пракси" are best practices.
+_INTERNSHIP: Final = re.compile(
+    r"(?<!добри )(?<!добрите )пракс|практикант|практична (?:настава|работа)"
+    r"|\bintern(?:s|ships?)?\b|\bco-?op\b"
+)
+_ADDRESS: Final = re.compile(r"\S*(?:://|www\.|@)\S*")
+# Written as one word, two or with a hyphen.
+_COMPOUND: Final = re.compile(r"\b(full|front|back)[-\s](stack|end)\b", re.IGNORECASE)
 _SEPARATORS: Final = re.compile(r"[-\s]+")
 _PARENTHESES: Final = re.compile(r"[()]")
-# Too short to tell a partner's name from an ordinary word.
-_MIN_PARTNER_NAME: Final = 3
+# Names this short (Go, QA, A1) also occur as ordinary words.
+_SHORT_NAME: Final = 2
 
 
 def _today() -> date:
@@ -39,20 +46,27 @@ def _is_internship(record: AnnouncementRecord) -> bool:
     )
 
 
-def _mentions(text: str, technology: str) -> bool:
-    """A whole word, "full-stack" also as "full stack" and "fullstack"."""
-    words = [re.escape(word) for word in _SEPARATORS.split(technology) if word]
+def _mentions(text: str, name: str) -> bool:
+    """A whole word; the words of a longer name also joined or hyphenated."""
+    words = [re.escape(word) for word in _SEPARATORS.split(name) if word]
     if not words:
         return False
     # \w alone would find C in C# and Java in JavaScript.
-    start = "" if technology.startswith(".") else r"(?<![\w.])"
+    start = "" if name.startswith(".") else r"(?<![\w.])"
     pattern = start + r"[-\s]?".join(words) + r"(?![\w#+])"
     return re.search(pattern, text) is not None
 
 
 def _mentions_any(text: str, technologies: Sequence[str]) -> bool:
+    text = _COMPOUND.sub(r"\1\2", _ADDRESS.sub(" ", text))
     folded = text.casefold()
-    return any(_mentions(folded, technology) for technology in technologies)
+    return any(
+        # "go deeper" is not Go.
+        _mentions(text, technology.upper()) or _mentions(text, technology.capitalize())
+        if len(technology) <= _SHORT_NAME
+        else _mentions(folded, technology)
+        for technology in technologies
+    )
 
 
 def _squashed(text: str) -> str:
@@ -67,20 +81,27 @@ def _partner_names() -> list[str]:
         return []
 
 
-def _partner_of(record: AnnouncementRecord, partners: Sequence[str]) -> str | None:
-    text = transliterate_and_normalize(f"{record.title}\n{record.text}")
-    title = _squashed(record.title)
+def _partner_in(text: str, partners: Sequence[str], shortest: int) -> str | None:
+    normalized_text = transliterate_and_normalize(text)
+    squashed_text = _squashed(text)
     for partner in partners:
         # "Матрикс Глобал (crazy labs)" is known by either name.
         for name in _PARENTHESES.split(partner):
             normalized = transliterate_and_normalize(name)
-            if len(normalized) < _MIN_PARTNER_NAME:
+            if len(normalized) < shortest:
                 continue
-            if _mentions(text, normalized) or (
-                " " in normalized and _squashed(name) in title
+            if _mentions(normalized_text, normalized) or (
+                " " in normalized and _squashed(name) in squashed_text
             ):
                 return partner
     return None
+
+
+def _partner_of(record: AnnouncementRecord, partners: Sequence[str]) -> str | None:
+    # The title names the company; the text may also name its clients.
+    return _partner_in(record.title, partners, _SHORT_NAME) or _partner_in(
+        record.text, partners, _SHORT_NAME + 1
+    )
 
 
 def _shortened(text: str) -> str:
@@ -106,7 +127,11 @@ def list_internships(
         key=lambda record: (record.published, record.id),
         reverse=True,
     )
-    wanted = [word for item in technologies if (word := item.casefold().strip())]
+    wanted = [
+        word
+        for item in technologies
+        if (word := _COMPOUND.sub(r"\1\2", item).casefold().strip())
+    ]
     matching = [
         record
         for record in records
@@ -132,4 +157,5 @@ def list_internships(
             for record in found[:limit]
         ],
         fetched_at=snapshot.fetched_at,
+        stale=snapshot.stale,
     )

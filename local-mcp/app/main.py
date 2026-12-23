@@ -1267,7 +1267,7 @@ def make_app(settings: Settings) -> MCPServer:
             "Компанија станува партнер со потпишување меморандум (индустриски "
             "соработник, основен, сребрен или златен) испратен на "
             "sorabotka@finki.ukim.mk; детали: "
-            "https://partneri.finki.ukim.mk/partners. За тоа каде или во која "
+            "https://finki.ukim.mk/za-nas/administracija-i-dokumenti/partnerstva/. За тоа каде или во која "
             "компанија да се бара пракса користи `list_internships`."
         ),
         annotations=ToolAnnotations(
@@ -1329,11 +1329,14 @@ def make_app(settings: Settings) -> MCPServer:
             list[str] | None,
             Field(
                 description=(
-                    "Технологии или области, како што се пишуваат во огласите: на "
-                    "англиски, со синоними. Доволно е да се совпадне една. Празно за "
-                    "сите огласи."
+                    "Технологии или области, со синоними, и на англиски и на "
+                    "македонски, бидејќи огласите се на двата јазика. Доволно е да "
+                    "се совпадне една. Празно за сите огласи."
                 ),
-                examples=[["full-stack"], ["data science", "machine learning", "AI"]],
+                examples=[
+                    ["full-stack"],
+                    ["data science", "machine learning", "машинско учење"],
+                ],
                 max_length=10,
             ),
         ] = None,
