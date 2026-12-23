@@ -4,6 +4,7 @@ from app.schemas.stats import StatRow, Stats, StatsMetric
 from app.schemas.thesis_search import ThesisKind
 from app.tools.directus_lookup import find_staff
 from app.tools.schedule import current_timetable
+from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
 
 # Bounded statistics over Directus, each one aggregate query grouped by
@@ -37,11 +38,37 @@ _THESIS_TABLES: dict[ThesisKind, tuple[str, str | None]] = {
 # its year with a defense date, and every dissertation is defended.
 _DEFENDED = "Одбрана"
 
+_BACHELOR_YEAR_NOTE = (
+    "Кај дипломските годината е годината на пријавување, не на одбрана."
+)
 
-def _defended(kind: ThesisKind) -> dict[str, str | int]:
-    if kind != ThesisKind.BACHELOR:
-        return {}
-    return {"filter[status][_eq]": _DEFENDED}
+
+def _year_note(kind: ThesisKind | None) -> str | None:
+    return _BACHELOR_YEAR_NOTE if kind in {None, ThesisKind.BACHELOR} else None
+
+
+def _scheduled_masters() -> str:
+    """The ids of master's theses whose defense is still to come."""
+    today = skopje_today()
+    # The defense date is a text field, which Directus cannot compare.
+    rows = get_directus_items(
+        "master_theses",
+        {
+            "fields": "id,presented",
+            "filter[year][_gte]": int(today[:4]),
+            "limit": -1,
+        },
+    )
+    return ",".join(str(row["id"]) for row in rows if row["presented"] > today)
+
+
+def _defended(kind: ThesisKind, prefix: str = "") -> dict[str, str | int]:
+    """Filters for defended theses; the prefix leads to them from another table."""
+    if kind == ThesisKind.BACHELOR:
+        return {f"filter{prefix}[status][_eq]": _DEFENDED}
+    if kind == ThesisKind.MASTER and (scheduled := _scheduled_masters()):
+        return {f"filter{prefix}[id][_nin]": scheduled}
+    return {}
 
 
 def _mentoring(kind: ThesisKind) -> tuple[str, str, dict[str, str | int]]:
@@ -50,10 +77,11 @@ def _mentoring(kind: ThesisKind) -> tuple[str, str, dict[str, str | int]]:
     if staff_table is None:
         # A dissertation names its mentor itself, with no committee table.
         return theses, "mentor", {}
-    filters: dict[str, str | int] = {"filter[role][_eq]": "mentor"}
-    if kind == ThesisKind.BACHELOR:
-        filters["filter[thesis][status][_eq]"] = _DEFENDED
-    return staff_table, "staff", filters
+    return (
+        staff_table,
+        "staff",
+        {"filter[role][_eq]": "mentor", **_defended(kind, "[thesis]")},
+    )
 
 
 def _number(value: object) -> int:
@@ -175,6 +203,7 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
         else "одбранети трудови како ментор",
         total=len(rows_out),
         rows=rows_out or None,
+        note=_year_note(kind),
     )
 
 
@@ -212,6 +241,7 @@ def _top_mentors(
         unit="одбранети трудови како ментор",
         total=total,
         rows=top or None,
+        note=_year_note(kind) if year is not None else None,
     )
 
 

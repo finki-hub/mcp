@@ -34,8 +34,17 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         assert params["filter[status][_eq]"] == "Одбрана"
     if collection == "bachelor_thesis_staff":
         assert params["filter[thesis][status][_eq]"] == "Одбрана"
-    if collection.startswith("master_"):
-        assert not any("status" in name for name in params)
+    if collection == "master_theses" and "groupBy[]" not in params:
+        assert params["filter[year][_gte]"] == 2026
+        return [
+            {"id": 7, "presented": "2026-12-23"},
+            {"id": 8, "presented": "2026-12-28"},
+            {"id": 9, "presented": "2026-12-29"},
+        ]
+    if collection == "master_theses":
+        assert params["filter[id][_nin]"] == "8,9"
+    if collection == "master_thesis_staff":
+        assert params["filter[thesis][id][_nin]"] == "8,9"
     if collection in {"bachelor_theses", "master_theses"}:
         return (
             [
@@ -86,6 +95,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (directus_lookup, schedule, stats_tools):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(stats_tools, "skopje_today", lambda: "2026-12-23")
 
 
 def test_top_courses_default_to_the_latest_year_with_enrollments() -> None:
@@ -105,6 +115,8 @@ def test_theses_per_year_newest_first_with_kinds() -> None:
         ("2026", 569, {"bachelor": 527, "master": 40, "doctoral": 2}),
         ("2025", 680, {"bachelor": 680}),
     ]
+    assert result.note is not None
+    assert stats(StatsMetric.THESES_PER_YEAR, kind=ThesisKind.MASTER).note is None
 
 
 def test_theses_per_year_of_one_mentor() -> None:
@@ -123,6 +135,8 @@ def test_top_mentors_across_kinds() -> None:
         ("Ристе Стојанов", 32),
         ("Весна Димитрова", 14),
     ]
+    assert result.note is not None
+    assert stats(StatsMetric.TOP_MENTORS).note is None
     only_master = stats(StatsMetric.TOP_MENTORS, kind=ThesisKind.MASTER)
     assert [r.label for r in only_master.rows or []] == ["Весна Димитрова"]
 

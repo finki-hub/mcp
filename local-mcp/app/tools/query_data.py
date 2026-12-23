@@ -58,7 +58,8 @@ select course names rather than the long content.
 had in each accreditation, for finding a course by an old name.
 - theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
 staff_id, staff): kind 'bachelor' or 'master'; role 'mentor', 'member' or 'president'; \
-join on kind and id; a defended bachelor thesis has status 'Одбрана'.
+join on kind and id; a defended bachelor \
+thesis has status 'Одбрана', and its year is when it was submitted, not defended.
 - exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
 midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \
