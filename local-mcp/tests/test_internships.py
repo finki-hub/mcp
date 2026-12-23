@@ -97,6 +97,23 @@ def test_says_when_the_ads_are_an_older_copy(monkeypatch: pytest.MonkeyPatch) ->
     assert list_internships().stale is True
 
 
+def test_puts_a_current_ad_before_an_old_one_for_the_technology(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = _ad(8, "2026-12-03", "Intern", "Java")
+    monkeypatch.setattr(
+        internship_tools,
+        "get_announcement_snapshot",
+        lambda _board: AnnouncementSnapshot(
+            (_ad(9, "2026-04-16", "Java Intern", ""), current),
+            datetime.now(UTC),
+            False,
+        ),
+    )
+
+    assert _ids("Java") == [8, 9]
+
+
 def test_falls_back_to_the_newest_when_nothing_matches() -> None:
     result = list_internships(["Rust"], limit=2)
 
@@ -113,6 +130,12 @@ def test_names_the_partner_in_either_script_or_by_its_other_name() -> None:
         3: "MOTION SOURCE",
         2: "VASS",
     }
+
+
+def test_marks_ads_older_than_three_months_as_likely_closed() -> None:
+    closed = {item.id: item.likely_closed for item in list_internships().internships}
+
+    assert closed == {5: None, 4: True, 3: True, 2: True}
 
 
 def test_works_without_the_partners(monkeypatch: pytest.MonkeyPatch) -> None:
