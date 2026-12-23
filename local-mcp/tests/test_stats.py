@@ -117,6 +117,11 @@ def test_theses_per_year_newest_first_with_kinds() -> None:
     ]
     assert result.note is not None
     assert stats(StatsMetric.THESES_PER_YEAR, kind=ThesisKind.MASTER).note is None
+    bachelor = stats(StatsMetric.THESES_PER_YEAR, kind=ThesisKind.BACHELOR)
+    assert [r.label for r in bachelor.rows or []] == [
+        "пријавени во 2026",
+        "пријавени во 2025",
+    ]
 
 
 def test_theses_per_year_of_one_mentor() -> None:
