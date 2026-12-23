@@ -142,6 +142,14 @@ def test_timetable_courses_by_abbreviation_or_old_name(
         "equivalencies": [{"members": [{"label": "Статистика за инженери"}]}],
     }
     monkeypatch.setattr(directus_lookup, "get_directus_items", lambda _c, _p: [course])
+    detail = {
+        **_DETAIL,
+        "subjects": [
+            *_DETAIL["subjects"],
+            {"id": "77", "name": "Сервисно ориентирани архитектури"},
+        ],
+    }
+    monkeypatch.setattr(timetable_tools, "get_timetable_detail", lambda _id: detail)
 
     assert [c.name for c in list_timetable_courses(query=query).items] == [
         "Веројатност и статистика",
