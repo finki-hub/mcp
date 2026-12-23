@@ -21,7 +21,7 @@ class Payment(PrunedModel):
     per_item: str | None = Field(
         None,
         description="Износот е по ставка (на пример по испит)",
-        examples=["1000 ден. × Број на испити"],
+        examples=["1.000 ден. × Број на испити"],
     )
     variants: list[PaymentVariant] | None = Field(
         None, description="Варијанти со свој износ и цел на дознаката"

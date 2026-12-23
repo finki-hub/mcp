@@ -47,5 +47,8 @@ class Stats(PrunedModel):
         None,
         description="Редови: најголемите прво, а за `theses_per_year` најновата година прво",
     )
+    note: str | None = Field(
+        None, description="Напомена што одговорот мора да ја спомене"
+    )
     error: str | None = Field(None, description="Порака за грешка")
     suggestions: list[str] | None = Field(None, description="Предлози")

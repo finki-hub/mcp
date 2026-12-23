@@ -8,12 +8,17 @@ from app.schemas.thesis_search import ThesisKind
 from app.tools import directus_lookup, schedule
 from app.tools import stats as stats_tools
 from app.tools.stats import stats
+from app.utils import theses
 
 _COURSES = [
     {"id": 1, "name": "Структурно програмирање"},
     {"id": 2, "name": "Бази на податоци"},
 ]
 _STAFF = [{"id": 24, "name": "Весна Димитрова"}, {"id": 97, "name": "Ристе Стојанов"}]
+_PAST = {"presented": "2026-12-23", "status": "22. Закажана одбрана"}
+_SCHEDULED = {"presented": "2026-12-28", "status": "22. Закажана одбрана"}
+_FINISHED = {"presented": None, "status": "24. Магистерската е завршена."}
+_IN_PROGRESS = {"presented": None, "status": "20. Одлука од ННС"}
 _YEARS = [{"id": 1, "label": "2026/2027"}, {"id": 2, "label": "2025/2026"}]
 
 
@@ -34,17 +39,25 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         assert params["filter[status][_eq]"] == "Одбрана"
     if collection == "bachelor_thesis_staff":
         assert params["filter[thesis][status][_eq]"] == "Одбрана"
-    if collection.startswith("master_"):
-        assert not any("status" in name for name in params)
-    if collection in {"bachelor_theses", "master_theses"}:
-        return (
-            [
-                {"year": 2025, "count": {"id": "680"}},
-                {"year": 2026, "count": {"id": "527"}},
-            ]
-            if collection == "bachelor_theses"
-            else [{"year": 2026, "count": {"id": "40"}}]
-        )
+    if collection == "master_theses":
+        return [
+            {"year": 2026, **_PAST},
+            {"year": 2026, **_FINISHED},
+            {"year": 2026, **_SCHEDULED},
+            {"year": None, **_IN_PROGRESS},
+        ]
+    if collection == "master_thesis_staff":
+        assert params["filter[role][_eq]"] == "mentor"
+        assert params.get("filter[staff][_eq]", 24) == 24
+        return [
+            {"staff": 24, "year": 2026, "thesis": thesis}
+            for thesis in (_PAST, _FINISHED, _SCHEDULED, _IN_PROGRESS)
+        ]
+    if collection == "bachelor_theses":
+        return [
+            {"year": 2025, "count": {"id": "680"}},
+            {"year": 2026, "count": {"id": "527"}},
+        ]
     if collection == "doctoral_dissertations" and "filter[mentor][_eq]" in params:
         assert params["filter[mentor][_eq]"] == 24
         assert params["groupBy[]"] == "year"
@@ -60,15 +73,11 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
     if collection == "bachelor_thesis_staff" and params["groupBy[]"] == "year":
         assert params["filter[staff][_eq]"] == 24
         return [{"year": 2026, "count": {"id": "8"}}]
-    if collection == "master_thesis_staff" and params["groupBy[]"] == "year":
-        return [{"year": 2026, "count": {"id": "3"}}]
     if collection == "bachelor_thesis_staff":
         return [
             {"staff": 24, "count": {"id": "9"}},
             {"staff": 97, "count": {"id": "32"}},
         ]
-    if collection == "master_thesis_staff":
-        return [{"staff": 24, "count": {"id": "3"}}]
     if collection == "course_teaching":
         return [
             {"staff": 24, "sum": {"periods": "5"}, "countDistinct": {"course": "2"}},
@@ -86,6 +95,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (directus_lookup, schedule, stats_tools):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(theses, "skopje_today", lambda: "2026-12-23")
 
 
 def test_top_courses_default_to_the_latest_year_with_enrollments() -> None:
@@ -102,9 +112,11 @@ def test_theses_per_year_newest_first_with_kinds() -> None:
     result = stats(StatsMetric.THESES_PER_YEAR)
 
     assert [(r.label, r.value, r.parts) for r in result.rows or []] == [
-        ("2026", 569, {"bachelor": 527, "master": 40, "doctoral": 2}),
+        ("2026", 531, {"bachelor": 527, "master": 2, "doctoral": 2}),
         ("2025", 680, {"bachelor": 680}),
     ]
+    assert result.note is not None
+    assert stats(StatsMetric.THESES_PER_YEAR, kind=ThesisKind.MASTER).note is None
 
 
 def test_theses_per_year_of_one_mentor() -> None:
@@ -112,7 +124,7 @@ def test_theses_per_year_of_one_mentor() -> None:
 
     assert result.scope == "Весна Димитрова"
     assert result.unit == "одбранети трудови како ментор"
-    assert [(r.label, r.value) for r in result.rows or []] == [("2026", 12)]
+    assert [(r.label, r.value) for r in result.rows or []] == [("2026", 11)]
 
 
 def test_top_mentors_across_kinds() -> None:
@@ -121,8 +133,10 @@ def test_top_mentors_across_kinds() -> None:
     assert result.scope == "2026"
     assert [(r.label, r.value) for r in result.rows or []] == [
         ("Ристе Стојанов", 32),
-        ("Весна Димитрова", 14),
+        ("Весна Димитрова", 13),
     ]
+    assert result.note is not None
+    assert stats(StatsMetric.TOP_MENTORS).note is None
     only_master = stats(StatsMetric.TOP_MENTORS, kind=ThesisKind.MASTER)
     assert [r.label for r in only_master.rows or []] == ["Весна Димитрова"]
 

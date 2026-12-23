@@ -22,6 +22,7 @@ from app.tools.schedule import (
 from app.utils.consultations_client import get_consultations
 from app.utils.http_client import get_directus_items
 from app.utils.site_links import timetable_url
+from app.utils.theses import is_defended_master
 
 # A staff member from Directus, with what the caller includes: the courses
 # and classes of the latest main timetable, their theses and the programs
@@ -156,7 +157,9 @@ def _theses(staff_id: int) -> StaffTheses:
                 if (row.get("thesis") or {}).get("status") == "Одбрана"
             ]
         ),
-        master=_counts(master),
+        master=_counts(
+            [row for row in master if is_defended_master(row.get("thesis") or {})]
+        ),
         doctoral=len(doctoral),
         recent_mentored=[thesis for _date, thesis in mentored[:_RECENT_MENTORED]]
         or None,

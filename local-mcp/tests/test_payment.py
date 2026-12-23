@@ -110,7 +110,7 @@ def test_per_item_fees_and_the_municipality_account() -> None:
     late = list_payments("задоцнето").payments[0]
     fee = list_payments("такса").payments[0]
 
-    assert late.per_item == "1000 ден. × Број на испити"
+    assert late.per_item == "1.000 ден. × Број на испити"
     assert fee.budget_account is not None
     assert "840XXX03161" in fee.budget_account
     assert fee.programme == "00"

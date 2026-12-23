@@ -57,7 +57,7 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
         group=groups.get(preset.get("group", "")),
         amount=_denars(preset.get("amount")),
         amount_note=preset.get("amountHint"),
-        per_item=f"{per_item['amount']} ден. × {per_item['label']}"
+        per_item=f"{_written(per_item['amount'])} ден. × {per_item['label']}"
         if per_item
         else None,
         variants=[
