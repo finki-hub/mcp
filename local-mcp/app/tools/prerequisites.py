@@ -13,28 +13,35 @@ from app.utils.http_client import get_directus_items
 _WORD = re.compile(r"\w+", re.UNICODE)
 
 
-def _key(text: str) -> str:
+def name_key(text: str) -> str:
     return " ".join(_WORD.findall(text.casefold()))
 
 
-def named_courses(text: str, names: Iterable[str]) -> set[str]:
-    """The known names in a prerequisite text, by their normalized key."""
+type NameIndex = dict[str, list[list[str]]]
+
+
+def name_index(names: Iterable[str]) -> NameIndex:
+    """The words of the known names, longest first, by their first word."""
     by_first: dict[str, list[list[str]]] = {}
-    for name in {_key(name) for name in names if name}:
+    for name in {name_key(name) for name in names if name}:
         words = name.split()
         if words:
             by_first.setdefault(words[0], []).append(words)
     for candidates in by_first.values():
         candidates.sort(key=len, reverse=True)
+    return by_first
 
-    words = _key(text).split()
+
+def named_courses(text: str, index_by_word: NameIndex) -> set[str]:
+    """The known names in a prerequisite text, by their normalized key."""
+    words = name_key(text).split()
     found: set[str] = set()
     index = 0
     while index < len(words):
         match = next(
             (
                 candidate
-                for candidate in by_first.get(words[index], ())
+                for candidate in index_by_word.get(words[index], ())
                 if words[index : index + len(candidate)] == candidate
             ),
             None,
@@ -56,13 +63,13 @@ def _linked_names(entry: dict) -> list[str]:
     ]
 
 
-def _requires_one_of(entry: dict, known: list[str], targets: set[str]) -> bool:
+def _requires_one_of(entry: dict, known: NameIndex, targets: set[str]) -> bool:
     """Whether a published subject, other than the targets, requires one."""
     generation = entry.get("generation") or {}
     text = entry.get("prerequisites")
     if not text or not generation.get("published"):
         return False
-    if _key(entry.get("name") or "") in targets:
+    if name_key(entry.get("name") or "") in targets:
         return False
     return bool(named_courses(text, known) & targets)
 
@@ -73,7 +80,7 @@ def courses_unlocked_by(course_names: Iterable[str]) -> list[CourseUnlock]:
     one of these names (a course's name and its accreditation names), newest
     accreditation first.
     """
-    targets = {_key(name) for name in course_names if name}
+    targets = {name_key(name) for name in course_names if name}
     entries = get_directus_items(
         "curriculum_entries",
         {
@@ -86,9 +93,10 @@ def courses_unlocked_by(course_names: Iterable[str]) -> list[CourseUnlock]:
     )
     known = [entry.get("name") or "" for entry in entries]
     known += [name for entry in entries for name in _linked_names(entry)]
+    index = name_index(known)
     unlocks: dict[tuple[str, str], CourseUnlock] = {}
     for entry in entries:
-        if not _requires_one_of(entry, known, targets):
+        if not _requires_one_of(entry, index, targets):
             continue
         code = entry["generation"]["code"]
         linked = _linked_names(entry)

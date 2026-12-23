@@ -1,7 +1,7 @@
 import pytest
 
 from app.tools import prerequisites as prerequisite_tools
-from app.tools.prerequisites import courses_unlocked_by, named_courses
+from app.tools.prerequisites import courses_unlocked_by, name_index, named_courses
 
 _NAMES = [
     "Компјутерски мрежи",
@@ -27,7 +27,7 @@ def _entry(
 def test_names_with_and_inside_are_matched_whole() -> None:
     found = named_courses(
         "Оперативни системи и (Компјутерски мрежи или Компјутерски мрежи и безбедност)",
-        _NAMES,
+        name_index(_NAMES),
     )
 
     assert found == {
@@ -38,16 +38,18 @@ def test_names_with_and_inside_are_matched_whole() -> None:
 
 
 def test_a_longer_name_does_not_count_as_its_prefix() -> None:
-    assert named_courses("Компјутерски мрежи и безбедност", _NAMES) == {
+    assert named_courses("Компјутерски мрежи и безбедност", name_index(_NAMES)) == {
         "компјутерски мрежи и безбедност",
     }
-    assert named_courses("Напредни бази на податоци", _NAMES) == {
+    assert named_courses("Напредни бази на податоци", name_index(_NAMES)) == {
         "напредни бази на податоци",
     }
 
 
 def test_case_and_spacing_do_not_matter() -> None:
-    assert named_courses("компјутерски  мрежи или Бази на податоци", _NAMES) == {
+    assert named_courses(
+        "компјутерски  мрежи или Бази на податоци", name_index(_NAMES)
+    ) == {
         "компјутерски мрежи",
         "бази на податоци",
     }

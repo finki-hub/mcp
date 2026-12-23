@@ -347,18 +347,57 @@ def test_marks_only_courses_that_are_closed(monkeypatch: pytest.MonkeyPatch) -> 
     ]
 
 
-def test_finds_the_courses_that_require_one(monkeypatch: pytest.MonkeyPatch) -> None:
-    both = _COURSES[0] | {
+def _requires(name: str, abbreviation: str, text: str) -> dict:
+    return _course(name, abbreviation, 5, {}, {}) | {"2023-prerequisite": text}
+
+
+@pytest.mark.parametrize(
+    ("prerequisite", "expected"),
+    [
+        ("Мрежи", ["Рутирање"]),
+        # Its 2018 name, which other prerequisites still use.
+        ("Стари мрежи", ["Облак", "Протоколи"]),
+        ("НМ", ["Облак", "Протоколи"]),
+        ("150 krediti", ["Пракса"]),
+        ("150 кредити", ["Пракса"]),
+        ("Нешто друго", []),
+    ],
+)
+def test_finds_the_courses_that_require_one(
+    monkeypatch: pytest.MonkeyPatch,
+    prerequisite: str,
+    expected: list[str],
+) -> None:
+    advanced = _course("Напредни мрежи", "НМ", 5, {}, {}) | {
         "2018-available": "TRUE",
-        "2018-name": "Бази на податоци",
-        "2018-semester": "5",
-        "2018-prerequisite": "Виртуелизација",
-        "2023-prerequisite": "Структурно програмирање или 150 кредити",
+        "2018-name": "Стари мрежи",
     }
-    monkeypatch.setattr(course_tools, "get_courses", lambda: [both, *_COURSES[1:]])
+    records = [
+        advanced,
+        _requires("Облак", "Об", "Напредни мрежи или 150"),
+        _requires("Протоколи", "Пр", "Стари мрежи"),
+        _requires("Пракса", "Пкс", "150 кредити"),
+        # Its name is inside the longer ones, but it is another course.
+        _course("Мрежи", "М", 5, {}, {}),
+        _requires("Рутирање", "Р", "Мрежи"),
+    ]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
 
-    result = list_courses(prerequisite="strukturno programiranje")
+    result = list_courses(prerequisite=prerequisite)
 
-    assert [item.name for item in result.items] == ["Бази на податоци"]
-    # Only the accreditation that requires it.
-    assert list(result.items[0].accreditations or {}) == ["2023"]
+    assert [item.name for item in result.items] == expected
+
+
+def test_reports_only_the_accreditation_that_requires_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    course = _requires("Облак", "Об", "Бази на податоци") | {
+        "2018-available": "TRUE",
+        "2018-name": "Облак",
+        "2018-prerequisite": "Виртуелизација",
+    }
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [*_COURSES, course])
+
+    result = list_courses(prerequisite="Бази на податоци")
+
+    assert [list(item.accreditations or {}) for item in result.items] == [["2023"]]
