@@ -123,7 +123,9 @@ def test_theses_per_year_of_one_mentor() -> None:
     result = stats(StatsMetric.THESES_PER_YEAR, staff="Весна Димитрова")
 
     assert result.scope == "Весна Димитрова"
-    assert result.unit == "одбранети трудови како ментор"
+    assert result.unit == (
+        "одбранети трудови како ментор (дипломските според година на пријавување)"
+    )
     assert [(r.label, r.value) for r in result.rows or []] == [("2026", 11)]
 
 
