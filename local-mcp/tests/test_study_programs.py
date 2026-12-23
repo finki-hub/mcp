@@ -111,10 +111,34 @@ def test_description_and_rules_only_with_details() -> None:
     assert full.rules.startswith("Во наставната програма")
 
 
-def test_details_are_left_out_of_a_broad_list() -> None:
-    programs = list_study_programs(cycle=StudyCycle.FIRST, details=True)
+def test_a_broad_list_gives_each_description_once() -> None:
+    programs = list_study_programs(
+        cycle=StudyCycle.FIRST,
+        accreditation=AccreditationYear.Y2023,
+        details=True,
+    )
+    described = [p.description for p in programs if p.description]
+    codes = {p.code for p in programs}
+    available = {
+        p["description"]
+        for p in DEGREE_PROGRAMS
+        if p["code"] in codes and p.get("description")
+    }
 
     assert len(programs) > study_program_tools.MAX_DETAILED_PROGRAMS
+    assert len(described) == len(set(described))
+    assert set(described) == available
+    assert described
+    assert all(p.rules is None for p in programs)
+
+
+def test_a_list_of_too_many_programs_has_no_descriptions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(study_program_tools, "MAX_DESCRIPTIONS", 2)
+
+    programs = list_study_programs(cycle=StudyCycle.FIRST, details=True)
+
     assert all(p.description is None and p.rules is None for p in programs)
 
 
