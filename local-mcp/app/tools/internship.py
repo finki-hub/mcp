@@ -105,6 +105,10 @@ def _partner_of(record: AnnouncementRecord, partners: Sequence[str]) -> str | No
     )
 
 
+def _is_old(record: AnnouncementRecord, today: date) -> bool:
+    return today - record.published > _CURRENT
+
+
 def _shortened(text: str) -> str:
     """The start says what the internship is, the end when and how to apply."""
     if len(text) <= _HEAD_LENGTH + _TAIL_LENGTH:
@@ -139,8 +143,14 @@ def list_internships(
         for record in records
         if _mentions_any(f"{record.title}\n{record.text}", wanted)
     ]
-    # An internship for the technology before one that only mentions it.
-    matching.sort(key=lambda record: not _mentions_any(record.title, wanted))
+    # Current ads first, then an internship for the technology before one that
+    # only mentions it.
+    matching.sort(
+        key=lambda record: (
+            _is_old(record, today),
+            not _mentions_any(record.title, wanted),
+        )
+    )
     matched = bool(matching) or not wanted
     found = matching or records
     partners = _partner_names() if found else []
@@ -152,7 +162,7 @@ def list_internships(
                 id=record.id,
                 title=record.title,
                 published=record.published,
-                likely_closed=today - record.published > _CURRENT or None,
+                likely_closed=_is_old(record, today) or None,
                 url=record.url,
                 partner=_partner_of(record, partners),
                 text=_shortened(record.text),

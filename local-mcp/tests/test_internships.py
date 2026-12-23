@@ -97,6 +97,23 @@ def test_says_when_the_ads_are_an_older_copy(monkeypatch: pytest.MonkeyPatch) ->
     assert list_internships().stale is True
 
 
+def test_puts_a_current_ad_before_an_old_one_for_the_technology(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = _ad(8, "2026-12-03", "Intern", "Java")
+    monkeypatch.setattr(
+        internship_tools,
+        "get_announcement_snapshot",
+        lambda _board: AnnouncementSnapshot(
+            (_ad(9, "2026-04-16", "Java Intern", ""), current),
+            datetime.now(UTC),
+            False,
+        ),
+    )
+
+    assert _ids("Java") == [8, 9]
+
+
 def test_falls_back_to_the_newest_when_nothing_matches() -> None:
     result = list_internships(["Rust"], limit=2)
 
