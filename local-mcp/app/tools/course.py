@@ -332,9 +332,11 @@ def _course_match(
     accreditations: dict[str, AccreditationMatch] | None,
     *,
     participants: int | None = None,
+    former_name: str | None = None,
 ) -> CourseMatch:
     return CourseMatch(
         name=course.name,
+        former_name=former_name,
         abbreviation=course.abbreviation,
         tags=course.tags if tags is not None else None,
         professors=[p for p in course.staff.professors if p in professors.candidates]
@@ -417,10 +419,41 @@ def _matches_query(course: CourseData, query: _QueryFilter | None) -> bool:
     # An exact abbreviation wins over substrings, so "НП" does not also match "БнП".
     if query.abbreviation_matches:
         return course.name in query.abbreviation_matches
-    names = [course.name, course.abbreviation or ""]
-    names += [acc.name for acc in course.accreditations.values() if acc.name]
-    names += query.former_names.get(course.name, [])
+    names = [course.name, course.abbreviation or "", *_former_names(course, query)]
     return any(query.normalized in transliterate_and_normalize(n) for n in names)
+
+
+def _former_names(course: CourseData, query: _QueryFilter) -> list[str]:
+    names = [acc.name for acc in course.accreditations.values() if acc.name]
+    return names + query.former_names.get(course.name, [])
+
+
+def _letters(name: str) -> str:
+    return "".join(filter(str.isalnum, transliterate_and_normalize(name)))
+
+
+def _former_name(
+    course: CourseData,
+    query: _QueryFilter | None,
+    current_names: set[str],
+) -> str | None:
+    """The old name the query found the course by, when its own name does not fit."""
+    if query is None or query.abbreviation_matches:
+        return None
+    if any(
+        query.normalized in transliterate_and_normalize(name)
+        for name in (course.name, course.abbreviation or "")
+    ):
+        return None
+    old_names = [
+        name
+        for name in _former_names(course, query)
+        if query.normalized in transliterate_and_normalize(name)
+        # A name still in use is an equivalent course's, or this one's respelled.
+        and _letters(name) not in current_names
+    ]
+    # The shortest name that contains the query is the closest to it.
+    return min(old_names, key=len, default=None)
 
 
 class _ParticipantFilter(NamedTuple):
@@ -532,6 +565,7 @@ def list_courses(
         credits,
     )
 
+    current_names = {_letters(course.name) for course in courses}
     matches: list[CourseMatch] = []
     for course in courses:
         if not _matches_query(course, query_filter) or not _matches_course_filters(
@@ -555,6 +589,7 @@ def list_courses(
                 assistant_filter,
                 accreditations,
                 participants=participants,
+                former_name=_former_name(course, query_filter, current_names),
             ),
         )
 

@@ -192,6 +192,14 @@ class CourseMatch(PrunedModel):
         description=_COURSE_NAME_DESCRIPTION,
         examples=["Веб програмирање"],
     )
+    former_name: str | None = Field(
+        None,
+        description=(
+            "Старо име на истиот предмет, по кое е најден со `query`; "
+            "сега се вика како во `name`"
+        ),
+        examples=["Системи на знаење"],
+    )
     abbreviation: str | None = Field(
         None,
         description="Кратенка на предметот",
