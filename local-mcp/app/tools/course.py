@@ -16,6 +16,7 @@ from app.schemas.course import (
     StudyProgram,
 )
 from app.tools.directus_lookup import former_course_names
+from app.tools.prerequisites import name_index, name_key, named_courses
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
     matches_initials,
@@ -196,6 +197,8 @@ class _AccreditationFilter(NamedTuple):
     accreditation: AccreditationYear | None
     credits: float | None = None
     without_prerequisite: bool = False
+    # The prerequisite texts that require the course asked about.
+    requiring: frozenset[str] | None = None
 
     @property
     def reports(self) -> bool:
@@ -206,6 +209,7 @@ class _AccreditationFilter(NamedTuple):
             or self.semester_type is not None
             or self.credits is not None
             or self.without_prerequisite
+            or self.requiring is not None
         )
 
     @property
@@ -236,6 +240,16 @@ def _matches_semester(
     )
 
 
+def _matches_prerequisite(
+    accreditation: Accreditation,
+    filters: _AccreditationFilter,
+) -> bool:
+    required = accreditation.prerequisite or ""
+    if filters.without_prerequisite and required:
+        return False
+    return filters.requiring is None or required in filters.requiring
+
+
 def _evaluate_accreditation(
     accreditation: Accreditation,
     filters: _AccreditationFilter,
@@ -251,7 +265,7 @@ def _evaluate_accreditation(
         offered_match = None
     if filters.credits is not None and accreditation.credits != filters.credits:
         matched = False
-    if filters.without_prerequisite and accreditation.prerequisite:
+    if not _matches_prerequisite(accreditation, filters):
         matched = False
     matched = matched and _matches_semester(
         accreditation,
@@ -463,6 +477,37 @@ def _former_name(
     return min(old_names, key=len, default=None)
 
 
+def _requiring_texts(name: str | None, snapshot: _Snapshot) -> frozenset[str] | None:
+    """The prerequisite texts that name a course, under any name it has had."""
+    query = _query_filter(name, snapshot)
+    if query is None:
+        return None
+    texts = {
+        accreditation.prerequisite
+        for course in snapshot.courses
+        for accreditation in course.accreditations.values()
+        if accreditation.prerequisite
+    }
+    names = {
+        course.name: [course.name, *_former_names(course, query)]
+        for course in snapshot.courses
+    }
+    targets = {
+        name_key(each)
+        for course, own in names.items()
+        if course in query.abbreviation_matches
+        or query.normalized in map(transliterate_and_normalize, own)
+        for each in own
+    }
+    if targets:
+        known = name_index(each for own in names.values() for each in own)
+        return frozenset(text for text in texts if named_courses(text, known) & targets)
+    # Not a course's name: a part of one, or a number of credits.
+    return frozenset(
+        text for text in texts if query.normalized in transliterate_and_normalize(text)
+    )
+
+
 class _ParticipantFilter(NamedTuple):
     year: str | None
     minimum: int | None
@@ -527,6 +572,7 @@ def list_courses(
     accreditation: AccreditationYear | None = None,
     credits: float | None = None,
     without_prerequisite: bool = False,
+    prerequisite: str | None = None,
     tags: list[CourseTag] | None = None,
     professors: list[str] | None = None,
     assistants: list[str] | None = None,
@@ -572,6 +618,7 @@ def list_courses(
         accreditation,
         credits,
         without_prerequisite,
+        _requiring_texts(prerequisite, snapshot),
     )
 
     current_names = {_letters(course.name) for course in courses}
