@@ -22,7 +22,7 @@ from app.utils.abbreviation_matcher import (
     matches_initials,
     resolve_abbreviation,
 )
-from app.utils.availability import StudyWindow, is_open
+from app.utils.availability import StudyWindow, is_open, study_window
 from app.utils.http_client import get_courses
 from app.utils.pagination import paginate
 from app.utils.query_matcher import (
@@ -266,6 +266,7 @@ def _matches_prerequisite(
 
 
 def _evaluate_accreditation(
+    year: str,
     accreditation: Accreditation,
     filters: _AccreditationFilter,
 ) -> tuple[AccreditationMatch, bool]:
@@ -277,6 +278,10 @@ def _evaluate_accreditation(
     semester = accreditation.semester
     if filters.program is not None:
         semester = _program_semester(accreditation, offered_match)
+    active = accreditation.active
+    if semester is not None and semester != accreditation.semester:
+        # The course's dates are those of its usual semester.
+        active = is_open(study_window(int(year), semester))
     programs = None
     if filters.program is None and offered_match is not None:
         programs = _programs_summary(offered_match)
@@ -296,7 +301,7 @@ def _evaluate_accreditation(
         programs=programs,
         semester=semester if filters.semester is None else None,
         prerequisite=accreditation.prerequisite or _NO_PREREQUISITE,
-        active=False if accreditation.active is False else None,
+        active=False if active is False else None,
     ), matched
 
 
@@ -343,7 +348,7 @@ def _matching_accreditations(
             continue
         if filters.accreditation is not None and year != filters.accreditation:
             continue
-        entry, matched = _evaluate_accreditation(acc, filters)
+        entry, matched = _evaluate_accreditation(year, acc, filters)
         if matched:
             entries[year] = entry
     return entries

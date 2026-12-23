@@ -418,3 +418,22 @@ def test_a_programmes_own_semester_replaces_the_usual_one(
     assert not found(StudyProgram.PIT, 2)
     listed = list_courses(program=StudyProgram.PIT, semester_type=SemesterType.WINTER)
     assert (listed.items[0].accreditations or {})["2023"].semester == 1
+
+
+def test_a_programmes_own_semester_decides_whether_the_course_is_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    states = {"kn": "изборен", "pit": "задолжителен (сем. 2)"}
+    course = _course("Дискретна математика", "ДМ", 1, {}, states) | {
+        "2023-available": "FALSE",
+    }
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [course])
+    monkeypatch.setattr(course_tools, "is_open", lambda window: window[1] > "2031-12")
+
+    def active(program: StudyProgram) -> bool | None:
+        result = list_courses(program=program)
+        return (result.items[0].accreditations or {})["2023"].active
+
+    assert active(StudyProgram.KN) is False
+    # A summer course can be passed until the January session after its last year.
+    assert active(StudyProgram.PIT) is None
