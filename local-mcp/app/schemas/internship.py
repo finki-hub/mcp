@@ -19,6 +19,15 @@ class Internship(PrunedModel):
     published: date = Field(
         ..., description="Датум на објавување.", examples=["2026-10-13"]
     )
+    likely_closed: bool | None = Field(
+        None,
+        description=(
+            "Огласот е постар од 3 месеци: веројатно е затворен и кога нема рок. "
+            "Предложи ја компанијата како место каде да се праша за нова пракса, по "
+            "поновите огласи."
+        ),
+        examples=[True],
+    )
     url: str = Field(
         ...,
         description="Линк до огласот на finki.ukim.mk.",

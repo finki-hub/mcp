@@ -115,6 +115,12 @@ def test_names_the_partner_in_either_script_or_by_its_other_name() -> None:
     }
 
 
+def test_marks_ads_older_than_three_months_as_likely_closed() -> None:
+    closed = {item.id: item.likely_closed for item in list_internships().internships}
+
+    assert closed == {5: None, 4: True, 3: True, 2: True}
+
+
 def test_works_without_the_partners(monkeypatch: pytest.MonkeyPatch) -> None:
     def unavailable() -> list[Partner]:
         raise RuntimeError

@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_INTERNSHIP_LIMIT: Final = 8
 # Companies repeat their internships yearly: a closed one tells where to ask.
 _LOOKBACK: Final = timedelta(days=548)
+_CURRENT: Final = timedelta(days=90)
 _HEAD_LENGTH: Final = 1500
 _TAIL_LENGTH: Final = 600
 # "Добри пракси" are best practices.
@@ -117,7 +118,8 @@ def list_internships(
 ) -> InternshipSearchResult:
     """Internship ads of the last 18 months that mention any of the technologies."""
     snapshot = get_announcement_snapshot(Board.JOBS)
-    since = _today() - _LOOKBACK
+    today = _today()
+    since = today - _LOOKBACK
     records = sorted(
         (
             record
@@ -150,6 +152,7 @@ def list_internships(
                 id=record.id,
                 title=record.title,
                 published=record.published,
+                likely_closed=today - record.published > _CURRENT or None,
                 url=record.url,
                 partner=_partner_of(record, partners),
                 text=_shortened(record.text),
