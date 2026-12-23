@@ -1,3 +1,5 @@
+import httpx
+
 from app.schemas.base import ListPage
 from app.schemas.timetable import (
     TimetableDay,
@@ -7,6 +9,7 @@ from app.schemas.timetable import (
     TimetableLessonType,
     TimetableSummary,
 )
+from app.tools.directus_lookup import find_course
 from app.utils.http_client import get_timetable_detail, get_timetables
 from app.utils.pagination import paginate
 from app.utils.query_matcher import transliterate_and_normalize
@@ -265,6 +268,20 @@ def list_timetable_rooms(id: str | None = None) -> list[TimetableEntity]:
     return _entities(_get_timetable(id), "classrooms")
 
 
+def _course_named(query: str) -> dict | None:
+    """The one course with this name, abbreviation or old name, if Directus has it."""
+    try:
+        return find_course(query).record
+    except httpx.HTTPError, ValueError:
+        return None
+
+
+def _is_abbreviation(query: str | None, course: dict) -> bool:
+    return transliterate_and_normalize(query or "") == transliterate_and_normalize(
+        course.get("abbreviation") or ""
+    )
+
+
 def list_timetable_courses(
     id: str | None = None,
     *,
@@ -277,7 +294,16 @@ def list_timetable_courses(
     unique: dict[str, TimetableEntity] = {}
     for entity in _entities(_get_timetable(id), "subjects", strip_lesson_type=True):
         unique.setdefault(entity.name, entity)
-    courses = _filter_by_query(list(unique.values()), query)
+    entities = list(unique.values())
+    course = _course_named(query) if query else None
+    courses = (
+        # "ВиС" is one course, not every name with "вис" in it.
+        _filter_by_query(entities, course["name"])
+        if course and _is_abbreviation(query, course)
+        else _filter_by_query(entities, query)
+    )
+    if course and not courses:
+        courses = _filter_by_query(entities, course["name"])
     return paginate(courses, limit=limit, offset=offset)
 
 

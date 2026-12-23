@@ -1,10 +1,12 @@
 import json
 
 import anyio
+import httpx
 import pytest
 from mcp.types import CallToolResult, TextContent
 
 from app.main import app
+from app.tools import directus_lookup
 from app.tools import room as room_tools
 from app.tools import session as session_tools
 from app.tools import study_program as study_program_tools
@@ -126,6 +128,43 @@ def test_timetable_courses_are_listed_once() -> None:
     assert [c.name for c in list_timetable_courses(query="bazi").items] == [
         "Бази на податоци",
     ]
+
+
+@pytest.mark.parametrize("query", ["ВИС", "vis", "Статистика за инженери"])
+def test_timetable_courses_by_abbreviation_or_old_name(
+    monkeypatch: pytest.MonkeyPatch,
+    query: str,
+) -> None:
+    course = {
+        "id": 1,
+        "name": "Веројатност и статистика",
+        "abbreviation": "ВиС",
+        "equivalencies": [{"members": [{"label": "Статистика за инженери"}]}],
+    }
+    monkeypatch.setattr(directus_lookup, "get_directus_items", lambda _c, _p: [course])
+    detail = {
+        **_DETAIL,
+        "subjects": [
+            *_DETAIL["subjects"],
+            {"id": "77", "name": "Сервисно ориентирани архитектури"},
+        ],
+    }
+    monkeypatch.setattr(timetable_tools, "get_timetable_detail", lambda _id: detail)
+
+    assert [c.name for c in list_timetable_courses(query=query).items] == [
+        "Веројатност и статистика",
+    ]
+
+
+def test_timetable_courses_when_directus_is_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(_collection: str, _params: dict) -> list[dict]:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(directus_lookup, "get_directus_items", fail)
+
+    assert list_timetable_courses(query="ВИС").items == []
 
 
 @pytest.mark.parametrize("course_id", ["-189", "-227"])
