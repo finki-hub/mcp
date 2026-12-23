@@ -299,8 +299,8 @@ def _teaching(course_id: int) -> tuple[str | None, list[CourseTeacher]]:
 # Without it the model tries to work the programmes and semesters out in SQL.
 _UNLOCKS_NOTE = (
     "Списокот е за сите програми и семестри. За одредена програма или семестар "
-    "повикај `list_courses` со `prerequisite`: „{name}“ и `program` или "
-    "`semester`, не `query_data`."
+    "повикај `list_courses` со `prerequisite`: „{name}“ и `program`, `semester` "
+    "или двете."
 )
 
 
