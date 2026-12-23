@@ -226,16 +226,31 @@ def _programs_summary(offered: dict[str, str]) -> str | None:
     return summary or None
 
 
-def _matches_semester(
+# A program that has the course in another semester says so in its status:
+# "задолжителен (сем. 1)".
+_PROGRAM_SEMESTER_RE = re.compile(r"\(сем\. (\d)\)")
+
+
+def _program_semester(
     accreditation: Accreditation,
+    offered_match: dict[str, str] | None,
+) -> int | None:
+    for status in (offered_match or {}).values():
+        if own := _PROGRAM_SEMESTER_RE.search(status):
+            return int(own.group(1))
+    return accreditation.semester
+
+
+def _matches_semester(
+    actual: int | None,
     semester: int | None,
     semester_type: SemesterType | None,
 ) -> bool:
-    if semester is not None and accreditation.semester != semester:
+    if semester is not None and actual != semester:
         return False
     if semester_type is None:
         return True
-    return accreditation.semester is not None and (accreditation.semester % 2 == 1) == (
+    return actual is not None and (actual % 2 == 1) == (
         semester_type == SemesterType.WINTER
     )
 
@@ -259,6 +274,9 @@ def _evaluate_accreditation(
         filters.program,
         filters.status,
     )
+    semester = accreditation.semester
+    if filters.program is not None:
+        semester = _program_semester(accreditation, offered_match)
     programs = None
     if filters.program is None and offered_match is not None:
         programs = _programs_summary(offered_match)
@@ -268,7 +286,7 @@ def _evaluate_accreditation(
     if not _matches_prerequisite(accreditation, filters):
         matched = False
     matched = matched and _matches_semester(
-        accreditation,
+        semester,
         filters.semester,
         filters.semester_type,
     )
@@ -276,7 +294,7 @@ def _evaluate_accreditation(
     return AccreditationMatch(
         offered_in=offered_match,
         programs=programs,
-        semester=accreditation.semester if filters.semester is None else None,
+        semester=semester if filters.semester is None else None,
         prerequisite=accreditation.prerequisite or _NO_PREREQUISITE,
         active=False if accreditation.active is False else None,
     ), matched
