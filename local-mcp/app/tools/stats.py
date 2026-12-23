@@ -1,11 +1,12 @@
 from collections import Counter
+from collections.abc import Iterable
 
 from app.schemas.stats import StatRow, Stats, StatsMetric
 from app.schemas.thesis_search import ThesisKind
 from app.tools.directus_lookup import find_staff
 from app.tools.schedule import current_timetable
-from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
+from app.utils.theses import is_defended_master
 
 # Bounded statistics over Directus, each one aggregate query grouped by
 # course, staff member or year: the model gets ranked rows, never the raw
@@ -26,14 +27,6 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
     StatsMetric.TEACHING_LOAD: {"ascending"},
 }
 
-# Per kind: the theses and their committee table (a dissertation has none).
-_THESIS_TABLES: dict[ThesisKind, tuple[str, str | None]] = {
-    ThesisKind.BACHELOR: ("bachelor_theses", "bachelor_thesis_staff"),
-    ThesisKind.MASTER: ("master_theses", "master_thesis_staff"),
-    ThesisKind.DOCTORAL: ("doctoral_dissertations", None),
-}
-
-
 # A bachelor thesis is listed from the day it is proposed, a master's only gets
 # its year with a defense date, and every dissertation is defended.
 _DEFENDED = "Одбрана"
@@ -43,44 +36,75 @@ _BACHELOR_YEAR_NOTE = (
 )
 
 
-def _year_note(kind: ThesisKind | None) -> str | None:
-    return _BACHELOR_YEAR_NOTE if kind in {None, ThesisKind.BACHELOR} else None
+def _year_note(kinds: Iterable[Counter[str]]) -> str | None:
+    has_bachelor = any(parts[ThesisKind.BACHELOR.value] for parts in kinds)
+    return _BACHELOR_YEAR_NOTE if has_bachelor else None
 
 
-def _scheduled_masters() -> str:
-    """The ids of master's theses whose defense is still to come."""
-    today = skopje_today()
-    # The defense date is a text field, which Directus cannot compare.
-    rows = get_directus_items(
-        "master_theses",
-        {
-            "fields": "id,presented",
-            "filter[year][_gte]": int(today[:4]),
-            "limit": -1,
-        },
+def _master_counts(
+    group: str, staff_id: int | None = None, year: int | None = None
+) -> Counter[int]:
+    """Defended master's theses, or mentorships of them, by year or mentor."""
+    # Directus cannot compare the defense date, a text field, so the few hundred
+    # rows are counted here.
+    if group == "year" and staff_id is None:
+        rows = get_directus_items(
+            "master_theses", {"fields": "year,status,presented", "limit": -1}
+        )
+        return Counter(
+            row["year"] for row in rows if row.get("year") and is_defended_master(row)
+        )
+    params: dict[str, str | int] = {
+        "fields": f"{group},thesis.status,thesis.presented",
+        "filter[role][_eq]": "mentor",
+        "limit": -1,
+    }
+    if staff_id is not None:
+        params["filter[staff][_eq]"] = staff_id
+    if year is not None:
+        params["filter[year][_eq]"] = year
+    rows = get_directus_items("master_thesis_staff", params)
+    return Counter(
+        row[group]
+        for row in rows
+        if row.get(group) and is_defended_master(row.get("thesis") or {})
     )
-    return ",".join(str(row["id"]) for row in rows if row["presented"] > today)
 
 
-def _defended(kind: ThesisKind, prefix: str = "") -> dict[str, str | int]:
-    """Filters for defended theses; the prefix leads to them from another table."""
-    if kind == ThesisKind.BACHELOR:
-        return {f"filter{prefix}[status][_eq]": _DEFENDED}
-    if kind == ThesisKind.MASTER and (scheduled := _scheduled_masters()):
-        return {f"filter{prefix}[id][_nin]": scheduled}
-    return {}
-
-
-def _mentoring(kind: ThesisKind) -> tuple[str, str, dict[str, str | int]]:
-    """Where a kind's mentorships are counted: table, staff field, filters."""
-    theses, staff_table = _THESIS_TABLES[kind]
-    if staff_table is None:
+def _defended_counts(
+    kind: ThesisKind, group: str, staff_id: int | None = None, year: int | None = None
+) -> Counter[int]:
+    """Defended theses by "year", or mentorships of them by "year" or "staff"."""
+    if kind == ThesisKind.MASTER:
+        return _master_counts(group, staff_id, year)
+    bachelor = kind == ThesisKind.BACHELOR
+    params: dict[str, str | int] = {_COUNT: "id", _GROUP_BY: group, "limit": -1}
+    if group == "year" and staff_id is None:
+        table = "bachelor_theses" if bachelor else "doctoral_dissertations"
+        if bachelor:
+            params["filter[status][_eq]"] = _DEFENDED
+    elif bachelor:
+        table = "bachelor_thesis_staff"
+        params["filter[role][_eq]"] = "mentor"
+        params["filter[thesis][status][_eq]"] = _DEFENDED
+        if staff_id is not None:
+            params["filter[staff][_eq]"] = staff_id
+    else:
         # A dissertation names its mentor itself, with no committee table.
-        return theses, "mentor", {}
-    return (
-        staff_table,
-        "staff",
-        {"filter[role][_eq]": "mentor", **_defended(kind, "[thesis]")},
+        table = "doctoral_dissertations"
+        if group == "staff":
+            params[_GROUP_BY] = "mentor"
+        if staff_id is not None:
+            params["filter[mentor][_eq]"] = staff_id
+    if year is not None:
+        params["filter[year][_eq]"] = year
+    field = str(params[_GROUP_BY])
+    return Counter(
+        {
+            row[field]: _number((row.get("count") or {}).get("id"))
+            for row in get_directus_items(table, params)
+            if row.get(field) is not None
+        }
     )
 
 
@@ -170,28 +194,8 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
 def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
     per_year: dict[int, Counter[str]] = {}
     for each in [kind] if kind else list(ThesisKind):
-        theses, _staff_table = _THESIS_TABLES[each]
-        if staff_id is None:
-            rows = get_directus_items(
-                theses,
-                {_COUNT: "id", _GROUP_BY: "year", **_defended(each), "limit": -1},
-            )
-        else:
-            table, field, filters = _mentoring(each)
-            rows = get_directus_items(
-                table,
-                {
-                    _COUNT: "id",
-                    _GROUP_BY: "year",
-                    f"filter[{field}][_eq]": staff_id,
-                    **filters,
-                    "limit": -1,
-                },
-            )
-        for row in rows:
-            if row.get("year") is not None:
-                count = _number((row.get("count") or {}).get("id"))
-                per_year.setdefault(row["year"], Counter())[each.value] += count
+        for year, count in _defended_counts(each, "year", staff_id).items():
+            per_year.setdefault(year, Counter())[each.value] += count
     rows_out = [
         StatRow(label=str(year), value=sum(parts.values()), parts=dict(parts))
         for year, parts in sorted(per_year.items(), reverse=True)
@@ -203,7 +207,7 @@ def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
         else "одбранети трудови како ментор",
         total=len(rows_out),
         rows=rows_out or None,
-        note=_year_note(kind),
+        note=_year_note(per_year.values()),
     )
 
 
@@ -212,19 +216,8 @@ def _top_mentors(
 ) -> Stats:
     per_staff: dict[int, Counter[str]] = {}
     for each in [kind] if kind else list(ThesisKind):
-        table, field, filters = _mentoring(each)
-        params: dict[str, str | int] = {
-            _COUNT: "id",
-            _GROUP_BY: field,
-            **filters,
-            "limit": -1,
-        }
-        if year is not None:
-            params["filter[year][_eq]"] = year
-        for row in get_directus_items(table, params):
-            if row.get(field) is not None:
-                count = _number((row.get("count") or {}).get("id"))
-                per_staff.setdefault(row[field], Counter())[each.value] += count
+        for staff, count in _defended_counts(each, "staff", year=year).items():
+            per_staff.setdefault(staff, Counter())[each.value] += count
     names = _names("staff")
     total, top = _ranked(
         [
@@ -241,7 +234,7 @@ def _top_mentors(
         unit="одбранети трудови како ментор",
         total=total,
         rows=top or None,
-        note=_year_note(kind) if year is not None else None,
+        note=_year_note(per_staff.values()) if year is not None else None,
     )
 
 

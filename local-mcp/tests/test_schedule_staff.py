@@ -144,7 +144,12 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
             },
         ]
     if collection == "master_thesis_staff":
-        return [{"role": "president", "year": 2026, "thesis": {"title": "М"}}]
+        finished = {"title": "М", "status": "24. Магистерската е завршена."}
+        in_progress = {"title": "Н", "status": "20. Одлука од ННС"}
+        return [
+            {"role": "president", "year": 2026, "thesis": finished},
+            {"role": "president", "thesis": in_progress},
+        ]
     if collection == "doctoral_dissertations":
         assert params["filter[mentor][_eq]"] == 24
         return [
