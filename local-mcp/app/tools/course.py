@@ -32,6 +32,7 @@ from app.utils.query_matcher import (
 DEFAULT_COURSE_LIMIT = 50
 
 _NOT_OFFERED = "нема"
+_NO_PREREQUISITE = "нема"
 _PARTICIPANTS_YEAR_RE = re.compile(r"^\d{4}/\d{4}$")
 _ACCREDITATION_FIELD_RE = re.compile(r"^(\d{4})-(.+)$")
 
@@ -258,6 +259,7 @@ def _evaluate_accreditation(
         offered_in=offered_match,
         programs=programs,
         semester=accreditation.semester if filters.semester is None else None,
+        prerequisite=accreditation.prerequisite or _NO_PREREQUISITE,
     ), matched
 
 

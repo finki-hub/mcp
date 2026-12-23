@@ -304,3 +304,21 @@ def test_query_works_without_former_names(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(directus_lookup, "get_directus_items", unreachable)
 
     assert _names(query="веб") == ["Веб програмирање"]
+
+
+def test_lists_what_each_course_requires(monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = _COURSES[0], _COURSES[1]
+    records = [first | {"2023-prerequisite": "Структурно програмирање"}, second]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+
+    result = list_courses(program=StudyProgram.KN, semester=5)
+
+    assert [
+        (item.accreditations or {})["2023"].prerequisite for item in result.items
+    ] == ["Структурно програмирање", "нема"]
+
+
+def test_leaves_requirements_out_of_a_plain_search() -> None:
+    result = list_courses(query="Веб програмирање")
+
+    assert result.items[0].accreditations is None
