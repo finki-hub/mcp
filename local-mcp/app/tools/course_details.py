@@ -1,7 +1,9 @@
 import logging
 
 from app.schemas.course_details import (
+    AccreditationLiterature,
     AccreditationTeachers,
+    CourseBook,
     CourseCurriculum,
     CourseDetails,
     CourseDiscordChannel,
@@ -76,6 +78,11 @@ _INCLUDED_FIELDS: dict[CourseInclude, tuple[str, ...]] = {
         "accreditation_staff.staff.name",
         "accreditation_staff.generation.code",
         "accreditation_staff.generation.published",
+    ),
+    CourseInclude.LITERATURE: (
+        "curricula.generation.code",
+        "curricula.generation.published",
+        "curricula.entry.literature",
     ),
     CourseInclude.DISCORD: (
         "discord_channels.discord_channel.channel",
@@ -201,6 +208,25 @@ def _accreditation_teachers(record: dict) -> list[AccreditationTeachers] | None:
             staff=list(dict.fromkeys(name for _sort, name in sorted(names))),
         )
         for code, names in sorted(rows.items(), reverse=True)
+    ] or None
+
+
+def _literature(record: dict) -> list[AccreditationLiterature] | None:
+    # An accreditation can hold several entries of a course with the same books.
+    books: dict[str, list[CourseBook]] = {}
+    for link in record.get("curricula") or []:
+        generation = link.get("generation") or {}
+        if not generation.get("published"):
+            continue
+        listed = books.setdefault(generation["code"], [])
+        for item in (link.get("entry") or {}).get("literature") or []:
+            book = CourseBook.model_validate(item)
+            if book not in listed:
+                listed.append(book)
+    return [
+        AccreditationLiterature(accreditation=code, books=listed)
+        for code, listed in sorted(books.items(), reverse=True)
+        if listed
     ] or None
 
 
@@ -334,6 +360,8 @@ def _add_record_parts(
             details.unlocks_note = _UNLOCKS_NOTE.format(name=record["name"])
     if CourseInclude.DISCORD in wanted:
         details.discord = _discord(record)
+    if CourseInclude.LITERATURE in wanted:
+        details.literature = _literature(record)
     if CourseInclude.ACCREDITATION_TEACHERS in wanted:
         details.accreditation_teachers = _accreditation_teachers(record)
 

@@ -18,6 +18,7 @@ class CourseInclude(StrEnum):
     DISCORD = "discord"
     ACCREDITATION_TEACHERS = "accreditation_teachers"
     RECORDINGS = "recordings"
+    LITERATURE = "literature"
 
 
 class CourseInProgram(PrunedModel):
@@ -171,6 +172,23 @@ class AccreditationTeachers(PrunedModel):
     )
 
 
+class CourseBook(PrunedModel):
+    title: str = Field(..., description="Наслов", examples=["Computer Networks"])
+    authors: str | None = Field(
+        None, description="Автори", examples=["Andrew S. Tanenbaum"]
+    )
+    publisher: str | None = Field(None, description="Издавач", examples=["Pearson"])
+    year: int | None = Field(None, description="Година на издавање", examples=[2022])
+    required: bool | None = Field(
+        None, description="true за задолжителна, false за дополнителна литература"
+    )
+
+
+class AccreditationLiterature(PrunedModel):
+    accreditation: str = Field(..., description="Акредитација", examples=["2023"])
+    books: list[CourseBook] = Field(..., description="Литературата од силабусот")
+
+
 class CourseDetails(PrunedModel):
     name: str = Field(..., description="Име на предметот", examples=["Криптографија"])
     name_en: str | None = Field(None, description="Име на англиски")
@@ -260,6 +278,13 @@ class CourseDetails(PrunedModel):
             "Наставниците што ги наведува секоја акредитација (силабусот), "
             "најновата прва (со `accreditation_teachers`). Тоа се предвидените "
             "наставници, не нужно тие што го држат сега; за тековните `teaching`."
+        ),
+    )
+    literature: list[AccreditationLiterature] | None = Field(
+        None,
+        description=(
+            "Литературата што ја наведува секоја акредитација (силабусот), "
+            "најновата прва (со `literature`). Наставникот може да користи и друга."
         ),
     )
     recordings: CourseRecordings | None = Field(

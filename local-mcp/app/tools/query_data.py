@@ -24,6 +24,8 @@ TIMEOUT_SECONDS: Final = 5
 _slots: Final = threading.BoundedSemaphore(4)
 
 VIEWS: Final = """\
+Every view is in the schema ask, already on the search path; the schema public is \
+empty.
 Views made for questions (prefer these):
 - current_teaching(course_id, course, staff_id, staff, role, periods): who teaches \
 what this semester; role 'professor' (lectures) or 'assistant' (exercises); periods = \
@@ -71,6 +73,14 @@ syllabus, its topics week by week, so search content and objectives with ILIKE t
 find which courses teach a topic, language or tool; the text is Macedonian, so \
 search topics in Macedonian ('бази на податоци') and tools by name ('Python'), and \
 select course names rather than the long content.
+- curriculum_entries.literature: the books a syllabus lists, a JSON array of \
+{title, authors, publisher, year, required}, mostly in the original language \
+('Tanenbaum'). To find the courses that use a book or author: SELECT DISTINCT c.name, \
+g.code AS accreditation, b->>'title' AS title FROM curriculum_entries e JOIN \
+course_curricula cc ON cc.entry = e.id JOIN courses c ON c.id = cc.course JOIN \
+curriculum_generations g ON g.id = e.generation CROSS JOIN LATERAL \
+json_array_elements(e.literature) b WHERE g.published AND b->>'authors' ILIKE \
+'%Tanenbaum%'.
 - course_names(course_id, course, former_name, accreditation): every name a course \
 had in each accreditation, for finding a course by an old name.
 - theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
