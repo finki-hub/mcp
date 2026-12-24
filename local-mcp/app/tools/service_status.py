@@ -14,8 +14,7 @@ from app.utils.settings import Settings
 logger = logging.getLogger(__name__)
 
 # Whether FINKI's services answer, from the public Uptime Kuma status page.
-# It checks every minute, so an answer is kept only that long and never
-# reused after a failed read.
+# It checks every minute, so an answer, or a failed read, is kept only that long.
 
 _PAGE: Final = "finki"
 _CACHE_TTL: Final = 60
@@ -25,6 +24,9 @@ _ZONE: Final = ZoneInfo("Europe/Skopje")
 _FRESH: Final = timedelta(minutes=10)
 _DOWN: Final = 0
 _UP: Final = 1
+_MAINTENANCE: Final = 3
+# On the page, but not services students use.
+_INTERNAL: Final = frozenset({"Ollama", "Public API"})
 
 _settings = Settings()
 _lock = threading.Lock()
@@ -43,12 +45,17 @@ def _written(moment: datetime) -> str:
     return f"{moment.astimezone(_ZONE):%d.%m.%Y %H:%M}"
 
 
-def _down_note(beats: list[dict], uptime_24h: float | None) -> str:
-    if uptime_24h == 0:
-        return "не работи барем 24 часа"
-    streak = list(takewhile(lambda beat: beat["status"] != _UP, reversed(beats)))
-    since = "од" if len(streak) < len(beats) else "барем од"
-    return f"не работи {since} {_written(_time(streak[-1]))}"
+def _down_note(beats: list[dict]) -> str:
+    streak = list(
+        takewhile(
+            lambda beat: beat["status"] not in {_UP, _MAINTENANCE}, reversed(beats)
+        )
+    )
+    since = _written(_time(streak[-1]))
+    if len(streak) < len(beats):
+        return f"не работи од {since}"
+    # Kuma shows only the last checks, so it may have failed long before them.
+    return f"не работи подолго време, барем од {since}"
 
 
 def _up_note(beats: list[dict]) -> str | None:
@@ -67,6 +74,8 @@ def _build(page: dict, heartbeats: dict, page_url: str) -> ServiceStatusList:
     checked: list[datetime] = []
     for group in page["publicGroupList"]:
         for monitor in group["monitorList"]:
+            if monitor["name"] in _INTERNAL:
+                continue
             beats = heartbeats["heartbeatList"].get(str(monitor["id"])) or []
             service = ServiceStatus(
                 name=monitor["name"], url=monitor.get("url"), note=None
@@ -77,8 +86,7 @@ def _build(page: dict, heartbeats: dict, page_url: str) -> ServiceStatusList:
             if not beats or _now() - _time(beats[-1]) > _FRESH:
                 unknown.append(service)
             elif status == _DOWN:
-                uptime = heartbeats["uptimeList"].get(f"{monitor['id']}_24")
-                service.note = _down_note(beats, uptime)
+                service.note = _down_note(beats)
                 down.append(service)
             elif status == _UP:
                 service.note = _up_note(beats)
@@ -117,7 +125,7 @@ def list_service_status() -> ServiceStatusList:
             )
         except httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError:
             logger.warning("The status page could not be read", exc_info=True)
-            return ServiceStatusList(
+            result = ServiceStatusList(
                 checked_at=None,
                 down=None,
                 unknown=None,

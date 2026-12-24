@@ -22,7 +22,6 @@ def _beats(statuses: list[int], *, last: datetime = _NOW) -> list[dict]:
 def _serve(
     monkeypatch: pytest.MonkeyPatch,
     services: dict[str, list[dict]],
-    uptimes: dict[str, float] | None = None,
 ) -> list[str]:
     names = list(services)
     calls: list[str] = []
@@ -38,9 +37,6 @@ def _serve(
     }
     heartbeats = {
         "heartbeatList": {str(i): services[name] for i, name in enumerate(names)},
-        "uptimeList": {
-            f"{i}_24": (uptimes or {}).get(name, 0.9) for i, name in enumerate(names)
-        },
     }
 
     def get(url: str) -> dict:
@@ -63,20 +59,20 @@ def test_services_are_split_by_their_last_check(
             "back": _beats([1, 0, 0, 1, 1]),
             "fell": _beats([1, 1, 0, 0]),
             "long": _beats([0, 0, 0]),
-            "dead": _beats([0, 0, 0]),
+            "after": _beats([3, 3, 0, 0]),
+            "Ollama": _beats([0, 0]),
             "maintenance": _beats([1, 3]),
             "stale": _beats([1, 1], last=_NOW - timedelta(hours=1)),
             "new": [],
         },
-        {"dead": 0},
     )
 
     result = tool.list_service_status()
 
     assert {s.name: s.note for s in result.down or []} == {
         "fell": "не работи од 24.12.2026 10:59",
-        "long": "не работи барем од 24.12.2026 10:58",
-        "dead": "не работи барем 24 часа",
+        "long": "не работи подолго време, барем од 24.12.2026 10:58",
+        "after": "не работи од 24.12.2026 10:59",
     }
     assert {s.name: s.note for s in result.up or []} == {
         "ok": None,
@@ -89,7 +85,7 @@ def test_services_are_split_by_their_last_check(
     assert len(calls) == 2
 
 
-def test_an_unreadable_status_page_is_an_error_and_not_kept(
+def test_an_unreadable_status_page_is_retried_after_a_minute(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _serve(monkeypatch, {"ok": _beats([1])})
@@ -102,6 +98,10 @@ def test_an_unreadable_status_page_is_an_error_and_not_kept(
     failed = tool.list_service_status()
     assert failed.error
     assert failed.up is None
+    kept = tool._cache  # noqa: SLF001
+    assert kept is not None
 
     monkeypatch.setattr(tool, "_get", working)
+    assert tool.list_service_status().error
+    monkeypatch.setattr(tool, "_cache", (kept[0] - 61, kept[1]))
     assert tool.list_service_status().error is None
