@@ -403,9 +403,48 @@ class _Snapshot(NamedTuple):
     records: list[dict]
     courses: list[CourseData]
     latest_participants_year: str | None
+    # The latest year whose summer semester has started, so all counts are in.
+    latest_full_participants_year: str | None
 
 
 _snapshots: list[_Snapshot] = []
+
+
+def _semester_parities(course: CourseData) -> set[int]:
+    return {
+        accreditation.semester % 2
+        for accreditation in course.accreditations.values()
+        if accreditation.available and accreditation.semester
+    }
+
+
+def _latest_full_year(courses: list[CourseData], years: set[str]) -> str | None:
+    # Summer courses hold 0, or a few early enrolments, until their semester starts.
+    summer = [course for course in courses if _semester_parities(course) == {0}]
+    totals = {
+        year: sum(course.participants.get(year, 0) for course in summer)
+        for year in years
+    }
+    enough = max(totals.values(), default=0) / 4
+    full = {year for year, total in totals.items() if total >= enough}
+    return max(full, default=None)
+
+
+def _default_participants_year(
+    snapshot: _Snapshot,
+    semester: int | None,
+    semester_type: SemesterType | None,
+) -> str | None:
+    winter = (
+        semester % 2 == 1
+        if semester is not None
+        else semester_type == SemesterType.WINTER
+    )
+    return (
+        snapshot.latest_participants_year
+        if winter
+        else snapshot.latest_full_participants_year
+    )
 
 
 def _course_snapshot() -> _Snapshot:
@@ -426,7 +465,8 @@ def _course_snapshot() -> _Snapshot:
         for year, count in course.participants.items()
         if count > 0
     }
-    snapshot = _Snapshot(records, courses, max(years, default=None))
+    latest = max(years, default=None)
+    snapshot = _Snapshot(records, courses, latest, _latest_full_year(courses, years))
     _snapshots[:] = [snapshot]
     return snapshot
 
@@ -610,7 +650,8 @@ def list_courses(
     snapshot = _course_snapshot()
     courses = snapshot.courses
     participant_filter = _ParticipantFilter(
-        participants_year or snapshot.latest_participants_year,
+        participants_year
+        or _default_participants_year(snapshot, semester, semester_type),
         min_participants,
         max_participants,
         sort_by_participants

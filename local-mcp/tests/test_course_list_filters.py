@@ -204,7 +204,7 @@ def test_parsed_courses_are_reused_until_upstream_changes(
 
 
 def test_max_only_filter_skips_courses_with_no_enrollment() -> None:
-    result = list_courses(max_participants=15)
+    result = list_courses(participants_year="2026/2027", max_participants=15)
 
     assert result.participants_year == "2026/2027"
     assert [(m.name, m.participants) for m in result.items] == [
@@ -214,13 +214,15 @@ def test_max_only_filter_skips_courses_with_no_enrollment() -> None:
 
 
 def test_explicit_zero_minimum_includes_courses_with_no_enrollment() -> None:
-    result = list_courses(min_participants=0, max_participants=15)
+    result = list_courses(
+        participants_year="2026/2027", min_participants=0, max_participants=15
+    )
 
     assert [m.participants for m in result.items] == [0, 12, 0, 6]
 
 
 def test_sort_ranks_courses_with_no_enrollment_last() -> None:
-    result = list_courses(sort_by_participants=True)
+    result = list_courses(participants_year="2026/2027", sort_by_participants=True)
 
     assert [m.participants for m in result.items] == [12, 6, 0, 0]
 
@@ -437,3 +439,43 @@ def test_a_programmes_own_semester_decides_whether_the_course_is_open(
     assert active(StudyProgram.KN) is False
     # A summer course can be passed until the January session after its last year.
     assert active(StudyProgram.PIT) is None
+
+
+@pytest.mark.parametrize(
+    ("filters", "year"),
+    [
+        ({"semester": 4}, "2025/2026"),
+        ({"semester_type": SemesterType.SUMMER}, "2025/2026"),
+        ({}, "2025/2026"),
+        ({"semester": 5}, "2026/2027"),
+        ({"semester_type": SemesterType.WINTER}, "2026/2027"),
+    ],
+)
+def test_ranking_skips_a_summer_semester_that_has_not_started(
+    monkeypatch: pytest.MonkeyPatch,
+    filters: dict,
+    year: str,
+) -> None:
+    early = _course(
+        "Компјутерски звук",
+        "КЗ",
+        6,
+        {"2025/2026": 40, "2026/2027": 10},
+        {"kn": "изборен"},
+    )
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [*_COURSES, early])
+
+    result = list_courses(sort_by_participants=True, **filters)
+
+    assert result.participants_year == year
+
+
+def test_current_year_counts_once_the_summer_semester_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = _course(
+        "Нов предмет", "НП2", 6, {"2025/2026": 40, "2026/2027": 600}, {"kn": "изборен"}
+    )
+    monkeypatch.setattr(course_tools, "get_courses", lambda: [*_COURSES, started])
+
+    assert list_courses(sort_by_participants=True).participants_year == "2026/2027"
