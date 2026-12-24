@@ -6,7 +6,7 @@ from app.tools.course import list_courses
 from app.tools.directus_lookup import find_course
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
-    matches_initials,
+    names_by_initials,
     resolve_abbreviation,
 )
 
@@ -178,4 +178,21 @@ def test_list_courses_finds_courses_by_initials(query: str, names: list[str]) ->
 
 
 def test_initials_match_only_as_typed() -> None:
-    assert not matches_initials("ДиПНС", "Дигитално процесирање на слика")
+    assert names_by_initials("ДиПНС", ["Дигитално процесирање на слика"]) == []
+
+
+@pytest.mark.parametrize("query", ["ВВНП", "vvnp"])
+def test_initials_may_leave_out_small_words(query: str) -> None:
+    found = find_course(query)
+
+    assert found.record is not None
+    assert found.record["name"] == "Вовед во науката за податоци"
+    assert [match.name for match in list_courses(query=query).items] == [
+        "Вовед во науката за податоци"
+    ]
+
+
+def test_full_initials_win_over_left_out_words() -> None:
+    names = ["Безжични компјутерски мрежи", "Безбедност на компјутерски мрежи"]
+
+    assert names_by_initials("БКМ", names) == ["Безжични компјутерски мрежи"]

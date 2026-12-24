@@ -6,7 +6,7 @@ import httpx
 
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
-    matches_initials,
+    names_by_initials,
     resolve_abbreviation,
 )
 from app.utils.http_client import get_directus_items
@@ -196,7 +196,8 @@ def find_course(query: str) -> Found:
     if found.record is not None or found.ambiguous:
         return found
     # Last, since the initials of a name can also be a word of another one.
-    by_initials = [r for r in courses if matches_initials(query, r["name"])]
+    matched = names_by_initials(query, [record["name"] for record in courses])
+    by_initials = [record for record in courses if record["name"] in matched]
     if len(by_initials) == 1:
         return Found(by_initials[0])
     if by_initials:
