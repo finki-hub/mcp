@@ -19,7 +19,7 @@ from app.tools.directus_lookup import former_course_names
 from app.tools.prerequisites import name_index, name_key, named_courses
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
-    matches_initials,
+    names_by_initials,
     resolve_abbreviation,
 )
 from app.utils.availability import StudyWindow, is_open, study_window
@@ -503,11 +503,7 @@ def _query_filter(query: str | None, snapshot: _Snapshot) -> _QueryFilter | None
     if any(_matches_query(course, query_filter) for course in snapshot.courses):
         return query_filter
     # Last, as in find_course: initials can also be part of another name.
-    by_initials = [
-        course.name
-        for course in snapshot.courses
-        if matches_initials(query, course.name)
-    ]
+    by_initials = names_by_initials(query, [c.name for c in snapshot.courses])
     return query_filter._replace(abbreviation_matches=by_initials)
 
 

@@ -18,6 +18,7 @@ _DIGRAPH_RE = re.compile("|".join(_ASCII_DIGRAPHS), re.IGNORECASE)
 _MAX_ABBREVIATION_LENGTH = 10
 _MIN_CAPITALS = 2
 _MIN_INITIALS = 3
+_CONNECTORS = frozenset({"во", "за", "и", "на", "од", "со"})
 
 type AbbreviationIndex = tuple[dict[str, list[str]], dict[str, list[str]]]
 
@@ -106,13 +107,37 @@ def resolve_abbreviation(query: str, index: AbbreviationIndex) -> list[str]:
     return []
 
 
-def matches_initials(query: str, name: str) -> bool:
+def _initials_pattern(name: str, *, skip_connectors: bool) -> str:
+    words = [word.casefold() for word in _WORD_RE.findall(name)]
+    return "".join(
+        f"{word[0]}?" if skip_connectors and word in _CONNECTORS else word[0]
+        for word in words
+    )
+
+
+def names_by_initials(query: str, names: list[str]) -> list[str]:
     """
-    Whether the query is the first letter of every word of the name (ВВКН for
-    Вовед во компјутерските науки), as students shorten a course whose official
-    abbreviation is another (ВвКомН).
+    The names whose words start with the letters of the query (ВВКН for Вовед во
+    компјутерските науки), as students shorten a course whose official
+    abbreviation is another (ВвКомН). Only if there are none, small words may be
+    left out (ВВНП for Вовед во науката за податоци).
     """
-    initials = "".join(word[0] for word in _WORD_RE.findall(name)).casefold()
-    return len(initials) >= _MIN_INITIALS and initials in [
-        variant.casefold() for variant in _cyrillic_variants(_compact(query))
+    typed = [
+        form
+        for variant in _cyrillic_variants(_compact(query))
+        if len(form := variant.casefold()) >= _MIN_INITIALS
     ]
+    for skip_connectors in (False, True):
+        found = [
+            name
+            for name in names
+            if any(
+                re.fullmatch(
+                    _initials_pattern(name, skip_connectors=skip_connectors), form
+                )
+                for form in typed
+            )
+        ]
+        if found:
+            return found
+    return []
