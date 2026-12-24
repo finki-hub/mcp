@@ -43,12 +43,24 @@ or a non-teaching department; active = still employed.
 the timetable's, so search name and aliases or filter current_schedule.room. Several \
 rooms share a number in different buildings: show location.
 - program_courses(program_code, program, cycle, accreditation, program_active, \
-course_id, course, semester, kind, credits, group_name): cycle 'first' (bachelor), \
+course_id, course, semester, kind, credits, group_name, prerequisites, only_years): \
+cycle 'first' (bachelor), \
 'second' (master) or 'third' (doctoral), and bachelor and master programs share names, \
 so always filter cycle; program_code is a Latin code that differs by accreditation \
 (Компјутерски науки is 'KN23', 'KN18', 'KNI13'; its master's 'KN23_1'), so for an \
 abbreviation like 'КН' filter on the full name (program ILIKE '%Компјутерски \
-науки%'); accreditation '2011' to '2023'; kind 'mandatory' or 'elective'.
+науки%'); accreditation '2011' to '2023'; kind 'mandatory' or 'elective'; \
+prerequisites is text, NULL if there are none; only_years 4 means the kind holds only \
+in the four-year variant, so a three-year student skips those rows and semesters 7 and \
+8, but still has 'Дипломска работа'; odd semesters are winter, even are summer. \
+When a student lists the courses they passed, use this view with their full current \
+names (course_names has the old ones). What they can take: courses not in that list with \
+(prerequisites IS NULL OR prerequisites ILIKE ANY (ARRAY['%name%', ...]) OR \
+prerequisites ILIKE '%кредити%'), selecting prerequisites; then read each text and \
+leave out the unmet ones: with 'и' every part is needed, with 'или' any one is enough, \
+but some names contain 'и' ('Алгоритми и податочни структури'). What is left: kind \
+'mandatory' and not in the list, plus electives up to the program's credits (180 for \
+three years, 240 for four).
 - courses(id, name, abbreviation, objectives, content): content is the course's \
 syllabus, its topics week by week, so search content and objectives with ILIKE to \
 find which courses teach a topic, language or tool; the text is Macedonian, so \
