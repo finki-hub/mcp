@@ -1,12 +1,16 @@
 import functools
 import logging
 import re
+import sysconfig
 import time
+import traceback
 from collections.abc import Awaitable, Callable
 from enum import Enum
+from pathlib import Path
 
 from posthog import Posthog
 
+from app.utils.client_kind import current_client_kind
 from app.utils.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -14,6 +18,9 @@ logger = logging.getLogger(__name__)
 _SERVICE = "local-mcp"
 _DISTINCT_ID = "local-mcp-server"
 _NETWORK_TIMEOUT_SECONDS = 3.0
+
+# The directory holding the ``app`` package; frame paths are reported relative to it.
+_APP_ROOT = Path(__file__).resolve().parents[2]
 
 
 class _AnalyticsState:
@@ -114,6 +121,7 @@ def capture_tool_called(
         "tool": tool,
         "duration_ms": round(duration_ms, 2),
         "success": success,
+        "client_kind": current_client_kind(),
     }
     if properties:
         event_properties.update(properties)
@@ -122,6 +130,76 @@ def capture_tool_called(
         _send("tool_called", event_properties)
     except Exception:
         logger.exception("Failed to capture PostHog event")
+
+
+@functools.cache
+def _library_roots() -> tuple[Path, ...]:
+    roots = {
+        Path(value).resolve()
+        for key in ("purelib", "platlib", "stdlib", "platstdlib")
+        if (value := sysconfig.get_paths().get(key))
+    }
+    return tuple(sorted(roots, key=lambda root: len(root.parts), reverse=True))
+
+
+@functools.lru_cache(maxsize=1024)
+def _frame_location(raw_path: str) -> tuple[str, bool]:
+    """A frame's path relative to the app root or library root, and whether it is app code.
+
+    Absolute paths are never sent: they can carry host or user names.
+    """
+    try:
+        path = Path(raw_path).resolve()
+    except OSError, ValueError:
+        return Path(raw_path).name, False
+    if path.is_relative_to(_APP_ROOT):
+        relative = path.relative_to(_APP_ROOT).as_posix()
+        if relative.startswith("app/"):
+            return relative, True
+    for root in _library_roots():
+        if path.is_relative_to(root):
+            return path.relative_to(root).as_posix(), False
+    return path.name, False
+
+
+def _exception_properties(exc: BaseException, tool: object) -> dict[str, object]:
+    """Error Tracking fields: type and code locations, no message, source or locals."""
+    kind = type(exc)
+    exception_type = (
+        kind.__qualname__
+        if kind.__module__ == "builtins"
+        else f"{kind.__module__}.{kind.__qualname__}"
+    )
+    frames: list[dict[str, object]] = []
+    in_app_function = "unknown"
+    for frame, lineno in traceback.walk_tb(exc.__traceback__):
+        filename, in_app = _frame_location(frame.f_code.co_filename)
+        function = frame.f_code.co_qualname
+        # Every tool call starts in the tracking wrapper, which says nothing.
+        if in_app and frame.f_code.co_filename != __file__:
+            in_app_function = function
+        frames.append(
+            {
+                "platform": "python",
+                "filename": filename,
+                "function": function,
+                "lineno": lineno,
+                "in_app": in_app,
+            },
+        )
+    exception: dict[str, object] = {
+        "type": exception_type,
+        "value": "Redacted",
+        "mechanism": {"handled": True, "synthetic": False},
+    }
+    if frames:
+        exception["stacktrace"] = {"type": "raw", "frames": frames}
+    return {
+        "$exception_list": [exception],
+        "$exception_fingerprint": (
+            f"{tool or 'none'}:{exception_type}:{in_app_function}"
+        ),
+    }
 
 
 def capture_exception(
@@ -135,6 +213,7 @@ def capture_exception(
     event_properties: dict[str, object] = {
         "service": _SERVICE,
         "error_type": type(exc).__name__,
+        "client_kind": current_client_kind(),
     }
     # An upstream HTTP status tells failures of the same type apart without
     # sending the message, which may contain the request URL or query text.
@@ -146,6 +225,17 @@ def capture_exception(
 
     try:
         _send("tool_error", event_properties)
+    except Exception:
+        logger.exception("Failed to capture PostHog tool error")
+
+    try:
+        _send(
+            "$exception",
+            {
+                **event_properties,
+                **_exception_properties(exc, event_properties.get("tool")),
+            },
+        )
     except Exception:
         logger.exception("Failed to capture PostHog exception")
 
