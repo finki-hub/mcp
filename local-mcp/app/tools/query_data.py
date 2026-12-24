@@ -89,7 +89,10 @@ institute_members, faculty_centers, deans_office, faculty_body_members, \
 student_council, students (council members only), doctoral_dissertations, partners, \
 discord_channels, discord_channel_courses, timetables, timetable_slots, exams, \
 exam_sessions and others. Read \
-information_schema.columns for their columns."""
+information_schema.columns for their columns. In course_enrollments, courses from even \
+(summer) semesters have 0 or a few students for the current academic year until that \
+semester starts: to rank them, or all courses, use the latest year where their counts \
+are filled in, and say which year it is."""
 
 
 def _value(value: object) -> JsonValue:
