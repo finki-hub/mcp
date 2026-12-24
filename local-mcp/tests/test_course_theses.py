@@ -249,6 +249,49 @@ def test_course_syllabus_equivalencies_and_enrollments() -> None:
     assert course.enrollments == {"2026/2027": 468, "2025/2026": 877}
 
 
+def test_course_literature_by_accreditation_each_book_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    book = {
+        "title": "Introduction to Algorithms",
+        "authors": "Cormen",
+        "publisher": None,
+        "year": 2022,
+        "required": True,
+    }
+
+    def link(
+        code: str, literature: list[dict] | None, *, published: bool = True
+    ) -> dict:
+        return {
+            "generation": {"code": code, "published": published},
+            "entry": {"literature": literature},
+        }
+
+    record = {
+        **_COURSE,
+        "curricula": [
+            link("2013", [book]),
+            link("2013", [book]),
+            link("2018", None),
+            link("2023", [{**book, "required": False}]),
+            link("2030", [book], published=False),
+        ],
+    }
+    monkeypatch.setattr(
+        course_details, "get_directus_items", lambda *_args, **_kwargs: [record]
+    )
+
+    literature = get_course("АПС", [CourseInclude.LITERATURE]).literature or []
+
+    assert [(entry.accreditation, len(entry.books)) for entry in literature] == [
+        ("2023", 1),
+        ("2013", 1),
+    ]
+    assert literature[0].books[0].required is False
+    assert literature[1].books[0].authors == "Cormen"
+
+
 def test_course_teaching_comes_from_the_latest_timetable_it_is_in() -> None:
     course = get_course("АПС", [CourseInclude.TEACHING])
 

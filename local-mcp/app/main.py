@@ -1443,7 +1443,8 @@ def make_app(settings: Settings) -> MCPServer:
             "предметот на Discord) и `accreditation_teachers` (наставниците што ги "
             "наведува секоја акредитација, и за предмети што не се во распоредот) и "
             "`recordings` (неофицијални снимки од предавања и вежби на ФИНКИ Хаб "
-            "Снимки, по наставник и година, со линк до страницата). "
+            "Снимки, по наставник и година, со линк до страницата) и `literature` "
+            "(учебници и друга литература од силабусот, по акредитација). "
             "Опфаќа и магистерски предмети. Вклучи само што ти треба."
         ),
         annotations=ToolAnnotations(
@@ -1473,7 +1474,7 @@ def make_app(settings: Settings) -> MCPServer:
                 description=(
                     "Што да се вклучи: curricula, syllabus, equivalencies, "
                     "enrollments, teaching, schedule, programs, unlocks, discord, "
-                    "accreditation_teachers, recordings."
+                    "accreditation_teachers, recordings, literature."
                 ),
                 examples=[["curricula", "teaching"]],
             ),
