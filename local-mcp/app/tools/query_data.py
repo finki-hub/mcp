@@ -92,7 +92,8 @@ exam_sessions and others. Read \
 information_schema.columns for their columns. In course_enrollments, courses from even \
 (summer) semesters have 0 or a few students for the current academic year until that \
 semester starts: to rank them, or all courses, use the latest year where their counts \
-are filled in, and say which year it is."""
+are filled in, and say which year it is. To rank courses by students, list_courses \
+with sort_by_participants is simpler."""
 
 
 def _value(value: object) -> JsonValue:

@@ -479,3 +479,21 @@ def test_current_year_counts_once_the_summer_semester_starts(
     monkeypatch.setattr(course_tools, "get_courses", lambda: [*_COURSES, started])
 
     assert list_courses(sort_by_participants=True).participants_year == "2026/2027"
+
+
+def test_electives_say_where_the_course_is_mandatory() -> None:
+    result = list_courses(status=CourseStatus.ELECTIVE)
+
+    entries = {
+        match.name: match.accreditations["2023"].mandatory_in
+        for match in result.items
+        if match.accreditations
+    }
+    assert entries == {
+        "Бази на податоци": "КН, СИИС (4 г.)",
+        "Веб програмирање": "СИИС",
+        "Вовед во паметни градови": None,
+    }
+    own = list_courses(status=CourseStatus.ELECTIVE, program=StudyProgram.PIT)
+    assert own.items[0].accreditations is not None
+    assert own.items[0].accreditations["2023"].mandatory_in is None
