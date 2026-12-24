@@ -1,8 +1,14 @@
+import asyncio
+from collections.abc import Awaitable
 from unittest.mock import Mock
 
 import pytest
+from mcp.client import Client
+from mcp.server import MCPServer
+from mcp.types import Implementation
 
 from app.utils import analytics
+from app.utils.client_kind import classify_client, client_kind_middleware
 from app.utils.settings import Settings
 
 
@@ -78,7 +84,7 @@ def test_every_event_is_personless(client: Mock) -> None:
     analytics.capture_tool_called("tool", 1.0, success=True)
     analytics.capture_exception(RuntimeError("boom"))
 
-    assert client.capture.call_count == 4
+    assert client.capture.call_count == 5
     for call in client.capture.call_args_list:
         assert call.kwargs["properties"]["$process_person_profile"] is False
 
@@ -114,7 +120,7 @@ def test_events_carry_valid_app_revision(monkeypatch: pytest.MonkeyPatch) -> Non
     analytics.capture_tool_called("tool", 1.0, success=True)
     analytics.capture_exception(ValueError("x"))
 
-    assert mock.capture.call_count == 3
+    assert mock.capture.call_count == 4
     for call in mock.capture.call_args_list:
         properties = call.kwargs["properties"]
         assert properties["app_revision"] == "a" * 40
@@ -135,3 +141,80 @@ def test_events_omit_invalid_app_revision(
     assert "app_revision" not in properties
     assert properties["service"] == "local-mcp"
     assert properties["$process_person_profile"] is False
+
+
+def test_exception_has_type_and_locations_only(client: Mock) -> None:
+    @analytics.track_tool("lookup")
+    async def failing(*, query: str) -> None:
+        raise ValueError(f"https://upstream.example/?q={query}")
+
+    with pytest.raises(ValueError, match="secret"):
+        asyncio.run(_run(failing(query="secret")))
+
+    events = {
+        call.args[0]: call.kwargs["properties"]
+        for call in client.capture.call_args_list
+    }
+    assert set(events) == {"$exception", "tool_error", "tool_called"}
+    properties = events["$exception"]
+    (exception,) = properties["$exception_list"]
+    assert exception["type"] == "ValueError"
+    assert exception["value"] == "Redacted"
+    frames = exception["stacktrace"]["frames"]
+    assert frames[0]["filename"] == "app/utils/analytics.py"
+    assert frames[0]["in_app"] is True
+    assert frames[-1]["filename"] == "test_analytics_privacy.py"
+    assert all(
+        set(frame) == {"platform", "filename", "function", "lineno", "in_app"}
+        for frame in frames
+    )
+    assert properties["$exception_fingerprint"] == "lookup:ValueError:unknown"
+    assert properties["$process_person_profile"] is False
+    assert "secret" not in str(client.capture.call_args_list)
+
+
+async def _run[R](result: Awaitable[R]) -> R:
+    return await result
+
+
+@pytest.mark.parametrize(
+    ("name", "user_agent", "kind"),
+    [
+        ("finki-hub-discord-bot", "node", "discord-bot"),
+        ("mcp", "finki-hub-chat-bot", "chat-bot"),
+        ("claude-ai", None, "claude"),
+        ("openai-mcp", None, "chatgpt"),
+        ("cursor-vscode", None, "cursor"),
+        ("Visual Studio Code", None, "vscode"),
+        ("mcp", "python-httpx/0.28.1", "python-sdk"),
+        ("someone's private client", "curl/8", "other"),
+        (None, None, "unknown"),
+        ("", "", "unknown"),
+    ],
+)
+def test_client_kind_is_a_fixed_choice(
+    name: str | None,
+    user_agent: str | None,
+    kind: str,
+) -> None:
+    assert classify_client(name, user_agent) == kind
+
+
+def test_tool_events_carry_the_kind_of_the_calling_client(client: Mock) -> None:
+    mcp = MCPServer("test", middleware=[client_kind_middleware])
+
+    @mcp.tool()
+    @analytics.track_tool("ping")
+    async def ping() -> str:
+        return "pong"
+
+    async def call() -> None:
+        info = Implementation(name="finki-hub-discord-bot", version="1")
+        async with Client(mcp, client_info=info) as mcp_client:
+            await mcp_client.call_tool("ping", {})
+
+    asyncio.run(call())
+
+    properties = client.capture.call_args.kwargs["properties"]
+    assert properties["tool"] == "ping"
+    assert properties["client_kind"] == "discord-bot"

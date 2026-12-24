@@ -96,6 +96,7 @@ from app.utils.analytics import (
     shutdown_analytics,
     track_tool,
 )
+from app.utils.client_kind import client_kind_middleware
 from app.utils.settings import Settings
 from app.utils.tool_result import compact_result
 
@@ -125,6 +126,7 @@ def make_app(settings: Settings) -> MCPServer:
     mcp = MCPServer(
         "FastMCP",
         lifespan=lifespan,
+        middleware=[client_kind_middleware],
     )
 
     @mcp.custom_route("/health", methods=["GET", "HEAD"])
