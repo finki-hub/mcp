@@ -43,7 +43,8 @@ or a non-teaching department; active = still employed.
 the timetable's, so search name and aliases or filter current_schedule.room. Several \
 rooms share a number in different buildings: show location.
 - program_courses(program_code, program, cycle, accreditation, program_active, \
-course_id, course, semester, kind, credits, group_name, prerequisites, only_years): \
+course_id, course, study_year, semester, kind, credits, group_name, prerequisites, \
+only_years): \
 cycle 'first' (bachelor), \
 'second' (master) or 'third' (doctoral), and bachelor and master programs share names, \
 so always filter cycle; program_code is a Latin code that differs by accreditation \
@@ -54,8 +55,9 @@ prerequisites is text, NULL if there are none; only_years 4 (or 3) means mandato
 elective in the others; for a three-year student the mandatory courses of semesters 7 \
 and 8 are elective too, except 'Дипломска работа'; odd semesters are winter, even are \
 summer. When a student lists the courses they passed, use this view; look their \
-abbreviations up in courses.abbreviation ('СП' is 'Структурно програмирање'), and \
-the first year is semesters 1 and 2. What they can \
+abbreviations up in courses.abbreviation ('СП' is 'Структурно програмирање'). A \
+passed year is both its semesters, so for 'all of first year' leave out \
+study_year = 1, not semester = 1. What they can \
 take: select course, semester, kind and prerequisites of every course they have not \
 passed in the semesters asked about, without filtering on prerequisites, because the \
 texts often use a course's old name (course_names has them); then read each text and \
