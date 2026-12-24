@@ -19,7 +19,7 @@ type ClientKind = Literal[
     "unknown",
 ]
 
-# Substrings of a client's name or User-Agent, the first match wins.
+# Substrings of a client's name or User-Agent. The first token found in either wins.
 _TOKENS: tuple[tuple[str, ClientKind], ...] = (
     ("finki-hub-chat-bot", "chat-bot"),
     ("finki-hub-discord-bot", "discord-bot"),
@@ -48,10 +48,9 @@ def classify_client(name: str | None, user_agent: str | None) -> ClientKind:
     Both values are client-supplied text, so neither is ever sent to analytics.
     """
     candidates = [value.strip().lower() for value in (name, user_agent) if value]
-    for value in candidates:
-        for token, kind in _TOKENS:
-            if token in value:
-                return kind
+    for token, kind in _TOKENS:
+        if any(token in value for value in candidates):
+            return kind
     if name is not None and name.strip().lower() == _PYTHON_SDK_NAME:
         return "python-sdk"
     return "other" if any(candidates) else "unknown"

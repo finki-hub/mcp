@@ -1,5 +1,7 @@
 import asyncio
 from collections.abc import Awaitable
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
@@ -8,7 +10,11 @@ from mcp.server import MCPServer
 from mcp.types import Implementation
 
 from app.utils import analytics
-from app.utils.client_kind import classify_client, client_kind_middleware
+from app.utils.client_kind import (
+    classify_client,
+    client_kind_middleware,
+    current_client_kind,
+)
 from app.utils.settings import Settings
 
 
@@ -57,8 +63,9 @@ def test_tool_error_has_no_message_or_traceback(client: Mock) -> None:
     except ValueError as exc:
         analytics.capture_exception(exc, properties={"tool": "lookup"})
 
-    (event,) = client.capture.call_args.args
-    properties = client.capture.call_args.kwargs["properties"]
+    tool_error = client.capture.call_args_list[0]
+    (event,) = tool_error.args
+    properties = tool_error.kwargs["properties"]
     assert event == "tool_error"
     assert properties["error_type"] == "ValueError"
     assert properties["tool"] == "lookup"
@@ -73,9 +80,28 @@ def test_tool_error_keeps_upstream_status_code(client: Mock) -> None:
 
     analytics.capture_exception(exc)
 
-    properties = client.capture.call_args.kwargs["properties"]
+    properties = client.capture.call_args_list[0].kwargs["properties"]
     assert properties["status_code"] == 503
     assert "secret" not in str(properties)
+
+
+@pytest.mark.parametrize("failing", ["tool_error", "$exception"])
+def test_tool_error_and_exception_fail_independently(
+    client: Mock,
+    failing: str,
+) -> None:
+    sent: list[str] = []
+
+    def capture(event: str, **_: object) -> None:
+        if event == failing:
+            raise RuntimeError("capture failed")
+        sent.append(event)
+
+    client.capture.side_effect = capture
+
+    analytics.capture_exception(ValueError("x"))
+
+    assert sent == [event for event in ("tool_error", "$exception") if event != failing]
 
 
 def test_every_event_is_personless(client: Mock) -> None:
@@ -160,6 +186,7 @@ def test_exception_has_type_and_locations_only(client: Mock) -> None:
     (exception,) = properties["$exception_list"]
     assert exception["type"] == "ValueError"
     assert exception["value"] == "Redacted"
+    assert exception["mechanism"] == {"handled": True, "synthetic": False}
     frames = exception["stacktrace"]["frames"]
     assert frames[0]["filename"] == "app/utils/analytics.py"
     assert frames[0]["in_app"] is True
@@ -182,6 +209,7 @@ async def _run[R](result: Awaitable[R]) -> R:
     [
         ("finki-hub-discord-bot", "node", "discord-bot"),
         ("mcp", "finki-hub-chat-bot", "chat-bot"),
+        ("claude-ai", "finki-hub-chat-bot", "chat-bot"),
         ("claude-ai", None, "claude"),
         ("openai-mcp", None, "chatgpt"),
         ("cursor-vscode", None, "cursor"),
@@ -218,3 +246,19 @@ def test_tool_events_carry_the_kind_of_the_calling_client(client: Mock) -> None:
     properties = client.capture.call_args.kwargs["properties"]
     assert properties["tool"] == "ping"
     assert properties["client_kind"] == "discord-bot"
+
+
+def test_middleware_reads_the_user_agent_of_the_request() -> None:
+    ctx = SimpleNamespace(
+        session=SimpleNamespace(client_params=None),
+        request=SimpleNamespace(headers={"user-agent": "finki-hub-chat-bot/1.0"}),
+    )
+    seen: list[str] = []
+
+    async def call_next(_: object) -> None:
+        seen.append(current_client_kind())
+
+    asyncio.run(_run(client_kind_middleware(cast("Any", ctx), call_next)))
+
+    assert seen == ["chat-bot"]
+    assert current_client_kind() == "unknown"

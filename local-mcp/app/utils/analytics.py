@@ -187,7 +187,11 @@ def _exception_properties(exc: BaseException, tool: object) -> dict[str, object]
                 "in_app": in_app,
             },
         )
-    exception: dict[str, object] = {"type": exception_type, "value": "Redacted"}
+    exception: dict[str, object] = {
+        "type": exception_type,
+        "value": "Redacted",
+        "mechanism": {"handled": True, "synthetic": False},
+    }
     if frames:
         exception["stacktrace"] = {"type": "raw", "frames": frames}
     return {
@@ -220,6 +224,11 @@ def capture_exception(
         event_properties.update(properties)
 
     try:
+        _send("tool_error", event_properties)
+    except Exception:
+        logger.exception("Failed to capture PostHog tool error")
+
+    try:
         _send(
             "$exception",
             {
@@ -227,7 +236,6 @@ def capture_exception(
                 **_exception_properties(exc, event_properties.get("tool")),
             },
         )
-        _send("tool_error", event_properties)
     except Exception:
         logger.exception("Failed to capture PostHog exception")
 
