@@ -56,8 +56,8 @@ elective in the others; for a three-year student the mandatory courses of semest
 and 8 are elective too, except 'Дипломска работа'; odd semesters are winter, even are \
 summer. When a student lists the courses they passed, use this view; look their \
 abbreviations up in courses.abbreviation ('СП' is 'Структурно програмирање'). A \
-passed year is both its semesters, so for 'all of first year' leave out \
-study_year = 1, not semester = 1. What they can \
+passed year is both its semesters: for 'all of first year' filter study_year IS \
+DISTINCT FROM 1 (some rows have no semester). What they can \
 take: select course, semester, kind and prerequisites of every course they have not \
 passed in the semesters asked about, without filtering on prerequisites, because the \
 texts often use a course's old name (course_names has them); then read each text and \
