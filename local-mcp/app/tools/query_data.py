@@ -53,7 +53,9 @@ abbreviation like 'КН' filter on the full name (program ILIKE '%Компјут
 prerequisites is text, NULL if there are none; only_years 4 (or 3) means mandatory only in the four-year (three-year) variant and \
 elective in the others; for a three-year student the mandatory courses of semesters 7 \
 and 8 are elective too, except 'Дипломска работа'; odd semesters are winter, even are \
-summer. When a student lists the courses they passed, use this view. What they can \
+summer. When a student lists the courses they passed, use this view; look their \
+abbreviations up in courses.abbreviation ('СП' is 'Структурно програмирање'), and \
+the first year is semesters 1 and 2. What they can \
 take: select course, semester, kind and prerequisites of every course they have not \
 passed in the semesters asked about, without filtering on prerequisites, because the \
 texts often use a course's old name (course_names has them); then read each text and \
