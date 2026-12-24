@@ -111,6 +111,8 @@ def list_exams(
     limit: int = DEFAULT_EXAM_LIMIT,
     offset: int = 0,
 ) -> ExamPage:
+    if date_from is not None and date_to is not None and date_from > date_to:
+        return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
     matched: str | None = None
     course_id: int | None = None
     if course and course.strip():
@@ -171,10 +173,11 @@ def list_exams(
         newest = max(latest, key=lambda name: (latest[name], name))
         exams = [exam for exam in exams if exam.session == newest]
 
-    # Upcoming exams the soonest first, across sessions.
+    # Upcoming exams and those of given days by date, across sessions.
+    by_date = upcoming or date_from is not None or date_to is not None
     ordered = (
         sorted(exams, key=lambda exam: (exam.date or "", exam.starts or "", exam.title))
-        if upcoming
+        if by_date
         else _ordered(exams, latest)
     )
     page = paginate(ordered, limit=limit, offset=offset)
