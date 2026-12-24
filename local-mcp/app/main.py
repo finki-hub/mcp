@@ -37,6 +37,7 @@ from app.schemas.payment import PaymentList
 from app.schemas.query_data import QueryResult
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.schedule import Schedule
+from app.schemas.service_status import ServiceStatusList
 from app.schemas.session import ExamSessionPage
 from app.schemas.staff import (
     StaffMatch,
@@ -72,6 +73,7 @@ from app.tools.payment import list_payments
 from app.tools.query_data import MAX_ROWS, TIMEOUT_SECONDS, VIEWS, query_data
 from app.tools.room import DEFAULT_ROOM_LIMIT, get_room_data, list_rooms
 from app.tools.schedule import schedule
+from app.tools.service_status import list_service_status
 from app.tools.session import DEFAULT_SESSION_LIMIT, list_exam_session_schedules
 from app.tools.staff import list_staff
 from app.tools.staff_details import get_staff
@@ -1396,6 +1398,29 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
     ) -> PaymentList:
         return await anyio.to_thread.run_sync(lambda: list_payments(query))
+
+    @mcp.tool(
+        name="list_service_status",
+        description=(
+            "Кои сервиси на ФИНКИ и УКИМ работат во моментов: Courses, iKnow, CAS, "
+            "е-Документи, Молби, Дипломски, електронски наплати, Испити, GitLab, "
+            "BigBlueButton, MRBS и други. Користи ја секогаш кога некој сервис не "
+            "работи, не се отвора или студентот прашува дали е паднат. Се проверува "
+            "секоја минута само дали страницата одговара, не дали најавата или некоја "
+            "функција работи: ако сервисот одговара, проблемот може да е кај "
+            "студентот или во најавата."
+        ),
+        annotations=ToolAnnotations(
+            title="Статус на сервисите",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_service_status")
+    async def list_service_status_tool() -> ServiceStatusList:
+        return await anyio.to_thread.run_sync(list_service_status)
 
     @mcp.tool(
         name="get_course",

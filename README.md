@@ -48,6 +48,7 @@ Server runs on `http://localhost:8808`
 - List exams from the exam session schedules (`list_exams`: date, time and rooms, or by arrangement; by course or abbreviation across sessions, by session, or only upcoming; without filters, the newest session)
 - List the internships advertised at FINKI in the last 18 months, by technology (`list_internships`)
 - List FINKI's current partners (companies, startups, public institutions, NGOs) by tier or name (`list_partners`)
+- Tell which FINKI and UKIM services answer now, from the public Uptime Kuma page (`list_service_status`)
 - Read the academic calendar of each cycle: teaching periods, colloquium weeks, exam sessions and non-working days, with their first and last days (`academic_calendar`)
 - Get a staff member with what is asked for (`get_staff`: profile, plus `teaching`, `schedule`, `theses` counts and recent mentorships, `programs` they coordinate)
 - Fuzzy query matching support

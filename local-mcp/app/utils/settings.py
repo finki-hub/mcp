@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     TIMETABLES_API_URL: str = "https://timetables-api.finki-hub.com"
     RECORDINGS_URL: str = "https://recordings.finki-hub.com"
     PAYMENTS_URL: str = "https://payments.finki-hub.com"
+    STATUS_URL: str = "https://status.finki-hub.com"
     FINKI_ANNOUNCEMENTS_API_URL: str = (
         "https://finki.ukim.mk/wp-json/wp/v2/announcement"
     )
