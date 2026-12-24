@@ -179,6 +179,15 @@ class AccreditationMatch(PrunedModel):
         ),
         examples=["КН, СИИС (4 г.)"],
     )
+    mandatory_in: str | None = Field(
+        None,
+        description=(
+            "Програми каде предметот е задолжителен, кога се бараат изборни "
+            "предмети без програма; наведи ги кога предметот го претставуваш "
+            "како изборен"
+        ),
+        examples=["КН, СИИС, ПИТ"],
+    )
     semester: int | None = Field(
         None,
         description=(

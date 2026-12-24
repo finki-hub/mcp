@@ -226,6 +226,16 @@ def _programs_summary(offered: dict[str, str]) -> str | None:
     return summary or None
 
 
+def _mandatory_programs(offered: dict[str, str]) -> str | None:
+    return _programs_summary(
+        {
+            program: status
+            for program, status in offered.items()
+            if _base_status(status) == CourseStatus.MANDATORY
+        }
+    )
+
+
 # A program that has the course in another semester says so in its status:
 # "задолжителен (сем. 1)".
 _PROGRAM_SEMESTER_RE = re.compile(r"\(сем\. (\d)\)")
@@ -283,9 +293,12 @@ def _evaluate_accreditation(
         # The course's dates are those of its usual semester.
         active = is_open(study_window(int(year), semester))
     programs = None
+    mandatory_in = None
     if filters.program is None and offered_match is not None:
         programs = _programs_summary(offered_match)
         offered_match = None
+        if filters.status == CourseStatus.ELECTIVE:
+            mandatory_in = _mandatory_programs(accreditation.offered_in or {})
     if filters.credits is not None and accreditation.credits != filters.credits:
         matched = False
     if not _matches_prerequisite(accreditation, filters):
@@ -299,6 +312,7 @@ def _evaluate_accreditation(
     return AccreditationMatch(
         offered_in=offered_match,
         programs=programs,
+        mandatory_in=mandatory_in,
         semester=semester if filters.semester is None else None,
         prerequisite=accreditation.prerequisite or _NO_PREREQUISITE,
         active=False if active is False else None,
