@@ -11,7 +11,14 @@ _INDEX = {
     },
     "creditPrices": [
         {"id": "state", "label": "Државна квота", "price": 205},
-        {"id": "masters", "label": "Двогодишни магистерски", "price": 1281.25},
+        {
+            "id": "masters",
+            "label": "Двогодишни магистерски",
+            "price": 1281.25,
+            "credits": 30,
+            "amount": "38438,00",
+            "url": "https://payments.finki-hub.com/participation/?choice=masters",
+        },
     ],
     "defaults": {
         "payeeName": "Трезор на Министерството за финансии",
@@ -118,6 +125,36 @@ def test_per_item_fees_and_the_municipality_account() -> None:
     assert fee.budget_account is not None
     assert "840XXX03161" in fee.budget_account
     assert fee.programme == "00"
+
+
+def test_participation_has_the_masters_prices(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fee = {
+        "id": "participation",
+        "title": "Партиципација",
+        "account": "finki",
+        "revenueCode": "723012",
+        "amount": None,
+        "creditCalculator": True,
+        "description": "Партиципација",
+        "url": "https://payments.finki-hub.com/participation/",
+    }
+    presets = [*_INDEX["presets"], fee]
+    monkeypatch.setattr(
+        payment_tools, "get_payments", lambda: {**_INDEX, "presets": presets}
+    )
+    [participation] = list_payments("партиципација магистерски").payments
+
+    assert participation.variants is not None
+    [masters] = participation.variants
+    assert masters.label == "Партиципација: Двогодишни магистерски"
+    assert masters.amount == 38438
+    assert masters.url == (
+        "https://payments.finki-hub.com/participation/?choice=masters"
+    )
+    # The kind of study alone asks for every fee.
+    assert len(list_payments("магистерски").payments) == len(presets)
 
 
 def test_every_word_of_the_query_must_match() -> None:
