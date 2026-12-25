@@ -1,4 +1,4 @@
-from app.schemas.payment import Payment, PaymentList, PaymentVariant
+from app.schemas.payment import CreditPrice, Payment, PaymentList, PaymentVariant
 from app.utils.http_client import get_payments
 
 # The fees students pay to FINKI and UKIM, from the payment orders site
@@ -69,6 +69,21 @@ def _semester_prices(preset: dict, index: dict) -> list[PaymentVariant]:
     ]
 
 
+def _credit_options(preset: dict, index: dict) -> list[CreditPrice]:
+    """The kinds of study whose participation depends on the credits."""
+    if not preset.get("creditCalculator"):
+        return []
+    return [
+        CreditPrice(
+            label=price["label"],
+            price=price["price"],
+            url=f"{preset['url']}?choice={price['id']}",
+        )
+        for price in index.get("creditPrices") or []
+        if not price.get("credits")
+    ]
+
+
 def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
     per_item = preset.get("perItem")
     return Payment(
@@ -90,6 +105,7 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
         ]
         + _semester_prices(preset, index)
         or None,
+        credit_options=_credit_options(preset, index) or None,
         when=_WHEN.get(preset.get("perSemester", "")),
         description=preset.get("description"),
         budget_account=_account(preset, index.get("accounts") or {}),

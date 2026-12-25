@@ -155,6 +155,14 @@ def test_participation_has_the_masters_prices(
     assert masters.url == (
         "https://payments.finki-hub.com/participation/?choice=masters"
     )
+    # The others depend on the credits.
+    assert participation.credit_options is not None
+    [state] = participation.credit_options
+    assert (state.label, state.price, state.url) == (
+        "Државна квота",
+        205,
+        "https://payments.finki-hub.com/participation/?choice=state",
+    )
     # The kind of study alone asks for every fee.
     assert len(list_payments("магистерски").payments) == len(presets)
 
