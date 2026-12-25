@@ -6,6 +6,7 @@ from app.schemas.exam import ExamRoom
 from app.tools import exam as exam_tools
 from app.tools.directus_lookup import Found
 from app.tools.exam import list_exams
+from app.utils.http_client import EXAMS_CACHE_TTL
 
 _COURSE_IDS = {"Дискретна математика": 57, "Калкулус 2": 58, "Педагогија": 59}
 _JANUARY = "2025/2026 Јануари"
@@ -62,8 +63,9 @@ _ROWS = [
 def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     seen: list[dict] = []
 
-    def fake_items(collection: str, params: dict) -> list[dict]:
+    def fake_items(collection: str, params: dict, *, ttl: int) -> list[dict]:
         assert collection == "exams"
+        assert ttl == EXAMS_CACHE_TTL
         seen.append(params)
         return _ROWS
 
@@ -93,6 +95,22 @@ def test_without_filters_lists_the_newest_session_by_date_and_time(
     ]
     assert page.items[-1].by_arrangement is True
     assert page.items[1].courses is None
+
+
+def test_an_exam_with_a_day_but_no_time_says_so_and_comes_last_that_day(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    unplaced = _row(_COLLOQUIUM, "Калкулус 2", "2026-11-14")
+    monkeypatch.setattr(
+        exam_tools, "get_directus_items", lambda *_args, **_kwargs: [unplaced, *_ROWS]
+    )
+    for page in (list_exams(), list_exams(date_from=date(2026, 11, 14))):
+        assert [(e.title, e.starts, e.note is not None) for e in page.items[:3]] == [
+            ("Дискретна математика", "08:00", False),
+            ("Интернационални студенти", "13:00", False),
+            ("Калкулус 2", None, True),
+        ]
+        assert all(e.note is None for e in page.items[3:])
 
 
 def test_a_course_lists_its_exams_in_every_session_newest_first(

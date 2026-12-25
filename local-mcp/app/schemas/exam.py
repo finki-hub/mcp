@@ -59,6 +59,13 @@ class Exam(PrunedModel):
         description="Испит по договор со наставникот, без термин во распоредот",
         examples=[False],
     )
+    note: str | None = Field(
+        None,
+        description=(
+            "Напомена кога испитот има датум, но времето и просторијата не се "
+            "објавени; кажи му го тоа на корисникот"
+        ),
+    )
 
 
 class ExamPage(ListPage[Exam]):
