@@ -12,6 +12,12 @@ class PaymentVariant(PrunedModel):
     )
 
 
+class CreditPrice(PrunedModel):
+    label: str = Field(..., description="Вид на студии", examples=["Државна квота"])
+    price: int | float = Field(..., description="Денари по кредит")
+    url: str = Field(..., description="Уплатницата; се додава `&credits=30`")
+
+
 class Payment(PrunedModel):
     title: str = Field(..., description="Уплата", examples=["ИКСА"])
     group: str | None = Field(
@@ -28,6 +34,9 @@ class Payment(PrunedModel):
     )
     variants: list[PaymentVariant] | None = Field(
         None, description="Варијанти со свој износ и цел на дознаката"
+    )
+    credit_options: list[CreditPrice] | None = Field(
+        None, description="Видови студии каде износот зависи од бројот на кредити"
     )
     when: str | None = Field(None, description="Кога се плаќа при запишување семестар")
     description: str | None = Field(None, description="Цел на дознаката")
