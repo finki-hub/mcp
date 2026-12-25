@@ -50,6 +50,25 @@ def _purpose_code(preset: dict) -> str | None:
     return preset["purposeCode"] or _NO_PURPOSE_CODE
 
 
+def _semester_prices(preset: dict, index: dict) -> list[PaymentVariant]:
+    """Participation that costs the same every semester, as for master's studies.
+
+    The label starts with the fee, since the kind of study alone does not name it.
+    """
+    if not preset.get("creditCalculator"):
+        return []
+    return [
+        PaymentVariant(
+            label=f"{preset['title']}: {price['label']}",
+            amount=_denars(price.get("amount")),
+            description=preset.get("description"),
+            url=price["url"],
+        )
+        for price in index.get("creditPrices") or []
+        if price.get("url")
+    ]
+
+
 def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
     per_item = preset.get("perItem")
     return Payment(
@@ -69,6 +88,7 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
             )
             for choice in preset.get("choices") or []
         ]
+        + _semester_prices(preset, index)
         or None,
         when=_WHEN.get(preset.get("perSemester", "")),
         description=preset.get("description"),
@@ -80,9 +100,10 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
     )
 
 
-def _matches(preset: dict, words: list[str]) -> bool:
+def _matches(preset: dict, index: dict, words: list[str]) -> bool:
     texts = [preset["title"], preset.get("description") or ""]
     texts += [choice["label"] for choice in preset.get("choices") or []]
+    texts += [variant.label for variant in _semester_prices(preset, index)]
     text = " ".join(texts).casefold()
     return all(word in text for word in words)
 
@@ -93,7 +114,7 @@ def list_payments(query: str | None = None) -> PaymentList:
     presets = [p for p in index["presets"] if isinstance(p, dict)]
     groups = {group["id"]: group["title"] for group in index.get("groups") or []}
     words = [w for w in (query or "").casefold().split() if len(w) >= _MIN_WORD]
-    found = [p for p in presets if _matches(p, words)] if words else presets
+    found = [p for p in presets if _matches(p, index, words)] if words else presets
     defaults = index["defaults"]
     return PaymentList(
         payee=f"{defaults['payeeName']}, {defaults['payeeAccount']}",
