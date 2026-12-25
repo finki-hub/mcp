@@ -137,6 +137,7 @@ def test_participation_has_the_masters_prices(
         "revenueCode": "723012",
         "amount": None,
         "creditCalculator": True,
+        "perSemester": "every",
         "description": "Партиципација",
         "url": "https://payments.finki-hub.com/participation/",
     }
@@ -144,8 +145,9 @@ def test_participation_has_the_masters_prices(
     monkeypatch.setattr(
         payment_tools, "get_payments", lambda: {**_INDEX, "presets": presets}
     )
-    [participation] = list_payments("партиципација магистерски").payments
+    participation, *others = list_payments("партиципација магистерски").payments
 
+    assert [other.title for other in others] == ["ИКСА"]
     assert participation.variants is not None
     [masters] = participation.variants
     assert masters.label == "Партиципација: Двогодишни магистерски"

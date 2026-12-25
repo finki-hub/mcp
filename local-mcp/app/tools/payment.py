@@ -115,14 +115,14 @@ def _matches(preset: dict, index: dict, words: list[str]) -> bool:
 def list_payments(query: str | None = None) -> PaymentList:
     """The fees, all or those whose name or variants contain the query's words.
 
-    A semester's fees are paid together, so finding one brings the others after it.
+    A semester's fees are paid together, so finding only such fees brings the others after them.
     """
     index = get_payments()
     presets = [p for p in index["presets"] if isinstance(p, dict)]
     groups = {group["id"]: group["title"] for group in index.get("groups") or []}
     words = [w for w in (query or "").casefold().split() if len(w) >= _MIN_WORD]
     found = [p for p in presets if _matches(p, index, words)] if words else presets
-    if any(p.get("perSemester") for p in found):
+    if found and all(p.get("perSemester") for p in found):
         found = found + [p for p in presets if p.get("perSemester") and p not in found]
     defaults = index["defaults"]
     return PaymentList(
