@@ -24,6 +24,8 @@ from app.utils.settings import Settings
 logger = logging.getLogger(__name__)
 
 _CACHE_TTL = 3600  # 1 hour in seconds
+# The exams change during the day and are announced to students at once.
+EXAMS_CACHE_TTL: Final = 600
 _RETRY_DELAY: Final = 60
 _STREAM_CHUNK_SIZE: Final = 65536
 _STREAM_BYTE_LIMIT: Final = 16 * 1024 * 1024
@@ -43,7 +45,8 @@ class _JsonCache[JsonDocument]:
     restart during an outage still has it.
     """
 
-    def __init__(self, filename: str, base_url: str) -> None:
+    def __init__(self, filename: str, base_url: str, *, ttl: int = _CACHE_TTL) -> None:
+        self._ttl = ttl
         self._filename = filename
         self._base_url = base_url
         self._data: JsonDocument | None = None
@@ -51,7 +54,7 @@ class _JsonCache[JsonDocument]:
 
     def get(self) -> JsonDocument:
         now = time.monotonic()
-        if self._data is not None and (now - self._timestamp) < _CACHE_TTL:
+        if self._data is not None and (now - self._timestamp) < self._ttl:
             return self._data
 
         url = f"{self._base_url.rstrip('/')}/{self._filename}"
@@ -68,7 +71,7 @@ class _JsonCache[JsonDocument]:
                 self._data = self._read_saved()
             if self._data is None:
                 raise
-            self._timestamp = now - _CACHE_TTL + _RETRY_DELAY
+            self._timestamp = now - self._ttl + _RETRY_DELAY
 
         return self._data
 
@@ -387,6 +390,7 @@ _courses_cache = _JsonCache[list[dict]](
 _exam_sessions_cache = _JsonCache[list[dict]](
     "exam-sessions",
     base_url=_settings.DIRECTUS_URL,
+    ttl=EXAMS_CACHE_TTL,
 )
 _timetables_cache = _JsonCache[list[dict]](
     "timetables",
@@ -511,7 +515,7 @@ def get_exam_sessions() -> dict[str, str]:
     """
     Fetch each exam session's stable link path on Directus, such as
     /exam-sessions/2025-2026-juni, returning a cached copy if it is less
-    than one hour old.
+    than ten minutes old.
     """
     return {row["name"]: row["link"] for row in _exam_sessions_cache.get()}
 
@@ -529,15 +533,19 @@ def get_anto_quotes() -> list[str]:
 _directus_item_caches: dict[str, _JsonCache[dict[str, list[dict]]]] = {}
 
 
-def get_directus_items(collection: str, params: dict[str, str | int]) -> list[dict]:
+def get_directus_items(
+    collection: str, params: dict[str, str | int], *, ttl: int = _CACHE_TTL
+) -> list[dict]:
     """
     Read the items of a public Directus collection, returning a cached copy
-    of the same query if it is less than one hour old.
+    of the same query if it is less than `ttl` seconds old (an hour).
     """
     filename = f"items/{collection}?{urllib.parse.urlencode(sorted(params.items()))}"
     cache = _directus_item_caches.setdefault(
         filename,
-        _JsonCache[dict[str, list[dict]]](filename, base_url=_settings.DIRECTUS_URL),
+        _JsonCache[dict[str, list[dict]]](
+            filename, base_url=_settings.DIRECTUS_URL, ttl=ttl
+        ),
     )
     return cache.get()["data"]
 

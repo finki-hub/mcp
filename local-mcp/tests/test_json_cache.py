@@ -65,3 +65,28 @@ def test_a_failed_refresh_waits_before_asking_again(
     cache.get()
 
     assert len(calls) == 2
+
+
+def test_a_cache_with_its_own_ttl_refreshes_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(http_client._settings, "SNAPSHOT_DIR", "")  # noqa: SLF001
+    clock = [0.0]
+    calls: list[str] = []
+
+    def up(url: str, **kwargs: object) -> httpx.Response:
+        calls.append(url)
+        return _up(url, **kwargs)
+
+    monkeypatch.setattr(http_client.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(http_client.httpx, "get", up)
+    cache = http_client._JsonCache[dict](  # noqa: SLF001
+        "items/exams", base_url="https://directus.test", ttl=600
+    )
+    cache.get()
+    clock[0] = 599
+    cache.get()
+    assert len(calls) == 1
+    clock[0] = 600
+    cache.get()
+    assert len(calls) == 2

@@ -4,16 +4,23 @@ from zoneinfo import ZoneInfo
 
 from app.schemas.exam import Exam, ExamPage, ExamRoom
 from app.tools.directus_lookup import find_course
-from app.utils.http_client import get_directus_items
+from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
 from app.utils.pagination import paginate
 from app.utils.query_matcher import normalized_words
 
 # The exams the Excel schedules of the exam sessions list, as Directus
 # imports them: one row per exam with its date, time and rooms, or held by
-# arrangement.
+# arrangement. An exam with a date but no time is one the faculty took out of
+# the schedule's table without giving it a new slot.
 
 DEFAULT_EXAM_LIMIT: Final = 30
 _SUGGESTED_SESSIONS: Final = 5
+# Sorts after every time of a day.
+_NO_TIME: Final = "99:99"
+_UNPLACED_NOTE: Final = (
+    "Распоредот го наведува на овој ден надвор од табелата: времето и "
+    "просторијата сè уште не се објавени, а и денот може да се промени"
+)
 
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
 _FIELDS: Final = (
@@ -49,6 +56,8 @@ def _exam(row: dict) -> Exam:
             if isinstance(link, dict) and isinstance(link.get("course"), dict)
         }
     )
+    arranged = bool(row.get("by_arrangement"))
+    unplaced = not arranged and bool(row.get("date")) and not row.get("starts")
     return Exam(
         session=row["session"]["name"],
         title=row["title"],
@@ -58,7 +67,8 @@ def _exam(row: dict) -> Exam:
         ends=row.get("ends"),
         rooms=row.get("rooms"),
         matched_rooms=_matched_rooms(row),
-        by_arrangement=bool(row.get("by_arrangement")),
+        by_arrangement=arranged,
+        note=_UNPLACED_NOTE if unplaced else None,
     )
 
 
@@ -88,7 +98,7 @@ def _ordered(exams: list[Exam], latest: dict[str, str]) -> list[Exam]:
         key=lambda exam: (
             exam.by_arrangement,
             exam.date or "",
-            exam.starts or "",
+            exam.starts or _NO_TIME,
             exam.title,
         ),
     )
@@ -129,7 +139,11 @@ def list_exams(
 
     # The whole collection (cached), so that the sessions are ordered by all
     # of their exams and not only by those of one course.
-    rows = get_directus_items("exams", {"fields": _FIELDS, "limit": -1, "sort": "id"})
+    rows = get_directus_items(
+        "exams",
+        {"fields": _FIELDS, "limit": -1, "sort": "id"},
+        ttl=EXAMS_CACHE_TTL,
+    )
     latest = _latest_dates(rows)
     if course_id is not None:
         rows = [row for row in rows if _links(row, course_id)]
@@ -176,7 +190,10 @@ def list_exams(
     # Upcoming exams and those of given days by date, across sessions.
     by_date = upcoming or date_from is not None or date_to is not None
     ordered = (
-        sorted(exams, key=lambda exam: (exam.date or "", exam.starts or "", exam.title))
+        sorted(
+            exams,
+            key=lambda exam: (exam.date or "", exam.starts or _NO_TIME, exam.title),
+        )
         if by_date
         else _ordered(exams, latest)
     )
