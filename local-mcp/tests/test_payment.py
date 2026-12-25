@@ -137,6 +137,7 @@ def test_participation_has_the_masters_prices(
         "revenueCode": "723012",
         "amount": None,
         "creditCalculator": True,
+        "perSemester": "every",
         "description": "Партиципација",
         "url": "https://payments.finki-hub.com/participation/",
     }
@@ -144,8 +145,9 @@ def test_participation_has_the_masters_prices(
     monkeypatch.setattr(
         payment_tools, "get_payments", lambda: {**_INDEX, "presets": presets}
     )
-    [participation] = list_payments("партиципација магистерски").payments
+    participation, *others = list_payments("партиципација магистерски").payments
 
+    assert [other.title for other in others] == ["ИКСА"]
     assert participation.variants is not None
     [masters] = participation.variants
     assert masters.label == "Партиципација: Двогодишни магистерски"
@@ -155,6 +157,27 @@ def test_participation_has_the_masters_prices(
     )
     # The kind of study alone asks for every fee.
     assert len(list_payments("магистерски").payments) == len(presets)
+
+
+def test_one_semester_fee_brings_the_others_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fee = {
+        "id": "e-ukim",
+        "title": "Е-УКИМ",
+        "account": "ukim",
+        "revenueCode": "723019",
+        "amount": "350,00",
+        "perSemester": "every",
+        "url": "https://payments.finki-hub.com/e-ukim/",
+    }
+    presets = [*_INDEX["presets"], fee]
+    monkeypatch.setattr(
+        payment_tools, "get_payments", lambda: {**_INDEX, "presets": presets}
+    )
+
+    assert [p.title for p in list_payments("е-уким").payments] == ["Е-УКИМ", "ИКСА"]
+    assert [p.title for p in list_payments("дупликат").payments] == ["Индекс"]
 
 
 def test_every_word_of_the_query_must_match() -> None:
