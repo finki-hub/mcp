@@ -65,6 +65,7 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
                 label=choice["label"],
                 amount=_denars(choice.get("amount")),
                 description=choice.get("description"),
+                url=choice.get("url"),
             )
             for choice in preset.get("choices") or []
         ]

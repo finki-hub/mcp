@@ -7,6 +7,9 @@ class PaymentVariant(PrunedModel):
     label: str = Field(..., description="Варијанта", examples=["Дупликат индекс"])
     amount: int | float | None = Field(None, description="Износ во денари")
     description: str | None = Field(None, description="Цел на дознаката")
+    url: str | None = Field(
+        None, description="Страница што ја пополнува уплатницата за варијантата"
+    )
 
 
 class Payment(PrunedModel):

@@ -45,6 +45,7 @@ _INDEX = {
                     "label": "Дупликат индекс",
                     "amount": "1.500,00",
                     "description": "Дупликат",
+                    "url": "https://payments.finki-hub.com/index/?choice=duplicate",
                 },
             ],
             "url": "https://payments.finki-hub.com/index/",
@@ -103,6 +104,9 @@ def test_a_variant_matches_and_keeps_its_own_amount() -> None:
     assert (index.variants[0].label, index.variants[0].amount) == (
         "Дупликат индекс",
         1500,
+    )
+    assert index.variants[0].url == (
+        "https://payments.finki-hub.com/index/?choice=duplicate"
     )
 
 
