@@ -103,9 +103,13 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
 def _matches(preset: dict, index: dict, words: list[str]) -> bool:
     texts = [preset["title"], preset.get("description") or ""]
     texts += [choice["label"] for choice in preset.get("choices") or []]
-    texts += [variant.label for variant in _semester_prices(preset, index)]
     text = " ".join(texts).casefold()
-    return all(word in text for word in words)
+    # The kind of study narrows participation down but does not ask for it alone.
+    labels = [variant.label for variant in _semester_prices(preset, index)]
+    studies = " ".join(labels).casefold()
+    return any(word in text for word in words) and all(
+        word in text or word in studies for word in words
+    )
 
 
 def list_payments(query: str | None = None) -> PaymentList:

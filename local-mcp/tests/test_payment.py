@@ -16,7 +16,7 @@ _INDEX = {
             "label": "Двогодишни магистерски",
             "price": 1281.25,
             "credits": 30,
-            "amount": 38438,
+            "amount": "38438,00",
             "url": "https://payments.finki-hub.com/participation/?choice=masters",
         },
     ],
@@ -153,6 +153,8 @@ def test_participation_has_the_masters_prices(
     assert masters.url == (
         "https://payments.finki-hub.com/participation/?choice=masters"
     )
+    # The kind of study alone asks for every fee.
+    assert len(list_payments("магистерски").payments) == len(presets)
 
 
 def test_every_word_of_the_query_must_match() -> None:
