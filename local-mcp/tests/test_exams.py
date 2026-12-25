@@ -148,6 +148,34 @@ def test_upcoming_lists_the_soonest_exams_first(calls: list[dict]) -> None:
     ]
 
 
+def test_dates_list_the_exams_of_those_days_in_any_session(calls: list[dict]) -> None:
+    page = list_exams(date_from=date(2026, 1, 22), date_to=date(2026, 11, 14))
+    assert [(e.title, e.date) for e in page.items] == [
+        ("Педагогија", "2026-01-22"),
+        ("Дискретна математика", "2026-11-14"),
+        ("Интернационални студенти", "2026-11-14"),
+    ]
+    page = list_exams(date_from=date(2026, 1, 23), date_to=date(2026, 1, 22))
+    assert page.total == 0
+    assert page.error is not None
+    page = list_exams(course="Педагогија", date_to=date(2026, 12, 31))
+    assert [e.date for e in page.items] == ["2026-01-22"]
+
+
+def test_a_session_without_exams_names_the_sessions_that_have_them(
+    calls: list[dict],
+) -> None:
+    page = list_exams(course="ДМ", session="2026/2027 Јануари")
+    assert page.total == 0
+    assert page.error == (
+        "Нема испити по „Дискретна математика“ во сесија „2026/2027 Јануари“"
+    )
+    assert page.suggestions == [_COLLOQUIUM, _JANUARY]
+    page = list_exams(session="2026/2027 Јануари")
+    assert page.error == "Нема испити во сесија „2026/2027 Јануари“"
+    assert page.suggestions == [_COLLOQUIUM, _JANUARY]
+
+
 def test_pages_the_list(calls: list[dict]) -> None:
     page = list_exams(limit=2)
     assert page.total == 4

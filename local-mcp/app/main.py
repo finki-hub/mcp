@@ -200,7 +200,10 @@ def make_app(settings: Settings) -> MCPServer:
             "кратенка, на пр. „АПС“) низ сите сесии, најновата прва; со `session` "
             "сесиите чие име ги содржи сите зборови (на пр. „Јануари“ ги дава "
             "сите јануарски, „2025/2026 Јануари“ само една); "
-            "со `upcoming` само идните. Без филтри го враќа распоредот на "
+            "со `upcoming` само идните. За прашање по датум или месец („на 16 "
+            "јануари“) користи `date_from` и `date_to`, не `session`: колоквиумите "
+            "не се во сесијата „Јануари“, а вторите зимски колоквиуми се токму во "
+            "јануари („Зимски - Втор Колоквиум“), пред јануарската сесија. Со `upcoming` или датуми испитите се по датум. Без филтри го враќа распоредот на "
             "најновата сесија. Сесиите со распоред во PDF немаат испити тука: "
             "нивниот распоред е во `list_exam_session_schedules`. `matched_rooms` "
             "ги дава просториите од базата (зграда, кат); за насоки до нив "
@@ -240,6 +243,20 @@ def make_app(settings: Settings) -> MCPServer:
             bool,
             Field(description="Само испитите од денес наваму, без тие по договор."),
         ] = False,
+        date_from: Annotated[
+            date | None,
+            Field(
+                description="Прв ден (YYYY-MM-DD), вклучително; без тие по договор.",
+                examples=["2027-01-16"],
+            ),
+        ] = None,
+        date_to: Annotated[
+            date | None,
+            Field(
+                description="Последен ден (YYYY-MM-DD), вклучително; без тие по договор.",
+                examples=["2027-01-16"],
+            ),
+        ] = None,
         limit: Annotated[
             int,
             Field(description="Максимален број на резултати.", ge=1, le=200),
@@ -251,6 +268,8 @@ def make_app(settings: Settings) -> MCPServer:
                 course=course,
                 session=session,
                 upcoming=upcoming,
+                date_from=date_from,
+                date_to=date_to,
                 limit=limit,
                 offset=offset,
             )
@@ -1217,7 +1236,7 @@ def make_app(settings: Settings) -> MCPServer:
             "за минат период постави `date_from` (и `date_to`). Користи го за "
             "прашања како кога почнува или завршува семестарот или сесијата, кога "
             "бил уписот, дали е некој ден неработен и колку недели настава остануваат. "
-            "list_exams ги дава само деновите на поединечните испити во една сесија, "
+            "list_exams ги дава само деновите на поединечните испити, "
             "не почетокот и крајот на сесијата."
         ),
         annotations=ToolAnnotations(

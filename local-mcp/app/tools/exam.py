@@ -13,6 +13,7 @@ from app.utils.query_matcher import normalized_words
 # arrangement.
 
 DEFAULT_EXAM_LIMIT: Final = 30
+_SUGGESTED_SESSIONS: Final = 5
 
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
 _FIELDS: Final = (
@@ -104,10 +105,14 @@ def list_exams(
     course: str | None = None,
     session: str | None = None,
     upcoming: bool = False,
+    date_from: date | None = None,
+    date_to: date | None = None,
     today: date | None = None,
     limit: int = DEFAULT_EXAM_LIMIT,
     offset: int = 0,
 ) -> ExamPage:
+    if date_from is not None and date_to is not None and date_from > date_to:
+        return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
     matched: str | None = None
     course_id: int | None = None
     if course and course.strip():
@@ -132,7 +137,10 @@ def list_exams(
     exams = [_exam(row) for row in rows]
     # Every word of `session` in a word of the session's name, in any order.
     wanted_session = normalized_words(session) if session else []
+    missing: str | None = None
+    held_in: list[str] | None = None
     if wanted_session:
+        sessions = {exam.session for exam in exams}
         exams = [
             exam
             for exam in exams
@@ -141,18 +149,35 @@ def list_exams(
                 for word in wanted_session
             )
         ]
+        if not exams:
+            of_course = f" по „{matched}“" if matched else ""
+            missing = f"Нема испити{of_course} во сесија „{session}“"
+            held_in = sorted(
+                sessions, key=lambda name: (latest[name], name), reverse=True
+            )[:_SUGGESTED_SESSIONS]
+    if date_from is not None:
+        exams = [e for e in exams if e.date and e.date >= date_from.isoformat()]
+    if date_to is not None:
+        exams = [e for e in exams if e.date and e.date <= date_to.isoformat()]
     if upcoming:
         start = (today or datetime.now(_SKOPJE).date()).isoformat()
         exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
-    elif matched is None and not wanted_session and latest:
-        # Without a course or a session, the newest session's schedule.
+    elif (
+        matched is None
+        and not wanted_session
+        and date_from is None
+        and date_to is None
+        and latest
+    ):
+        # Without a course, a session or dates, the newest session's schedule.
         newest = max(latest, key=lambda name: (latest[name], name))
         exams = [exam for exam in exams if exam.session == newest]
 
-    # Upcoming exams the soonest first, across sessions.
+    # Upcoming exams and those of given days by date, across sessions.
+    by_date = upcoming or date_from is not None or date_to is not None
     ordered = (
         sorted(exams, key=lambda exam: (exam.date or "", exam.starts or "", exam.title))
-        if upcoming
+        if by_date
         else _ordered(exams, latest)
     )
     page = paginate(ordered, limit=limit, offset=offset)
@@ -162,4 +187,6 @@ def list_exams(
         note=page.note,
         items=page.items,
         course=matched,
+        error=missing,
+        suggestions=held_in,
     )

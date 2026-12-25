@@ -45,7 +45,7 @@ Server runs on `http://localhost:8808`
 - Search theses by student (name or index), committee member and role, year and title (`find_theses`: bachelor's and master's, newest first); `get_diploma`/`get_master` give one thesis in full
 - Ranked statistics in one call (`stats`: `top_courses` by enrollment in an academic year, `theses_per_year` overall or for one mentor, `top_mentors`, `teaching_load` in the current timetable)
 - Get the dean's office (dean and vice deans) or the faculty student assembly (ФСС) of the current or a past term (`get_leadership`)
-- List exams from the exam session schedules (`list_exams`: date, time and rooms, or by arrangement; by course or abbreviation across sessions, by session, or only upcoming; without filters, the newest session)
+- List exams from the exam session schedules (`list_exams`: date, time and rooms, or by arrangement; by course or abbreviation across sessions, by session, by dates, or only upcoming; without filters, the newest session)
 - List the internships advertised at FINKI in the last 18 months, by technology (`list_internships`)
 - List FINKI's current partners (companies, startups, public institutions, NGOs) by tier or name (`list_partners`)
 - Tell which FINKI and UKIM services answer now, from the public Uptime Kuma page (`list_service_status`)
