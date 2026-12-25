@@ -157,6 +157,27 @@ def test_participation_has_the_masters_prices(
     assert len(list_payments("магистерски").payments) == len(presets)
 
 
+def test_one_semester_fee_brings_the_others_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fee = {
+        "id": "e-ukim",
+        "title": "Е-УКИМ",
+        "account": "ukim",
+        "revenueCode": "723019",
+        "amount": "350,00",
+        "perSemester": "every",
+        "url": "https://payments.finki-hub.com/e-ukim/",
+    }
+    presets = [*_INDEX["presets"], fee]
+    monkeypatch.setattr(
+        payment_tools, "get_payments", lambda: {**_INDEX, "presets": presets}
+    )
+
+    assert [p.title for p in list_payments("е-уким").payments] == ["Е-УКИМ", "ИКСА"]
+    assert [p.title for p in list_payments("дупликат").payments] == ["Индекс"]
+
+
 def test_every_word_of_the_query_must_match() -> None:
     [index] = list_payments("дупликат на индекс").payments
 
