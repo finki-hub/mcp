@@ -147,7 +147,7 @@ def _save(user: str, fetched_at: datetime, slots: list[ConsultationSlot]) -> Non
         return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".tmp")
+        partial = path.with_suffix(f".{threading.get_ident()}.tmp")
         partial.write_text(
             json.dumps(
                 {
