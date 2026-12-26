@@ -89,6 +89,70 @@ def _taken(record: dict, busy: list[Period]) -> str:
     return f"{_label(record)} (зафатена {periods})"
 
 
+def _free_periods(
+    busy: list[Period], window: Period, *, whole_day: bool
+) -> list[Period]:
+    """When a room is free: any part of a whole day, or all of the asked hours."""
+    gaps = _gaps(busy, *window)
+    if not whole_day:
+        return gaps if gaps == [window] else []
+    return [
+        (begins, stops)
+        for begins, stops in gaps
+        if _minutes(stops) - _minutes(begins) >= _MIN_PERIOD_MINUTES
+    ]
+
+
+class _Checked:
+    """The rooms sorted by what is known about them on the day."""
+
+    def __init__(self) -> None:
+        self.free: list[tuple[dict, list[Period]]] = []
+        self.taken: list[str] = []
+        self.unlisted: list[str] = []
+        self.unread: list[str] = []
+
+    def add(
+        self,
+        record: dict,
+        classes: list[Period],
+        bookings: list[Period] | None,
+        window: Period,
+        *,
+        whole_day: bool,
+        readable: bool,
+    ) -> None:
+        busy = classes + (bookings or [])
+        periods = _free_periods(busy, window, whole_day=whole_day)
+        if bookings is not None and periods:
+            self.free.append((record, periods))
+        # A class alone is enough to know that a room is taken.
+        elif not periods:
+            self.taken.append(_taken(record, busy))
+        elif readable:
+            self.unlisted.append(_label(record))
+        else:
+            self.unread.append(_label(record))
+
+    def notes(self, *, named: bool) -> list[str]:
+        notes = []
+        if self.unread:
+            notes.append(
+                f"MRBS ({MRBS_URL}) моментално не може да се прочита, па не се знае "
+                f"дали се слободни: {', '.join(self.unread)}."
+            )
+        if named and self.taken:
+            notes.append(f"Не се слободни: {', '.join(self.taken)}.")
+        if self.unlisted:
+            notes.append(
+                "Не се знае дали се слободни, бидејќи ги нема во MRBS: "
+                f"{', '.join(self.unlisted)}."
+                if named
+                else "Просториите што ги нема во MRBS не се вклучени."
+            )
+        return notes
+
+
 def find_free_rooms(
     records: list[dict],
     day: date,
@@ -108,55 +172,24 @@ def find_free_rooms(
     booked = _bookings({link[0] for link in links if link}, day)
     classes = class_times(day)
 
-    rooms: list[tuple[dict, list[Period]]] = []
-    taken: list[str] = []
-    unlisted: list[str] = []
-    unread: list[str] = []
+    checked = _Checked()
     for record, link in zip(records, links, strict=True):
         area = booked[link[0]] if link else {}
-        busy = list((classes or {}).get(room_key(record), []))
-        # A class alone is enough to know that a room is taken.
-        if link is None or area is None or link[1] not in area:
-            if not whole_day and _gaps(busy, *window) != [window]:
-                taken.append(_taken(record, busy))
-            elif area is None:
-                unread.append(_label(record))
-            else:
-                unlisted.append(_label(record))
-            continue
-        busy += area[link[1]]
-        periods = _gaps(busy, *window)
-        if whole_day:
-            periods = [
-                (begins, stops)
-                for begins, stops in periods
-                if _minutes(stops) - _minutes(begins) >= _MIN_PERIOD_MINUTES
-            ]
-        if periods and (whole_day or periods == [window]):
-            rooms.append((record, periods))
-        else:
-            taken.append(_taken(record, busy))
+        checked.add(
+            record,
+            (classes or {}).get(room_key(record), []),
+            area.get(link[1]) if area and link else None,
+            window,
+            whole_day=whole_day,
+            readable=area is not None,
+        )
 
-    checked = (
-        f"Проверени се {'резервациите' if classes is None else 'резервациите и часовите'} "
-        "за "
-        f"{_WEEKDAYS[day.weekday()]}, {day:%d.%m.%Y}, {window[0]}–{window[1]}."
-    )
-    notes = [checked]
+    when = f"{_WEEKDAYS[day.weekday()]}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
     if classes is None:
-        notes.append("За тој ден нема распоред на часови, па часовите не се проверени.")
-    if unread:
-        notes.append(
-            f"MRBS ({MRBS_URL}) моментално не може да се прочита, па не се знае "
-            f"дали се слободни: {', '.join(unread)}."
+        intro = (
+            f"Проверени се резервациите за {when}. За тој ден нема распоред на "
+            "часови, па часовите не се проверени."
         )
-    if named and taken:
-        notes.append(f"Не се слободни: {', '.join(taken)}.")
-    if named and unlisted:
-        notes.append(
-            "Не се знае дали се слободни, бидејќи ги нема во MRBS: "
-            f"{', '.join(unlisted)}."
-        )
-    elif unlisted:
-        notes.append("Просториите што ги нема во MRBS не се вклучени.")
-    return FreeRooms(rooms, " ".join(notes))
+    else:
+        intro = f"Проверени се резервациите и часовите за {when}."
+    return FreeRooms(checked.free, " ".join([intro, *checked.notes(named=named)]))

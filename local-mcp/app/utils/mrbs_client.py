@@ -62,37 +62,38 @@ def _clock(epoch: int, day: date) -> str:
     return moment.strftime("%H:%M") if moment.date() == day else "24:00"
 
 
+def _day_table(html: str, day: date) -> tuple[Tag, list[list[int]], list[Tag]]:
+    """The head of a day page's table, its slots of time and their rows."""
+    soup = BeautifulSoup(html, "html.parser")
+    head = soup.select_one("table#day_main > thead")
+    if head is None:
+        msg = "The page has no day table"
+        raise ValueError(msg)
+    slots: list[list[int]] = json.loads(str(head["data-slots"]))[0]
+    if datetime.fromtimestamp(slots[0][0], _SKOPJE).date() != day:
+        msg = "The page shows another day"
+        raise ValueError(msg)
+    return head, slots, soup.select("table#day_main > tbody > tr")
+
+
 def parse_day(html: str, day: date) -> Bookings:
     """The bookings on an area's day page.
 
     A row is a slot of time and a column a room. A booking spans the rows it
     lasts, which therefore have no cell of their own for that room.
     """
-    table = BeautifulSoup(html, "html.parser").select_one("table#day_main")
-    head = table.find("thead") if table is not None else None
-    body = table.find("tbody") if table is not None else None
-    if not isinstance(head, Tag) or not isinstance(body, Tag):
-        msg = "The page has no day table"
-        raise TypeError(msg)
-    slots: list[list[int]] = json.loads(str(head["data-slots"]))[0]
-    if datetime.fromtimestamp(slots[0][0], _SKOPJE).date() != day:
-        msg = "The page shows another day"
-        raise ValueError(msg)
+    head, slots, rows = _day_table(html, day)
     rooms = [int(str(cell["data-room"])) for cell in head.select("th[data-room]")]
     bookings: Bookings = {room: [] for room in rooms}
-    spanned = dict.fromkeys(rooms, 0)
-    rows = body.find_all("tr", recursive=False)
+    # The first row in which each room has a cell again.
+    resumes = dict.fromkeys(rooms, 0)
     for at, (slot, row) in enumerate(zip(slots, rows, strict=True)):
-        cells = iter(row.find_all("td", recursive=False))
-        for room in rooms:
-            if spanned[room]:
-                spanned[room] -= 1
-                continue
-            cell = next(cells)
-            length = int(str(cell.get("rowspan") or 1))
-            spanned[room] = length - 1
+        with_cell = [room for room in rooms if resumes[room] <= at]
+        cells = row.find_all("td", recursive=False)
+        for room, cell in zip(with_cell, cells, strict=True):
+            resumes[room] = at + int(str(cell.get("rowspan") or 1))
             if "booked" in (cell.get("class") or []):
-                ends = slots[at + length - 1][1]
+                ends = slots[resumes[room] - 1][1]
                 bookings[room].append((_clock(slot[0], day), _clock(ends, day)))
     return bookings
 

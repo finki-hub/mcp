@@ -194,7 +194,7 @@ def test_a_booking_spans_rows_without_moving_the_next_room() -> None:
 
 @pytest.mark.parametrize("html", ["<p>Down</p>", _page(_MONDAY + timedelta(1))])
 def test_a_page_that_is_not_the_asked_day_is_an_error(html: str) -> None:
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises(ValueError, match="The page"):
         parse_day(html, _MONDAY)
 
 
