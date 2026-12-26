@@ -259,27 +259,73 @@ def test_a_site_that_does_not_answer_is_not_asked_for_every_page(
     assert again.slots
 
 
-def test_recent_slots_are_given_without_a_read_until_one_has_passed(
+def test_recent_slots_are_given_without_a_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def unexpected(_user: str) -> list[client.ConsultationSlot]:
         raise AssertionError
 
     monkeypatch.setattr(client, "_fetch", unexpected)
-    coming = client._upcoming(client.parse_slots(_HTML))  # noqa: SLF001
-    passed = coming[0].model_copy(update={"date": "2026-12-01"})
-    now = datetime.now(UTC)
+    day = (datetime.now(client.SKOPJE) + timedelta(days=5)).date().isoformat()
+    slots = [client.ConsultationSlot(date=day, start="10:00", end="12:00")]
 
     assert client.recent_consultations(_PAGE) is None
 
-    client._save("riste.stojanov", now - timedelta(hours=3), coming)  # noqa: SLF001
+    now = datetime.now(UTC)
+    client._save("riste.stojanov", now - timedelta(hours=3), slots)  # noqa: SLF001
     recent = client.recent_consultations(_PAGE)
+
     assert recent is not None
-    assert recent.slots == coming
+    assert recent.slots == slots
     assert recent.updated_at is not None
 
-    client._save("riste.stojanov", now - timedelta(hours=30), coming)  # noqa: SLF001
-    assert client.recent_consultations(_PAGE) is None
 
-    client._save("riste.stojanov", now, [passed, *coming])  # noqa: SLF001
-    assert client.recent_consultations(_PAGE) is None
+@pytest.mark.parametrize(
+    ("read", "slot", "recent"),
+    [
+        # Another day: for a day.
+        ("2026-12-20T15:00", ("2026-12-23", "12:00"), True),
+        ("2026-12-20T13:00", ("2026-12-23", "12:00"), False),
+        # Today: for an hour, and only until the slot ends.
+        ("2026-12-21T13:30", ("2026-12-21", "16:00"), True),
+        ("2026-12-21T12:30", ("2026-12-21", "16:00"), False),
+        ("2026-12-21T13:30", ("2026-12-21", "13:45"), False),
+        # Ended since the page was read, or before that.
+        ("2026-12-20T15:00", ("2026-12-20", "16:00"), False),
+        ("2026-12-20T17:00", ("2026-12-20", "16:00"), True),
+    ],
+)
+def test_how_long_a_saved_page_is_recent(
+    read: str, slot: tuple[str, str], *, recent: bool
+) -> None:
+    day, end = slot
+    slots = [client.ConsultationSlot(date=day, start="08:00", end=end)]
+    fetched_at = datetime.fromisoformat(read).replace(tzinfo=client.SKOPJE)
+    now = datetime(2026, 12, 21, 14, tzinfo=client.SKOPJE)
+
+    assert client._is_recent(fetched_at, slots, now) is recent  # noqa: SLF001
+
+
+def test_a_page_waits_for_one_refresh_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def held(user: str) -> list[client.ConsultationSlot]:
+        calls.append(user)
+        started.set()
+        assert release.wait(5)
+        return []
+
+    monkeypatch.setattr(client, "_fetch", held)
+    monkeypatch.setattr(client, "_TTL", 0)
+    urls = [_PAGE, _PAGE.replace("riste", "sasho")]
+    client.refresh_later(urls)
+    assert started.wait(5)
+    for _ in range(5):
+        client.refresh_later(urls)
+    release.set()
+    client._refresher.submit(int).result(5)  # noqa: SLF001
+
+    assert sorted(calls) == ["riste.stojanov", "sasho.stojanov"]
+    assert not client._refreshing  # noqa: SLF001

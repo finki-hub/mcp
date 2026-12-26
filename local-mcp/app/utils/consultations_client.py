@@ -52,6 +52,9 @@ _reads = ThreadPoolExecutor(MAX_PARALLEL_READS, "consultations")
 _refresher = ThreadPoolExecutor(1, "consultations-refresh")
 # How old a saved page may be to answer about many people without a wait.
 _RECENT: Final = timedelta(hours=24)
+# The same for a page with a slot today, when a cancelled one matters most.
+_RECENT_TODAY: Final = timedelta(hours=1)
+_refreshing: set[str] = set()
 _reading: dict[str, Future[StaffConsultations]] = {}
 # After this many failed connections in a row the site counts as down, and no
 # page is asked for until the retry delay passes.
@@ -299,15 +302,43 @@ def recent_consultations(url: str | None) -> StaffConsultations | None:
     if last is None:
         return None
     fetched_at, slots = last
-    # A page shows only the next slots, so once one has passed there may be a new one.
-    if datetime.now(UTC) - fetched_at > _RECENT or _upcoming(slots) != slots:
+    if not _is_recent(fetched_at, slots, datetime.now(SKOPJE)):
         return None
     return _result(page, _Entry(0, fetched_at, slots, stale=True))
 
 
+def _is_recent(
+    fetched_at: datetime, slots: list[ConsultationSlot], now: datetime
+) -> bool:
+    today = now.date().isoformat()
+    has_today = any(slot.date == today for slot in slots)
+    if now - fetched_at > (_RECENT_TODAY if has_today else _RECENT):
+        return False
+    # A page shows only the next slots, so once one has ended there may be a new one.
+    return not any(fetched_at < _end(slot) <= now for slot in slots)
+
+
+def _end(slot: ConsultationSlot) -> datetime:
+    hours, minutes = map(int, slot.end.split(":"))
+    day = datetime.fromisoformat(slot.date).replace(tzinfo=SKOPJE)
+    return day + timedelta(hours=hours, minutes=minutes)
+
+
 def refresh_later(urls: list[str]) -> None:
     for url in urls:
-        _refresher.submit(get_consultations, url)
+        with _lock:
+            if url in _refreshing:
+                continue
+            _refreshing.add(url)
+        _refresher.submit(_refresh, url)
+
+
+def _refresh(url: str) -> None:
+    try:
+        get_consultations(url)
+    finally:
+        with _lock:
+            _refreshing.discard(url)
 
 
 def _read_once(user: str, page: str) -> StaffConsultations:
