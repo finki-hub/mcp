@@ -12,10 +12,21 @@ from app.schemas.calendar import (
 from app.tools.session import schedule_links, session_name
 from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
+from app.utils.query_matcher import normalized_words
 
 CALENDAR_PAGE: Final = (
     "https://finki.ukim.mk/studii-2/akademski-resursi-i-raspored/akademski-kalendar/"
 )
+# The calendar numbers a year's sessions ("Втора испитна сесија") where people name
+# them by month.
+_SESSION_ADJECTIVES: Final = {
+    "Јануари": "јануарска",
+    "Јуни": "јунска",
+    "Септември": "септемвриска",
+}
+_STEM_LENGTH: Final = 5
+_FIRST_MONTH: Final = 10
+_WINTER_ENROLLMENT: Final = "упис на зимски семестар"
 
 
 def _status(starts: str, ends: str, today: str) -> EventStatus:
@@ -53,21 +64,65 @@ def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
     ]
 
 
+def _academic_year(event: CalendarEvent) -> str:
+    """The academic year of an event: from October, with its enrollment before it."""
+    year, month = int(event.starts[:4]), int(event.starts[5:7])
+    starts_year = (
+        month >= _FIRST_MONTH or event.name.casefold().strip() == _WINTER_ENROLLMENT
+    )
+    first_year = year if starts_year else year - 1
+    return f"{first_year}/{first_year + 1}"
+
+
+def _matches(event: CalendarEvent, query: str) -> bool:
+    """Whether the event has every word of the query, whatever their endings.
+
+    Numbers are left out, since the period says the year.
+    """
+    session = session_name(event.name, event.starts) or ""
+    adjective = _SESSION_ADJECTIVES.get(session.rpartition(" ")[2], "")
+    words = normalized_words(f"{event.name} {session} {adjective}")
+    return all(
+        any(word.startswith(asked[:_STEM_LENGTH]) for word in words)
+        for asked in normalized_words(query)
+        if not any(char.isdigit() for char in asked)
+    )
+
+
+def _empty_note(events: list[CalendarEvent]) -> str:
+    if not events:
+        return (
+            "Календарот за овој циклус е празен: погледни го првиот циклус или "
+            "страницата."
+        )
+    first = min(event.starts for event in events)
+    last = max(event.ends for event in events)
+    return (
+        f"Нема настани во периодот. Календарот има податоци од {first} до {last}. "
+        "Провери ја годината: испитните сесии на една академска година се во "
+        "втората календарска година (септемвриската сесија 2025/26 е во 2026)."
+    )
+
+
 def academic_calendar(
     cycle: CalendarCycle | None = CalendarCycle.FIRST,
+    *,
     date_from: date | None = None,
     date_to: date | None = None,
     query: str | None = None,
+    academic_year: str | None = None,
     today: str | None = None,
 ) -> AcademicCalendar:
     """The faculty's academic calendar events that overlap a period, by first day.
 
-    The period runs from `date_from` (today by default, so past events are
-    left out) to `date_to` (open by default); `query` keeps the events whose
-    name contains it.
+    The period runs from `date_from` to `date_to` (open by default). It starts
+    today by default, so past events are left out, unless an `academic_year`
+    is asked for. `query` keeps the events it names; when it names none, all
+    events of the period are returned.
     """
     day = today or skopje_today()
-    start = date_from.isoformat() if date_from else day
+    default_start = "" if academic_year else day
+    start = date_from.isoformat() if date_from else default_start
     end = date_to.isoformat() if date_to else None
     params: dict[str, str | int] = {
         "fields": "cycle,name,starts,ends",
@@ -76,8 +131,7 @@ def academic_calendar(
     }
     if cycle is not None:
         params["filter[cycle][_eq]"] = cycle.value
-    needle = " ".join(query.split()).casefold() if query else ""
-    events = [
+    known = [
         CalendarEvent(
             name=row["name"],
             cycle=row["cycle"],
@@ -86,18 +140,21 @@ def academic_calendar(
             status=_status(row["starts"], row["ends"], day),
         )
         for row in get_directus_items("academic_calendar", params)
-        if row["ends"] >= start
-        and (end is None or row["starts"] <= end)
-        and needle in row["name"].casefold()
     ]
-    note = (
-        None
-        if events
-        else (
-            "Нема настани во периодот. Календарот за вториот циклус може да е празен: "
-            "погледни го првиот циклус или страницата."
-        )
-    )
+    period = [
+        event
+        for event in known
+        if event.ends >= start
+        and (end is None or event.starts <= end)
+        and (academic_year is None or _academic_year(event) == academic_year)
+    ]
+    events = [event for event in period if _matches(event, query)] if query else period
+    note = None
+    if not period:
+        note = _empty_note(known)
+    elif not events:
+        events = period
+        note = f"Нема настан „{query}“. Ова се сите настани во периодот."
     return AcademicCalendar(
         today=day, source=CALENDAR_PAGE, note=note, events=_with_sessions(events)
     )
