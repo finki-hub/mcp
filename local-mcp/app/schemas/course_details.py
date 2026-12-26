@@ -138,6 +138,15 @@ class CourseCurriculum(PrunedModel):
         description="Предуслови",
         examples=["Структурно програмирање"],
     )
+    prerequisite_courses: list[str] | None = Field(
+        None,
+        description=(
+            "Предметите што ги наведува `prerequisites`, со кратенките: секој од "
+            "нив е предуслов, а меѓу споените со „или“ е доволен еден. Целосниот "
+            "предуслов е во `prerequisites`"
+        ),
+        examples=[["Алгоритми и податочни структури (АПС)"]],
+    )
     programs: dict[str, str] | None = Field(
         None,
         description="Статус по студиска програма (кратенка: задолжителен/изборен), без „нема“",

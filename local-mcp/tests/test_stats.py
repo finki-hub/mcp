@@ -168,6 +168,12 @@ def test_theses_per_year_newest_first_with_kinds() -> None:
     ]
 
 
+def test_theses_of_one_year() -> None:
+    result = stats(StatsMetric.THESES_PER_YEAR, year=2026)
+
+    assert [(r.label, r.value) for r in result.rows or []] == [("2026", 531)]
+
+
 def test_theses_per_year_of_one_mentor() -> None:
     result = stats(StatsMetric.THESES_PER_YEAR, staff="Весна Димитрова")
 
@@ -213,7 +219,7 @@ def test_an_option_the_metric_cannot_apply_is_an_error() -> None:
     assert stats(StatsMetric.TOP_MENTORS, staff="Весна Димитрова").error == (
         "top_mentors не прима: staff."
     )
-    assert stats(StatsMetric.THESES_PER_YEAR, year=2024).error
+    assert stats(StatsMetric.THESES_PER_YEAR, academic_year="2025/2026").error
     assert stats(StatsMetric.TEACHING_LOAD, kind=ThesisKind.MASTER).error
     assert stats(StatsMetric.THESES_PER_YEAR, ascending=True).error
 

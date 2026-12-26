@@ -26,7 +26,7 @@ _GROUP_BY = "groupBy[]"
 
 _OPTIONS: dict[StatsMetric, set[str]] = {
     StatsMetric.TOP_COURSES: {"academic_year", "ascending"},
-    StatsMetric.THESES_PER_YEAR: {"kind", "staff"},
+    StatsMetric.THESES_PER_YEAR: {"year", "kind", "staff"},
     StatsMetric.TOP_MENTORS: {"year", "kind", "ascending"},
     StatsMetric.TEACHING_LOAD: {"ascending"},
 }
@@ -37,7 +37,7 @@ _DEFENDED = "Одбрана"
 
 _BACHELOR_YEAR_NOTE = (
     "Кажи го ова во одговорот: дипломските се бројат според годината на "
-    "пријавување, па не се знае колку се одбранети во таа година."
+    "пријавување, а не на одбраната."
 )
 _SUMMER_NOTE = (
     "Летниот семестар од {year} сè уште не е запишан, па летните предмети имаат "
@@ -222,19 +222,24 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
     )
 
 
-def _theses_per_year(kind: ThesisKind | None, staff_id: int | None) -> Stats:
+def _theses_per_year(
+    kind: ThesisKind | None, staff_id: int | None, year: int | None
+) -> Stats:
     per_year: dict[int, Counter[str]] = {}
     for each in [kind] if kind else list(ThesisKind):
-        for year, count in _defended_counts(each, "year", staff_id).items():
-            per_year.setdefault(year, Counter())[each.value] += count
+        for counted, count in _defended_counts(each, "year", staff_id).items():
+            if year in (None, counted):
+                per_year.setdefault(counted, Counter())[each.value] += count
     rows_out = [
         StatRow(
             # Bachelor's theses alone: the year itself says what it stands for.
-            label=f"пријавени во {year}" if kind == ThesisKind.BACHELOR else str(year),
+            label=f"пријавени во {thesis_year}"
+            if kind == ThesisKind.BACHELOR
+            else str(thesis_year),
             value=sum(parts.values()),
             parts=dict(parts),
         )
-        for year, parts in sorted(per_year.items(), reverse=True)
+        for thesis_year, parts in sorted(per_year.items(), reverse=True)
     ]
     unit = "одбранети трудови" if staff_id is None else "одбранети трудови како ментор"
     note = _year_note(per_year.values())
@@ -356,6 +361,6 @@ def stats(
                 metric=metric, error=found.error, suggestions=found.suggestions
             )
         staff_id, scope = found.record["id"], found.record["name"]
-    result = _theses_per_year(kind, staff_id)
+    result = _theses_per_year(kind, staff_id, year)
     result.scope = scope
     return result

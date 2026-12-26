@@ -96,6 +96,15 @@ def _coming(links: dict[str, str], today: str) -> list[ComingExamSession]:
     ]
 
 
+def coming_unpublished(today: str) -> list[ComingExamSession]:
+    """The coming sessions whose schedule is not published yet."""
+    try:
+        links = schedule_links()
+    except httpx.HTTPError, ValueError:
+        return []
+    return [item for item in _coming(links, today) if item.download_url is None]
+
+
 def _asked(
     coming: list[ComingExamSession], query: str | None
 ) -> list[ComingExamSession]:

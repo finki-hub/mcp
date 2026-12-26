@@ -90,22 +90,25 @@ exact name ('Бази на податоци' is not 'Напредни бази �
 semester starts: until then, to rank them, or all courses, use the previous academic \
 year, not max(academic_year). Say which year it is. To rank courses by students, \
 list_courses with sort_by_participants is simpler.
-- theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
-staff_id, staff): kind 'bachelor' or 'master'; role 'mentor', 'member' or 'president'; \
-join on kind and id. A bachelor thesis's date and year are when it was registered: the \
-day it was defended is published nowhere. Its status is 'Одбрана' once defended; any \
-other status is the stage of a thesis still in progress, in this order: 'Пријава', \
-'Прифаќање на темата од студентот', 'Валидирање од службата за студентски прашања', \
-'Одобрение од продекан за настава', 'Одобрение за оценка од ментор', 'Забелешки од \
-комисија', 'Валидирање на услови за одбрана'. A master's thesis is defended if \
-date, 'YYYY-MM-DD' text, is <= current_date::text or, with no date, if status starts \
-with '24.'.
-- thesis_stages(thesis, title, year, status, since): the changes of stage of bachelor \
-theses, checked once a day; thesis is theses.id of kind 'bachelor', since is the \
-'YYYY-MM-DD' text day the system first showed that stage. It starts on 26 November \
-2026: earlier changes are unknown. For the theses defended in a period use status \
-'Одбрана' and since; the defence itself was on or a little before that day. How long \
-a stage takes is the time from its since to the since of the next one of that thesis.
+- theses(kind, id, year, title, status, is_defended, registered, defended, \
+coming_defence) and thesis_committee(kind, thesis, role, staff_id, staff): kind \
+'bachelor' ('дипломска') or 'master'; role 'mentor', 'member' or 'president'; join on \
+kind and id. The days are 'YYYY-MM-DD' text. Count the defended theses of either kind \
+with is_defended; the statuses of the two kinds differ. A bachelor thesis's year is \
+when it was registered; defended is the day its defence was first shown, on or a little \
+after it, and is empty for those before 26 November 2026, whose day is unknown. The \
+status of one still in progress is its stage, in this order: 'Пријава', 'Прифаќање на \
+темата од студентот', 'Валидирање од службата за студентски прашања', 'Одобрение од \
+продекан за настава', 'Одобрение за оценка од ментор', 'Забелешки од комисија', \
+'Валидирање на услови за одбрана' (the last one before the defence). A master's \
+thesis has defended, and its year, or coming_defence while the defence is still ahead.
+- thesis_stage_changes(thesis, title, year, status, since, days): one row for each time \
+a bachelor thesis moved to another stage since 26 November 2026, seen once a day (the \
+stage a thesis is at now is theses.status, not here); thesis is theses.id of kind \
+'bachelor', since is 'YYYY-MM-DD' text, days is how long the thesis stayed at that \
+stage, empty if it is still there. For how long a stage takes, use the median of \
+days and say it is from the theses that entered and left that stage since 26 November \
+2026: the longest waits are not in it yet.
 - exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
 midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \

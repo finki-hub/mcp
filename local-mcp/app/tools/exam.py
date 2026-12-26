@@ -1,9 +1,10 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
 
 from app.schemas.exam import Exam, ExamPage, ExamRoom
 from app.tools.directus_lookup import find_course
+from app.tools.session import coming_unpublished
 from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
 from app.utils.pagination import paginate
 from app.utils.query_matcher import normalized_words
@@ -15,6 +16,8 @@ from app.utils.query_matcher import normalized_words
 
 DEFAULT_EXAM_LIMIT: Final = 30
 _SUGGESTED_SESSIONS: Final = 5
+# The sessions of about the last academic year show when a course has exams.
+_RECENT_DAYS: Final = 500
 # Sorts after every time of a day.
 _NO_TIME: Final = "99:99"
 _UNPLACED_NOTE: Final = (
@@ -142,6 +145,124 @@ def _session_exams_outside(
     ]
 
 
+def _held_note(exams: list[Exam], held: list[str], today: str) -> str | None:
+    """Which of a course's listed exams are today or later, when some are.
+
+    The newest session comes first, so its coming exam reads as the last one
+    held. `held` are the days of all the course's past exams, listed or not.
+    """
+    days = sorted({exam.date for exam in exams if exam.date and exam.date >= today})
+    if not days:
+        return None
+    coming = [day for day in days if day > today]
+    notes = [f"Денес е {today}."]
+    if today in days:
+        notes.append("Има испит денес.")
+    if coming:
+        notes.append(f"Сè уште не се одржани испитите на: {', '.join(coming)}.")
+    if held:
+        notes.append(f"Последниот одржан пред денес е на {max(held)}.")
+    return " ".join(notes)
+
+
+def _names_session(name: str, words: list[str]) -> bool:
+    """Every word in a word of the session's name, in any order."""
+    return all(
+        any(word in name_word for name_word in normalized_words(name)) for word in words
+    )
+
+
+def _known_words(names: set[str], words: list[str]) -> list[str]:
+    """The asked words some session's name has: „сесија“ narrows nothing."""
+    return [word for word in words if any(_names_session(n, [word]) for n in names)]
+
+
+def _absent_note(
+    schedule: list[dict], exams: list[Exam], names: list[str], today: str
+) -> str | None:
+    """Which of the named coming schedules do not have a course.
+
+    Otherwise the January midterms are offered for a summer course too. An exam
+    whose title was not matched to a course may still be the asked one.
+    """
+    its_own = {exam.session for exam in exams}
+    latest = _latest_dates(schedule)
+    absent = sorted(n for n in names if latest[n] >= today and n not in its_own)
+    if not absent:
+        return None
+    unmatched = sorted(
+        {
+            row["title"]
+            for row in schedule
+            if row["session"]["name"] in absent and not _exam(row).courses
+        }
+    )
+    quoted = ", ".join(f"„{name}“" for name in absent)
+    return f"Предметот го нема во објавениот распоред за {quoted}." + (
+        f" Таму без препознаен предмет се: {', '.join(unmatched)}." if unmatched else ""
+    )
+
+
+def _coming_note(
+    exams: list[Exam], latest: dict[str, str], words: list[str], today: str
+) -> str | None:
+    """The coming sessions without a schedule in which a course has an exam.
+
+    A summer course has no midterm in January, which its exams of last year show
+    and the calendar does not.
+    """
+    since = (date.fromisoformat(today) - timedelta(_RECENT_DAYS)).isoformat()
+    # "2025/2026 Летен - Втор Колоквиум": what follows the year.
+    kinds = {
+        exam.session.partition(" ")[2]
+        for exam in exams
+        # By the session's days: an exam by arrangement has none of its own.
+        if latest.get(exam.session, "") >= since
+    }
+    days: dict[str, tuple[str, str]] = {}
+    for item in coming_unpublished(today) if kinds else []:
+        if (
+            item.session.partition(" ")[2] in kinds
+            and item.session not in latest
+            and _names_session(item.session, words)
+        ):
+            starts, ends = days.get(item.session, (item.starts, item.ends))
+            days[item.session] = min(starts, item.starts), max(ends, item.ends)
+    coming = [f"{name} ({starts} до {ends})" for name, (starts, ends) in days.items()]
+    if not coming:
+        return None
+    return (
+        "Предметот неодамна имал испит во вакви сесии, а нивниот нов распоред "
+        f"уште не е објавен: {', '.join(coming)}."
+    )
+
+
+def _course_notes(
+    schedule: list[dict],
+    exams: list[Exam],
+    asked: list[str],
+    days: tuple[date | None, date | None],
+    today: str,
+) -> list[str | None]:
+    """What the coming sessions say about a course, for the asked session and days."""
+    latest = _latest_dates(schedule)
+    coming = {item.session for item in coming_unpublished(today)}
+    words = _known_words({*latest, *coming}, asked)
+    date_from, date_to = days
+    # Other days than a schedule's say nothing about it.
+    in_days = [
+        name
+        for name, last in latest.items()
+        if _names_session(name, words)
+        and (date_from is None or date_from.isoformat() <= last)
+        and (date_to is None or date_to.isoformat() >= today)
+    ]
+    return [
+        _absent_note(schedule, exams, in_days, today),
+        _coming_note(exams, latest, words, today),
+    ]
+
+
 def list_exams(
     *,
     course: str | None = None,
@@ -155,6 +276,7 @@ def list_exams(
 ) -> ExamPage:
     if date_from is not None and date_to is not None and date_from > date_to:
         return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
+    this_day = (today or datetime.now(_SKOPJE).date()).isoformat()
     matched: str | None = None
     course_id: int | None = None
     if course and course.strip():
@@ -176,25 +298,25 @@ def list_exams(
         {"fields": _FIELDS, "limit": -1, "sort": "id"},
         ttl=EXAMS_CACHE_TTL,
     )
+    schedule = rows
     latest = _latest_dates(rows)
     if course_id is not None:
         rows = [row for row in rows if _links(row, course_id)]
 
     exams = [_exam(row) for row in rows]
-    # Every word of `session` in a word of the session's name, in any order.
+    # Without a time, an exam may have been moved to another day.
+    held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     wanted_session = normalized_words(session) if session else []
+    course_notes = (
+        _course_notes(schedule, exams, wanted_session, (date_from, date_to), this_day)
+        if course_id is not None
+        else []
+    )
     missing: str | None = None
     held_in: list[str] | None = None
     if wanted_session:
         sessions = {exam.session for exam in exams}
-        exams = [
-            exam
-            for exam in exams
-            if all(
-                any(word in name_word for name_word in normalized_words(exam.session))
-                for word in wanted_session
-            )
-        ]
+        exams = [exam for exam in exams if _names_session(exam.session, wanted_session)]
         if not exams:
             of_course = f" по „{matched}“" if matched else ""
             missing = f"Нема испити{of_course} во сесија „{session}“"
@@ -202,8 +324,9 @@ def list_exams(
                 sessions, key=lambda name: (latest[name], name), reverse=True
             )[:_SUGGESTED_SESSIONS]
     if upcoming:
-        start = (today or datetime.now(_SKOPJE).date()).isoformat()
-        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
+        exams = [
+            exam for exam in exams if exam.date is not None and exam.date >= this_day
+        ]
     outside = (
         _session_exams_outside(exams, date_from, date_to)
         if course_id is not None
@@ -242,11 +365,19 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
+    held_note = (
+        _held_note(exams, held, this_day)
+        if course_id is not None and not upcoming
+        else None
+    )
     page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(
         total=page.total,
         truncated=page.truncated,
-        note=" ".join(note for note in (session_note, page.note) if note) or None,
+        note=" ".join(
+            n for n in (session_note, held_note, *course_notes, page.note) if n
+        )
+        or None,
         items=page.items,
         course=matched,
         error=missing,

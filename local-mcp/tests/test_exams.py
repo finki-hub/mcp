@@ -4,6 +4,7 @@ from functools import partial
 import pytest
 
 from app.schemas.exam import ExamRoom
+from app.schemas.session import ComingExamSession
 from app.tools import exam as exam_tools
 from app.tools.directus_lookup import Found
 from app.tools.exam import list_exams
@@ -81,6 +82,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
 
     monkeypatch.setattr(exam_tools, "get_directus_items", fake_items)
     monkeypatch.setattr(exam_tools, "find_course", fake_course)
+    monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: [])
     return seen
 
 
@@ -290,3 +292,132 @@ def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
     )
 
     assert (page.items, page.note) == ([], None)
+
+
+@pytest.mark.parametrize(
+    ("today", "note"),
+    [
+        (
+            date(2026, 11, 1),
+            (
+                "Денес е 2026-11-01. Сè уште не се одржани испитите на: 2026-11-14. "
+                "Последниот одржан пред денес е на 2026-01-20."
+            ),
+        ),
+        (
+            date(2026, 1, 1),
+            (
+                "Денес е 2026-01-01. Сè уште не се одржани испитите на: 2026-01-20, "
+                "2026-11-14."
+            ),
+        ),
+        (
+            date(2026, 11, 14),
+            (
+                "Денес е 2026-11-14. Има испит денес. "
+                "Последниот одржан пред денес е на 2026-01-20."
+            ),
+        ),
+        (date(2026, 12, 1), None),
+    ],
+)
+def test_a_course_tells_its_coming_exams_from_the_held_ones(
+    calls: list[dict], today: date, note: str | None
+) -> None:
+    assert list_exams(course="ДМ", today=today).note == note
+    assert list_exams(course="ДМ", today=today, upcoming=True).note is None
+    assert list_exams(today=today).note is None
+
+
+def test_the_last_held_exam_is_looked_for_in_every_session(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    rows = [
+        _row(
+            "2026/2027 Јуни",
+            "Дискретна математика",
+            "2027-06-05",
+            courses=("Дискретна математика",),
+        ),
+        _row(
+            "2025/2026 Јуни",
+            "Дискретна математика",
+            "2026-06-05",
+            courses=("Дискретна математика",),
+        ),
+        *_ROWS,
+    ]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+    note = list_exams(course="ДМ", session="Јуни", today=date(2026, 12, 1)).note or ""
+    assert "2027-06-05" in note
+    # The June row has no time, so it may have been moved.
+    assert "Последниот одржан пред денес е на 2026-11-14" in note
+
+
+def test_a_course_names_the_coming_sessions_it_has_exams_in(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    def session(name: str) -> ComingExamSession:
+        return ComingExamSession(session=name, starts="2027-01-18", ends="2027-02-12")
+
+    monkeypatch.setattr(
+        exam_tools,
+        "coming_unpublished",
+        lambda _today: [
+            session("2026/2027 Јануари"),
+            session("2026/2027 Јуни"),
+            session(_COLLOQUIUM),
+        ],
+    )
+    day = date(2026, 12, 1)
+    for upcoming in (False, True):
+        note = list_exams(course="ДМ", today=day, upcoming=upcoming).note or ""
+        assert "2026/2027 Јануари (2027-01-18 до 2027-02-12)" in note
+        assert "Јуни" not in note
+        assert _COLLOQUIUM not in note
+    # Held by arrangement in November and on a day in January.
+    arranged = list_exams(course="Педагогија", today=day).note or ""
+    assert "2026/2027 Јануари" in arranged
+    # Exams of years ago do not say when the course has them now.
+    assert list_exams(course="ДМ", today=date(2029, 1, 1)).note is None
+    assert list_exams(today=day).note is None
+
+
+def test_a_course_missing_from_a_coming_schedule_says_so(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    session = "2026/2027 Зимски - Втор Колоквиум"
+    rows = [*_ROWS, _row(session, "Калкулус 2", "2027-01-11", "08:00", ("Калкулус 2",))]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+
+    def note(asked: str | None, today: date) -> str:
+        return list_exams(course="ДМ", session=asked, today=today).note or ""
+
+    day = date(2026, 12, 1)
+    absent = f"го нема во објавениот распоред за „{session}“"
+    assert absent in note(None, day)
+    assert absent in note("втор колоквиум", day)
+    assert note("Јануари", day) == ""
+    assert note(None, date(2027, 1, 12)) == ""
+    assert absent in note("втор колоквиум сесија", day)
+
+    june = list_exams(
+        course="ДМ", today=day, date_from=date(2026, 6, 1), date_to=date(2026, 6, 30)
+    )
+    assert june.note is None
+
+    rows.append(_row(session, "Дискретна (стара)", "2027-01-12", "08:00"))
+    assert "без препознаен предмет се: Дискретна (стара)." in note(None, day)
+
+
+def test_the_coming_sessions_keep_to_the_asked_one(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    coming = [
+        ComingExamSession(session=name, starts="2027-01-18", ends="2027-02-12")
+        for name in ("2026/2027 Јануари", "2027/2028 Зимски - Прв Колоквиум")
+    ]
+    monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: coming)
+    note = list_exams(course="ДМ", session="januari", today=date(2026, 12, 1)).note
+    assert "2026/2027 Јануари" in (note or "")
+    assert "Колоквиум" not in (note or "")
