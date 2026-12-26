@@ -64,6 +64,11 @@ def test_room_filters(monkeypatch: pytest.MonkeyPatch) -> None:
     assert room.list_rooms().items == []
 
 
+@pytest.fixture(autouse=True)
+def _no_staff(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(room, "get_staff", list)
+
+
 _PREFIX_ROOMS = [
     {"name": "12", "type": "Лабораторија", "location": "ТМФ", "floor": "-1"},
     {"name": "13", "type": "Лабораторија", "location": "ТМФ", "floor": "-1"},

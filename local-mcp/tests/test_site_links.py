@@ -100,6 +100,7 @@ def test_tools_carry_the_links(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         room, "get_rooms", lambda: [{"name": "117", "type": "Лабораторија"}]
     )
+    monkeypatch.setattr(room, "get_staff", list)
     assert room.get_room_data("117").rooms[0].timetable_url is not None  # type: ignore[index]
 
     match = thesis_search._match(  # noqa: SLF001

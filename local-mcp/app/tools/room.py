@@ -7,7 +7,7 @@ from thefuzz import fuzz  # type: ignore[import-untyped]
 from app.schemas.base import ListPage
 from app.schemas.room import Room, RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.timetable import TimetableDay
-from app.tools.schedule import busy_rooms
+from app.tools.schedule import busy_rooms, room_key
 from app.utils.http_client import get_rooms, get_staff
 from app.utils.pagination import paginate
 from app.utils.query_matcher import transliterate_and_normalize
@@ -27,9 +27,9 @@ _TEACHING_TYPES = {
     RoomType.HALL,
 }
 _FREE_NOTE = (
-    "Слободни според тековниот распоред на часови: резервациите во MRBS и "
-    "испитите не се земени предвид. Просториите со час во дел од периодот се "
-    "изоставени."
+    "Слободни според тековниот распоред на часови: резервациите во MRBS, "
+    "испитите и часовите без наведена просторија не се земени предвид. "
+    "Просториите со час во дел од периодот се изоставени."
 )
 
 _SEPARATORS_RE = re.compile(r"[\s._-]+")
@@ -43,6 +43,8 @@ _TYPE_PREFIXES: dict[str, RoomType | None] = {
     "кабинет": RoomType.CABINET,
     "каб": RoomType.CABINET,
     "предавална": RoomType.LECTURE_HALL,
+    # What people call any office; most are of the type "Кабинет".
+    "канцеларија": None,
     "просторија": None,
     "соба": None,
 }
@@ -154,10 +156,14 @@ def _occupants(record: dict) -> list[str] | None:
     """The active staff whose cabinet the room is.
 
     A cabinet is written as a bare name, which a lecture hall of another
-    building can share (224), and nobody has one of those as a cabinet.
+    building can share (224). Of rooms with one name, only a cabinet has them.
     """
     name = _clean(record.get("name"))
-    if name is None or _clean(record.get("type")) == RoomType.LECTURE_HALL:
+    room_type = _clean(record.get("type"))
+    if name is None or room_type == RoomType.LECTURE_HALL:
+        return None
+    shared = sum(_clean(other.get("name")) == name for other in get_rooms()) > 1
+    if shared and room_type != RoomType.CABINET:
         return None
     return (
         sorted(
@@ -420,13 +426,19 @@ def list_rooms(
             return ListPage[RoomMatch](
                 total=0, truncated=False, note="Нема главен распоред."
             )
+        taken = [record for record in matches if room_key(record) in busy]
         matches = [
             record
             for record in matches
-            if (_clean(record.get("name")), _clean(record.get("location"))) not in busy
+            if room_key(record) not in busy
             and (room_type or query or _clean(record.get("type")) in _TEACHING_TYPES)
         ]
         free_note = _FREE_NOTE
+        if query and taken:
+            names = ", ".join(
+                " ".join(part for part in room_key(record) if part) for record in taken
+            )
+            free_note = f"Не се слободни, имаат час во тој период: {names}. {free_note}"
     page = paginate(
         [_build_room_match(record) for record in matches], limit=limit, offset=offset
     )

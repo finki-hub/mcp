@@ -119,8 +119,8 @@ def _ordered(exams: list[Exam], latest: dict[str, str]) -> list[Exam]:
 def _session_note(
     exams: list[Exam], date_from: date | None, date_to: date | None
 ) -> str | None:
-    """A course's exams in the session called by the month asked for, but held
-    outside that month."""
+    """Where else to look, when a course is asked about for a month a session is
+    called by, but that session's exam is held outside the month."""
     if date_from is None or date_to is None:
         return None
     month = (date_from.year, date_from.month)
@@ -133,20 +133,22 @@ def _session_note(
         return None
     first_year = date_from.year - (date_from.month < _FIRST_MONTH)
     session = f"{first_year}/{first_year + 1} {label}"
-    days = sorted(
-        {
-            exam.date
-            for exam in exams
-            if exam.session == session
-            and exam.date
-            and not date_from.isoformat() <= exam.date <= date_to.isoformat()
-        }
-    )
-    if not days:
+    held = [exam for exam in exams if exam.session == session and exam.date]
+    days = {exam.date for exam in held if exam.date}
+    outside = sorted(day for day in days if not day.startswith(f"{date_from:%Y-%m}"))
+    if not outside:
         return None
+    unplaced = any(exam.note and exam.date in outside for exam in held)
+    unsure = f" {_UNPLACED_NOTE}." if unplaced else ""
+    if len(outside) < len(days):
+        return (
+            f"Во испитната сесија „{session}“ предметот има испит и на "
+            f"{', '.join(outside)}, надвор од овој месец. Кажи го и него.{unsure}"
+        )
     return (
-        f"Кажи го и ова: во испитната сесија „{session}“ предметот има испит и "
-        f"надвор од овој месец, на {', '.join(days)}."
+        f"Испитот во испитната сесија „{session}“ не е во овој месец, туку на "
+        f"{', '.join(outside)}. Кажи го и него; термините овде, ако ги има, се од "
+        f"друга сесија.{unsure}"
     )
 
 

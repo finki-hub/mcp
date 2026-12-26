@@ -38,6 +38,8 @@ _TOPICS = (
 # A longer word loses its ending, so that "вештачка" finds "вештачката".
 _MIN_INFLECTED_LENGTH = 6
 _ENDING_LENGTH = 1
+# A short word is matched whole: "за" is not the start of "заштита".
+_MAX_WHOLE_LENGTH = 3
 # A name such as C++, C# or .NET, which is lost when its words are taken.
 _SYMBOL_RE = re.compile(r"[+#.]")
 
@@ -170,7 +172,7 @@ def _starts_run(words: list[str], starts: list[str]) -> bool:
     """Whether consecutive words start with the given word starts."""
     return any(
         all(
-            word.startswith(start)
+            word == start if len(start) <= _MAX_WHOLE_LENGTH else word.startswith(start)
             for word, start in zip(words[at:], starts, strict=False)
         )
         for at in range(len(words) - len(starts) + 1)
@@ -187,9 +189,7 @@ def _title_matcher(query: str | None) -> Callable[[str], bool]:
     if query is None:
         return lambda _title: True
     needle = transliterate_and_normalize(query)
-    asked = normalized_words(query)
-    if _SYMBOL_RE.search(query) or any(len(word) == 1 for word in asked):
-        return lambda title: needle in transliterate_and_normalize(title)
+    asked = [] if _SYMBOL_RE.search(query) else normalized_words(query)
     runs = [[_stem(word) for word in asked]] if asked else []
     for topic in _TOPICS:
         names = [normalized_words(name) for name in topic]
@@ -418,8 +418,13 @@ def find_theses(
 
     if upcoming:
         day = today or skopje_today()
-        # The soonest first. Some dissertations carry only a year as the date.
-        matches = [pair for pair in matches if pair[0][1] >= day]
+        # The soonest first. Some dissertations carry only a year as the date,
+        # which tells no day.
+        matches = [
+            pair
+            for pair in matches
+            if pair[0][1] >= day and len(pair[0][1]) >= len(day)
+        ]
         matches.sort(key=lambda pair: pair[0][1])
     else:
         # Newest first: by year, then by date within it.
