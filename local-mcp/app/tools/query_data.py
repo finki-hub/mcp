@@ -41,7 +41,8 @@ doctoral_mentor): position e.g. 'Редовен професор', 'Вонред
 'Асистент докторанд', 'Демонстратор', 'Надворешен соработник', 'Професор во пензија', \
 or a non-teaching department; active = still employed.
 - room_directory(id, name, type, location, floor, capacity, aliases): type e.g. \
-'Амфитеатар', 'Предавална', 'Лабораторија'; aliases holds other spellings, including \
+'Амфитеатар', 'Предавална' (lectures are held in both, so a question about lecture \
+halls means both), 'Лабораторија'; aliases holds other spellings, including \
 the timetable's, so search name and aliases or filter current_schedule.room. Several \
 rooms share a number in different buildings: show location.
 - program_courses(program_code, program, cycle, accreditation, program_active, \

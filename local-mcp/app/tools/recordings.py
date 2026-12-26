@@ -48,4 +48,9 @@ def list_recordings(semester: int | None = None) -> RecordedCourseList:
         ),
         key=lambda course: (course.semester or 0, course.course),
     )
-    return RecordedCourseList(total=len(courses), courses=courses, url=url)
+    return RecordedCourseList(
+        total=len(courses),
+        recordings=sum(course.recordings for course in courses),
+        courses=courses,
+        url=url,
+    )

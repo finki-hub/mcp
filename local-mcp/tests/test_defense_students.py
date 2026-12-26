@@ -1,10 +1,12 @@
 import pytest
 
 from app.schemas.defense import (
+    DiplomaPayload,
     InvalidUpstreamStudentError,
     MasterPayload,
     parse_upstream_student,
 )
+from app.tools import diploma
 from app.tools.defense import (
     DefenseLookupFailure,
     DefenseLookupSuccess,
@@ -95,3 +97,32 @@ def test_tells_apart_two_students_of_one_name_by_their_mentors() -> None:
 
     assert [m.title for m in kept] == ["Прв", "Втор"]
     assert isinstance(outcome, DefenseLookupFailure)
+
+
+def test_a_diploma_tells_the_day_it_was_defended(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = DiplomaPayload.model_validate(
+        {
+            "dateOfSubmission": "2.11.2026",
+            "description": "",
+            "fileId": None,
+            "member1": "",
+            "member2": "",
+            "mentor": "М",
+            "status": "Одбрана",
+            "student": "216022 - Ана Анова",
+            "title": "Т",
+        }
+    )
+    monkeypatch.setattr(diploma, "get_diplomas", lambda: [payload.to_public("")])
+    monkeypatch.setattr(
+        diploma,
+        "bachelor_defence_days",
+        lambda: {("216022", "2026-11-02"): "2026-12-21"},
+    )
+
+    found = diploma.get_diploma("216022").diploma
+
+    assert found is not None
+    assert found.defended == "2026-12-21"

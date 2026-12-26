@@ -84,7 +84,7 @@ def collapse_defense_records[RecordT: DefenseRecord](
         chosen = group[0]
         chosen_date = None
         for record in group:
-            parsed_date = _parse_date(date_getter(record))
+            parsed_date = parse_defense_date(date_getter(record))
             if parsed_date is not None and (
                 chosen_date is None or parsed_date > chosen_date
             ):
@@ -130,7 +130,7 @@ def resolve_defense_lookup[RecordT: DefenseRecord](
             assert_never(unreachable)
 
 
-def _parse_date(value: str) -> date | None:
+def parse_defense_date(value: str) -> date | None:
     try:
         parsed = time.strptime(value.strip(), _DATE_FORMAT)
     except ValueError:

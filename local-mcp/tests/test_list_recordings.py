@@ -38,6 +38,7 @@ def test_lists_every_course_with_recordings_by_semester() -> None:
     result = list_recordings()
 
     assert result.total == 2
+    assert result.recordings == 37
     assert [
         (c.course, c.recordings, c.kinds, c.years) for c in result.courses or []
     ] == [

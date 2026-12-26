@@ -6,6 +6,7 @@ from app.schemas.thesis_search import ThesisKind
 from app.tools import room, thesis_search
 from app.tools.room import get_room_data
 from app.tools.thesis_search import find_theses
+from app.utils import theses
 
 _LAB = "Лабораторија"
 _ROOMS = [
@@ -67,9 +68,10 @@ _THESES = {
 
 @pytest.fixture
 def _theses(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        thesis_search, "get_directus_items", lambda name, _params: _THESES[name]
-    )
+    for module in (thesis_search, theses):
+        monkeypatch.setattr(
+            module, "get_directus_items", lambda name, _params: _THESES.get(name, [])
+        )
 
 
 @pytest.mark.usefixtures("_theses")
@@ -100,5 +102,10 @@ def test_a_topic_is_found_however_its_title_writes_it(query: str, count: int) ->
 @pytest.mark.usefixtures("_theses")
 def test_upcoming_defences_are_the_soonest_first() -> None:
     found = find_theses(upcoming=True, today="2026-12-26")
-    assert [item.date for item in found.items or []] == ["2026-12-28", "2026-12-29"]
+    assert [item.coming_defence for item in found.items or []] == [
+        "2026-12-28",
+        "2026-12-29",
+    ]
+    today = find_theses(upcoming=True, today="2026-12-28").items or []
+    assert today[0].coming_defence == "2026-12-28"
     assert find_theses(kind=ThesisKind.BACHELOR, upcoming=True).error

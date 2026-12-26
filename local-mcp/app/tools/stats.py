@@ -8,7 +8,7 @@ from app.tools.course import latest_full_participants_year
 from app.tools.directus_lookup import find_staff
 from app.tools.schedule import current_timetable
 from app.utils.http_client import get_directus_items
-from app.utils.theses import is_defended_master
+from app.utils.theses import DEFENDED_BACHELOR, is_defended_master
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +33,6 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
 
 # A bachelor thesis is listed from the day it is proposed, a master's only gets
 # its year with a defense date, and every dissertation is defended.
-_DEFENDED = "Одбрана"
-
 _BACHELOR_YEAR_NOTE = (
     "Кажи го ова во одговорот: дипломските се бројат според годината на "
     "пријавување, а не на одбраната."
@@ -97,11 +95,11 @@ def _defended_counts(
     if group == "year" and staff_id is None:
         table = "bachelor_theses" if bachelor else "doctoral_dissertations"
         if bachelor:
-            params["filter[status][_eq]"] = _DEFENDED
+            params["filter[status][_eq]"] = DEFENDED_BACHELOR
     elif bachelor:
         table = "bachelor_thesis_staff"
         params["filter[role][_eq]"] = "mentor"
-        params["filter[thesis][status][_eq]"] = _DEFENDED
+        params["filter[thesis][status][_eq]"] = DEFENDED_BACHELOR
         if staff_id is not None:
             params["filter[staff][_eq]"] = staff_id
     else:

@@ -107,6 +107,7 @@ def test_tools_carry_the_links(monkeypatch: pytest.MonkeyPatch) -> None:
         thesis_search.ThesisKind.BACHELOR,
         {"title": "T", "student_name": "S", "student_index": "1", "mentor": "M"},
         None,
+        "2026-12-26",
     )
     assert match.url is not None
     assert match.url.startswith("https://theses.finki-hub.com/?thesis=")
