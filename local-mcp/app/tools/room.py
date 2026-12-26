@@ -1,11 +1,14 @@
 import re
+from datetime import time
 from typing import NamedTuple
 
 from thefuzz import fuzz  # type: ignore[import-untyped]
 
 from app.schemas.base import ListPage
 from app.schemas.room import Room, RoomData, RoomLocation, RoomMatch, RoomType
-from app.utils.http_client import get_rooms
+from app.schemas.timetable import TimetableDay
+from app.tools.schedule import busy_rooms
+from app.utils.http_client import get_rooms, get_staff
 from app.utils.pagination import paginate
 from app.utils.query_matcher import transliterate_and_normalize
 from app.utils.site_links import timetable_urls
@@ -16,6 +19,18 @@ _ROOM_AMBIGUITY_MARGIN = 2
 _ROOM_SUGGESTION_FLOOR = 70
 _MIN_FUZZY_QUERY_LENGTH = 2
 DEFAULT_ROOM_LIMIT = 50
+# Where a class can be; nobody looks for a free one among the offices.
+_TEACHING_TYPES = {
+    RoomType.AMPHITHEATER,
+    RoomType.LABORATORY,
+    RoomType.LECTURE_HALL,
+    RoomType.HALL,
+}
+_FREE_NOTE = (
+    "Слободни според тековниот распоред на часови: резервациите во MRBS и "
+    "испитите не се земени предвид. Просториите со час во дел од периодот се "
+    "изоставени."
+)
 
 _SEPARATORS_RE = re.compile(r"[\s._-]+")
 _DIGIT_RE = re.compile(r"\d")
@@ -135,6 +150,25 @@ def _to_int(value: object) -> int | None:
         return None
 
 
+def _occupants(record: dict) -> list[str] | None:
+    """The active staff whose cabinet the room is.
+
+    A cabinet is written as a bare name, which a lecture hall of another
+    building can share (224), and nobody has one of those as a cabinet.
+    """
+    name = _clean(record.get("name"))
+    if name is None or _clean(record.get("type")) == RoomType.LECTURE_HALL:
+        return None
+    return (
+        sorted(
+            person["name"]
+            for person in get_staff()
+            if person.get("active") and _clean(person.get("cabinet")) == name
+        )
+        or None
+    )
+
+
 def _build_room(record: dict) -> Room:
     return Room(
         name=_clean(record.get("name")) or "",
@@ -143,6 +177,7 @@ def _build_room(record: dict) -> Room:
         description=_clean(record.get("description")),
         floor=_clean(record.get("floor")),
         capacity=_clean(record.get("capacity")),
+        staff=_occupants(record),
         mrbs=_clean(record.get("mrbs")),
     )
 
@@ -352,9 +387,15 @@ def list_rooms(
     min_capacity: int | None = None,
     *,
     query: str | None = None,
+    free_day: TimetableDay | None = None,
+    free_from: time | None = None,
+    free_to: time | None = None,
     limit: int = DEFAULT_ROOM_LIMIT,
     offset: int = 0,
 ) -> ListPage[RoomMatch]:
+    problem = _free_period_problem(free_day, free_from, free_to)
+    if problem is not None:
+        return ListPage[RoomMatch](total=0, truncated=False, note=problem)
     prefixed = _split_type_prefix(query) if query else None
     if prefixed is not None:
         query = prefixed[0]
@@ -372,9 +413,35 @@ def list_rooms(
     ]
     if query and not matches:
         matches = _fuzzy_matches(query, rooms)
-    return paginate(
+    free_note: str | None = None
+    if free_day is not None:
+        busy = busy_rooms(free_day, free_from, free_to)
+        if busy is None:
+            return ListPage[RoomMatch](
+                total=0, truncated=False, note="Нема главен распоред."
+            )
+        matches = [
+            record
+            for record in matches
+            if (_clean(record.get("name")), _clean(record.get("location"))) not in busy
+            and (room_type or query or _clean(record.get("type")) in _TEACHING_TYPES)
+        ]
+        free_note = _FREE_NOTE
+    page = paginate(
         [_build_room_match(record) for record in matches], limit=limit, offset=offset
     )
+    notes = [note for note in (free_note, page.note) if note]
+    return page.model_copy(update={"note": " ".join(notes) or None})
+
+
+def _free_period_problem(
+    day: TimetableDay | None, starts: time | None, ends: time | None
+) -> str | None:
+    if day is None and (starts is not None or ends is not None):
+        return "`free_from` и `free_to` се задаваат заедно со `free_day`."
+    if starts is not None and ends is not None and starts >= ends:
+        return "`free_from` мора да е пред `free_to`."
+    return None
 
 
 def _fuzzy_matches(query: str, rooms: list[dict]) -> list[dict]:

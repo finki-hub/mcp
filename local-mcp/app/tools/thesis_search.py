@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 from app.schemas.thesis_search import (
@@ -7,8 +8,13 @@ from app.schemas.thesis_search import (
     ThesisSearch,
 )
 from app.tools.directus_lookup import find_staff, staff_names
+from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
-from app.utils.query_matcher import resolve_query, transliterate_and_normalize
+from app.utils.query_matcher import (
+    normalized_words,
+    resolve_query,
+    transliterate_and_normalize,
+)
 from app.utils.site_links import thesis_url
 
 # Bachelor's and master's theses and doctoral dissertations from Directus,
@@ -17,6 +23,23 @@ from app.utils.site_links import thesis_url
 # mentor, so a staff member is found on one only as its mentor.
 
 DEFAULT_THESIS_LIMIT = 20
+
+# One topic as titles write it, in either language. Each is a list of word
+# starts, as many words in a row.
+_TOPICS = (
+    ("блокчејн", "блокчеин", "blockchain", "блоковск вериг", "блок вериг"),
+    ("машинско учењ", "machine learning"),
+    ("длабоко учењ", "deep learning"),
+    ("вештачк интелигенциј", "artificial intelligence"),
+    ("компјутерск визиј", "computer vision"),
+    ("сајбер безбедност", "кибер безбедност", "cyber security", "cybersecurity"),
+    ("интернет на нешта", "internet of things", "iot"),
+)
+# A longer word loses its ending, so that "вештачка" finds "вештачката".
+_MIN_INFLECTED_LENGTH = 6
+_ENDING_LENGTH = 1
+# A name such as C++, C# or .NET, which is lost when its words are taken.
+_SYMBOL_RE = re.compile(r"[+#.]")
 
 _ROLES = {role.value for role in ThesisRole}
 
@@ -143,6 +166,45 @@ def _student_matcher(
     return lambda thesis: thesis.get("student_name") in accepted
 
 
+def _starts_run(words: list[str], starts: list[str]) -> bool:
+    """Whether consecutive words start with the given word starts."""
+    return any(
+        all(
+            word.startswith(start)
+            for word, start in zip(words[at:], starts, strict=False)
+        )
+        for at in range(len(words) - len(starts) + 1)
+    )
+
+
+def _stem(word: str) -> str:
+    return word[:-_ENDING_LENGTH] if len(word) >= _MIN_INFLECTED_LENGTH else word
+
+
+def _title_matcher(query: str | None) -> Callable[[str], bool]:
+    """Whether a title has the query as written, its words with other endings,
+    or another common name of the topic the query is."""
+    if query is None:
+        return lambda _title: True
+    needle = transliterate_and_normalize(query)
+    asked = normalized_words(query)
+    if _SYMBOL_RE.search(query) or any(len(word) == 1 for word in asked):
+        return lambda title: needle in transliterate_and_normalize(title)
+    runs = [[_stem(word) for word in asked]] if asked else []
+    for topic in _TOPICS:
+        names = [normalized_words(name) for name in topic]
+        if any(len(name) == len(asked) and _starts_run(asked, name) for name in names):
+            runs.extend(names)
+
+    def matches(title: str) -> bool:
+        if needle in transliterate_and_normalize(title):
+            return True
+        words = normalized_words(title)
+        return any(_starts_run(words, run) for run in runs)
+
+    return matches
+
+
 def _cleaned(value: str | None) -> str | None:
     return value.strip() if value and value.strip() else None
 
@@ -153,10 +215,13 @@ def _checked_kind(
     *,
     has_filter: bool,
     has_staff: bool,
+    upcoming: bool,
 ) -> tuple[ThesisKind | None, str | None]:
     """The kind to search, or the error the filters make."""
     if not has_filter:
         return None, "Внесете вработен, студент, година, вид или дел од насловот."
+    if upcoming and kind == ThesisKind.BACHELOR:
+        return None, "За дипломските не е познат датумот на одбрана."
     if role is not None and not has_staff:
         return None, "Улогата се задава заедно со вработен."
     if role == ThesisRole.PRESIDENT:
@@ -175,12 +240,12 @@ class _Filters:
         *,
         role: ThesisRole | None,
         year: int | None,
-        needle: str | None,
+        matches_title: Callable[[str], bool],
         matches_student: Callable[[dict], bool],
     ) -> None:
         self.role = role
         self.year = year
-        self.needle = needle
+        self.matches_title = matches_title
         self.matches_student = matches_student
 
     def keeps(self, thesis: dict, roles: dict | None, held: ThesisRole | None) -> bool:
@@ -188,9 +253,7 @@ class _Filters:
             return False
         if self.year is not None and thesis.get("year") != self.year:
             return False
-        if self.needle and self.needle not in transliterate_and_normalize(
-            thesis["title"]
-        ):
+        if not self.matches_title(thesis["title"]):
             return False
         return self.matches_student(thesis)
 
@@ -312,19 +375,27 @@ def find_theses(
     role: ThesisRole | None = None,
     year: int | None = None,
     query: str | None = None,
+    upcoming: bool = False,
     limit: int = DEFAULT_THESIS_LIMIT,
+    today: str | None = None,
 ) -> ThesisSearch:
     staff, query, student = _cleaned(staff), _cleaned(query), _cleaned(student)
     kind, error = _checked_kind(
         kind,
         role,
-        has_filter=any(v is not None for v in (staff, student, query, year, kind)),
+        has_filter=upcoming
+        or any(v is not None for v in (staff, student, query, year, kind)),
         has_staff=staff is not None,
+        upcoming=upcoming,
     )
     if error is not None:
         return ThesisSearch(error=error)
 
-    theses = {each: _theses(each) for each in ([kind] if kind else list(ThesisKind))}
+    kinds = [kind] if kind else list(ThesisKind)
+    if upcoming:
+        # A bachelor's thesis carries the day it was submitted, not defended.
+        kinds = [each for each in kinds if each != ThesisKind.BACHELOR]
+    theses = {each: _theses(each) for each in kinds}
     staff_id: int | None = None
     staff_name: str | None = None
     mentors: set[str] | None = None
@@ -337,7 +408,7 @@ def find_theses(
     filters = _Filters(
         role=role,
         year=year,
-        needle=transliterate_and_normalize(query) if query else None,
+        matches_title=_title_matcher(query),
         matches_student=_student_matcher(
             student,
             [thesis for rows in theses.values() for thesis in rows],
@@ -345,8 +416,14 @@ def find_theses(
     )
     matches = _matches(theses, staff_id, filters, mentors)
 
-    # Newest first: by year, then by date within it.
-    matches.sort(key=lambda pair: pair[0], reverse=True)
+    if upcoming:
+        day = today or skopje_today()
+        # The soonest first. Some dissertations carry only a year as the date.
+        matches = [pair for pair in matches if pair[0][1] >= day]
+        matches.sort(key=lambda pair: pair[0][1])
+    else:
+        # Newest first: by year, then by date within it.
+        matches.sort(key=lambda pair: pair[0], reverse=True)
     return ThesisSearch(
         total=len(matches),
         truncated=len(matches) > limit,

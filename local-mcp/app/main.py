@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, time
 from typing import Annotated
 
 import anyio
@@ -878,7 +878,9 @@ def make_app(settings: Settings) -> MCPServer:
         description=(
             "Враќа листа на простории (име, тип, локација) што ги задоволуваат "
             "зададените филтри (комбинирани со И). Сите филтри се опционални; "
-            "резултатот е ограничен со `limit`. Детали за просторија: `get_room_data`."
+            "резултатот е ограничен со `limit`. Детали за просторија: `get_room_data`. "
+            "За слободни простории задај `free_day`, по можност со `free_from` и "
+            "`free_to`: ги враќа само просториите без час во целиот тој период."
         ),
         annotations=ToolAnnotations(
             title="Листа на простории по филтри",
@@ -928,29 +930,54 @@ def make_app(settings: Settings) -> MCPServer:
                 max_length=128,
             ),
         ] = None,
+        free_day: Annotated[
+            TimetableDay | None,
+            Field(
+                description="Ден во кој просторијата нема часови.",
+                examples=["Понеделник"],
+            ),
+        ] = None,
+        free_from: Annotated[
+            time | None,
+            Field(
+                description="Почеток на слободниот период; бара `free_day`.",
+                examples=["12:00"],
+            ),
+        ] = None,
+        free_to: Annotated[
+            time | None,
+            Field(
+                description="Крај на слободниот период; бара `free_day`.",
+                examples=["16:00"],
+            ),
+        ] = None,
         limit: Annotated[
             int,
             Field(description="Максимален број на простории.", ge=1, le=500),
         ] = DEFAULT_ROOM_LIMIT,
         offset: _Offset = 0,
     ) -> Annotated[CallToolResult, ListPage[RoomMatch]]:
-        return compact_result(
-            list_rooms(
+        result = await anyio.to_thread.run_sync(
+            lambda: list_rooms(
                 room_type=type,
                 location=location,
                 floor=floor,
                 min_capacity=min_capacity,
                 query=query,
+                free_day=free_day,
+                free_from=free_from,
+                free_to=free_to,
                 limit=limit,
                 offset=offset,
             )
         )
+        return compact_result(result)
 
     @mcp.tool(
         name="get_room_data",
         description=(
             "Враќа сите податоци за просторија: тип, локација, насоки, кат, "
-            "капацитет и линк до MRBS распоред."
+            "капацитет, вработени чиј кабинет е таму и линк до MRBS распоред."
         ),
         annotations=ToolAnnotations(
             title="Податоци за просторија",
@@ -973,7 +1000,7 @@ def make_app(settings: Settings) -> MCPServer:
             ),
         ],
     ) -> RoomData:
-        return get_room_data(name)
+        return await anyio.to_thread.run_sync(get_room_data, name)
 
     @mcp.tool(
         name="list_staff",
@@ -1540,6 +1567,8 @@ def make_app(settings: Settings) -> MCPServer:
             "неговата улога (ментор, член, претседател), година и дел од насловот; "
             "најновите прво. Кај дисертациите е познат само менторот. Потребен е "
             "барем еден филтер. "
+            "За закажани одбрани („кога е следната одбрана“) користи `upcoming`: "
+            "ги враќа магистерските и докторските одбрани од денес, најблиската прва. "
             "За целосни податоци за еден труд користи `get_diploma`/`get_master`."
         ),
         annotations=ToolAnnotations(
@@ -1601,6 +1630,10 @@ def make_app(settings: Settings) -> MCPServer:
                 max_length=256,
             ),
         ] = None,
+        upcoming: Annotated[
+            bool,
+            Field(description="Само одбрани закажани од денес натаму."),
+        ] = False,
         limit: Annotated[
             int,
             Field(description="Најмногу трудови во одговорот.", ge=1, le=100),
@@ -1614,6 +1647,7 @@ def make_app(settings: Settings) -> MCPServer:
                 role=role,
                 year=year,
                 query=query,
+                upcoming=upcoming,
                 limit=limit,
             ),
         )

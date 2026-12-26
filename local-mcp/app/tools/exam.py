@@ -23,6 +23,12 @@ _UNPLACED_NOTE: Final = (
 )
 
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
+# The months a session is called by. It runs past them: the January one ends in
+# February and the September one starts in August.
+_SESSION_MONTHS: Final = {1: "Јануари", 6: "Јуни", 9: "Септември"}
+# A shorter period asks for a day or a week, not for the month.
+_MIN_MONTH_DAYS: Final = 20
+_FIRST_MONTH: Final = 10
 _FIELDS: Final = (
     "session.name,title,date,starts,ends,rooms,by_arrangement,"
     "courses.course.id,courses.course.name,"
@@ -110,6 +116,40 @@ def _ordered(exams: list[Exam], latest: dict[str, str]) -> list[Exam]:
     )
 
 
+def _session_note(
+    exams: list[Exam], date_from: date | None, date_to: date | None
+) -> str | None:
+    """A course's exams in the session called by the month asked for, but held
+    outside that month."""
+    if date_from is None or date_to is None:
+        return None
+    month = (date_from.year, date_from.month)
+    label = _SESSION_MONTHS.get(date_from.month)
+    if (
+        label is None
+        or (date_to.year, date_to.month) != month
+        or (date_to - date_from).days < _MIN_MONTH_DAYS
+    ):
+        return None
+    first_year = date_from.year - (date_from.month < _FIRST_MONTH)
+    session = f"{first_year}/{first_year + 1} {label}"
+    days = sorted(
+        {
+            exam.date
+            for exam in exams
+            if exam.session == session
+            and exam.date
+            and not date_from.isoformat() <= exam.date <= date_to.isoformat()
+        }
+    )
+    if not days:
+        return None
+    return (
+        f"Кажи го и ова: во испитната сесија „{session}“ предметот има испит и "
+        f"надвор од овој месец, на {', '.join(days)}."
+    )
+
+
 def list_exams(
     *,
     course: str | None = None,
@@ -169,15 +209,19 @@ def list_exams(
             held_in = sorted(
                 sessions, key=lambda name: (latest[name], name), reverse=True
             )[:_SUGGESTED_SESSIONS]
+    if upcoming:
+        start = (today or datetime.now(_SKOPJE).date()).isoformat()
+        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
+    session_note = (
+        _session_note(exams, date_from, date_to) if course_id is not None else None
+    )
     if date_from is not None:
         exams = [e for e in exams if e.date and e.date >= date_from.isoformat()]
     if date_to is not None:
         exams = [e for e in exams if e.date and e.date <= date_to.isoformat()]
-    if upcoming:
-        start = (today or datetime.now(_SKOPJE).date()).isoformat()
-        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
-    elif (
-        matched is None
+    if (
+        not upcoming
+        and matched is None
         and not wanted_session
         and date_from is None
         and date_to is None
@@ -201,7 +245,7 @@ def list_exams(
     return ExamPage(
         total=page.total,
         truncated=page.truncated,
-        note=page.note,
+        note=" ".join(note for note in (session_note, page.note) if note) or None,
         items=page.items,
         course=matched,
         error=missing,
