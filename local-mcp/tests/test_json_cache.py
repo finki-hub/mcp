@@ -1,3 +1,5 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -90,3 +92,24 @@ def test_a_cache_with_its_own_ttl_refreshes_after_it(
     clock[0] = 600
     cache.get()
     assert len(calls) == 2
+
+
+def test_requests_refreshing_at_once_do_not_share_a_partial_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(http_client._settings, "SNAPSHOT_DIR", str(tmp_path))  # noqa: SLF001
+    both_written = threading.Barrier(2, timeout=10)
+    write = Path.write_bytes
+
+    def write_and_wait(path: Path, data: bytes) -> int:
+        written = write(path, data)
+        both_written.wait()
+        return written
+
+    replaced: list[Path] = []
+    monkeypatch.setattr(Path, "write_bytes", write_and_wait)
+    monkeypatch.setattr(Path, "replace", lambda path, _target: replaced.append(path))
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(_cache()._save, [b"{}", b"{}"]))  # noqa: SLF001
+    assert len(set(replaced)) == 2
+    assert not caplog.records
