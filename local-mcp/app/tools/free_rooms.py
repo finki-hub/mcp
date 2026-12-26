@@ -1,8 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Final, NamedTuple
+from zoneinfo import ZoneInfo
+
+import httpx
 
 from app.tools.schedule import class_times, room_key
+from app.utils.http_client import get_directus_items
 from app.utils.mrbs_client import (
     MRBS_URL,
     Bookings,
@@ -15,10 +19,12 @@ from app.utils.mrbs_client import (
 # A room is free when it has neither a booking in MRBS nor a class. Both are
 # needed: the timetable lacks most lab classes, and some classes are not booked.
 
+_SKOPJE: Final = ZoneInfo("Europe/Skopje")
 _OPENS: Final = "08:00"
 _CLOSES: Final = "20:00"
 # A shorter break between two classes is not worth offering.
 _MIN_PERIOD_MINUTES: Final = 30
+_SATURDAY: Final = 5
 _WEEKDAYS: Final = (
     "понеделник",
     "вторник",
@@ -35,10 +41,41 @@ class FreeRooms(NamedTuple):
     note: str
 
 
-def _window(starts: time | None, ends: time | None) -> Period:
-    """The asked hours; a missing one is when the day starts or ends."""
+def _is_day_off(day: date) -> bool:
+    """Whether the academic calendar has a day as a non-working one.
+
+    Without the calendar a day counts as a working one, with its classes.
+    """
+    try:
+        events = get_directus_items(
+            "academic_calendar",
+            {
+                "fields": "cycle,name,starts,ends",
+                "sort": "starts,ends,sort",
+                "limit": -1,
+                "filter[cycle][_eq]": "first",
+            },
+        )
+    except httpx.HTTPError, ValueError:
+        return False
+    return any(
+        event["name"].casefold().startswith("неработ")
+        and event["starts"] <= day.isoformat() <= event["ends"]
+        for event in events
+    )
+
+
+def _window(day: date, starts: time | None, ends: time | None, now: datetime) -> Period:
+    """The asked hours; a missing one is when the day starts or ends.
+
+    Today starts now: a room that was free this morning is of no use.
+    """
     begins = starts.strftime("%H:%M") if starts else _OPENS
     stops = ends.strftime("%H:%M") if ends else _CLOSES
+    clock = now.strftime("%H:%M")
+    # An asked end that has passed asks about earlier today.
+    if starts is None and day == now.date() and (ends is None or clock < stops):
+        begins = max(begins, clock)
     if begins < stops:
         return begins, stops
     return (begins, "24:00") if ends is None else ("00:00", stops)
@@ -99,7 +136,8 @@ def _free_periods(
     return [
         (begins, stops)
         for begins, stops in gaps
-        if _minutes(stops) - _minutes(begins) >= _MIN_PERIOD_MINUTES
+        if (begins, stops) == window
+        or _minutes(stops) - _minutes(begins) >= _MIN_PERIOD_MINUTES
     ]
 
 
@@ -160,6 +198,7 @@ def find_free_rooms(
     ends: time | None,
     *,
     named: bool,
+    now: datetime | None = None,
 ) -> FreeRooms:
     """The rooms free on a day, with their free periods.
 
@@ -167,10 +206,12 @@ def find_free_rooms(
     for by name, so the note also says why one of them is missing.
     """
     whole_day = starts is None and ends is None
-    window = _window(starts, ends)
+    window = _window(day, starts, ends, now or datetime.now(_SKOPJE))
     links = [mrbs_room(record.get("mrbs")) for record in records]
     booked = _bookings({link[0] for link in links if link}, day)
-    classes = class_times(day)
+    day_off = _is_day_off(day)
+    # No classes are held on a day off, whatever the weekly timetable has.
+    classes = {} if day_off else class_times(day)
 
     checked = _Checked()
     for record, link in zip(records, links, strict=True):
@@ -185,11 +226,19 @@ def find_free_rooms(
         )
 
     when = f"{_WEEKDAYS[day.weekday()]}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
-    if classes is None:
+    if day_off:
+        intro = f"Проверени се резервациите за {when}. Тој ден нема настава."
+    elif classes is None:
         intro = (
             f"Проверени се резервациите за {when}. За тој ден нема распоред на "
             "часови, па часовите не се проверени."
         )
     else:
         intro = f"Проверени се резервациите и часовите за {when}."
-    return FreeRooms(checked.free, " ".join([intro, *checked.notes(named=named)]))
+    closed = (
+        ["Денот е неработен или викенд, па зградата може да е затворена."]
+        if day_off or day.weekday() >= _SATURDAY
+        else []
+    )
+    notes = [intro, *closed, *checked.notes(named=named)]
+    return FreeRooms(checked.free, " ".join(notes))

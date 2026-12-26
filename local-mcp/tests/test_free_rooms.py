@@ -10,6 +10,7 @@ import pytest
 
 from app.schemas.room import RoomType
 from app.tools import free_rooms, room, schedule
+from app.tools.free_rooms import find_free_rooms
 from app.tools.room import list_rooms
 from app.utils import mrbs_client
 from app.utils.mrbs_client import Bookings, MrbsUnavailableError, mrbs_room, parse_day
@@ -34,6 +35,10 @@ _TIMETABLES = [
     {"id": 2, "title": "leten (22/2/2027 - 31/6/2027)", "date_from": "2027-02-22"},
     {"id": 1, "title": "zimski (10/10/2026 - 15/1/2027)", "date_from": "2026-10-10"},
 ]
+_CALENDAR = [
+    {"name": "Настава", "starts": "2026-11-23", "ends": "2027-01-12"},
+    {"name": "Неработен ден", "starts": "2026-12-21", "ends": "2026-12-21"},
+]
 _BOOKINGS: dict[int, Bookings] = {
     8: {49: [("08:00", "12:00"), ("12:00", "15:00")], 23: [("09:30", "15:30")]},
     9: {57: []},
@@ -55,6 +60,7 @@ def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     mrbs_client._cache.clear()  # noqa: SLF001
     monkeypatch.setattr(room, "get_rooms", lambda: _ROOMS)
     monkeypatch.setattr(free_rooms, "get_bookings", lambda area, _day: _BOOKINGS[area])
+    monkeypatch.setattr(free_rooms, "get_directus_items", lambda *_args: _CALENDAR)
     monkeypatch.setattr(schedule, "get_directus_items", lambda *_args: _TIMETABLES)
     monkeypatch.setattr(
         schedule,
@@ -116,6 +122,51 @@ def test_a_class_counts_only_on_its_weekday_and_while_the_timetable_is_in_force(
     assert "215" not in _free(*evening, day=date(2027, 3, 1))
 
 
+def test_a_day_off_has_no_classes_and_the_building_may_be_closed() -> None:
+    holiday = list_rooms(
+        free_on=date(2026, 12, 21), free_from=time(17), free_to=time(18)
+    )
+    assert "203" in {item.name for item in holiday.items}
+    assert "затворена" in (holiday.note or "")
+    assert "затворена" in (list_rooms(free_on=date(2026, 12, 19)).note or "")
+    assert "затворена" not in (list_rooms(free_on=_MONDAY).note or "")
+
+
+@pytest.mark.parametrize(
+    ("day", "clock", "ends", "free"),
+    [
+        (_MONDAY, time(16, 10), None, [("16:10", "20:00")]),
+        (_MONDAY, time(19, 45), None, [("19:45", "20:00")]),
+        (_MONDAY, time(21, 0), None, [("21:00", "24:00")]),
+        (_MONDAY, time(16, 10), time(18), [("16:10", "18:00")]),
+        (_MONDAY, time(16, 10), time(9), [("08:00", "09:00")]),
+        (_MONDAY + timedelta(1), time(16, 10), time(9), [("08:00", "09:00")]),
+        (
+            _MONDAY + timedelta(1),
+            time(16, 10),
+            None,
+            [("08:00", "09:30"), ("15:30", "20:00")],
+        ),
+    ],
+)
+def test_today_starts_now(
+    day: date, clock: time, ends: time | None, free: list[tuple[str, str]]
+) -> None:
+    now = datetime.combine(_MONDAY, clock, ZoneInfo("Europe/Skopje"))
+    found = find_free_rooms([_ROOMS[1]], day, None, ends, named=True, now=now)
+    assert [periods for _, periods in found.rooms] == [free]
+
+
+def test_without_the_calendar_classes_still_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_args: object) -> None:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(free_rooms, "get_directus_items", fail)
+    assert "203" not in _free(time(17), time(18))
+
+
 def test_the_note_says_when_no_timetable_was_checked() -> None:
     checked = list_rooms(free_on=_MONDAY).note or ""
     unchecked = list_rooms(free_on=date(2027, 1, 25)).note or ""
@@ -170,23 +221,28 @@ def test_a_free_period_needs_its_date_and_order() -> None:
     assert (backwards.total, "free_from" in (backwards.note or "")) == (0, True)
 
 
-def _page(day: date = _MONDAY) -> str:
+def _page(day: date = _MONDAY, zone: str = "Europe/Skopje") -> str:
     """Two rooms from 08:00 in half hours: the first booked 08:30-09:30."""
-    start = int(datetime.combine(day, time(8), ZoneInfo("Europe/Skopje")).timestamp())
+    start = int(datetime.combine(day, time(8), ZoneInfo(zone)).timestamp())
     slots = [[start + 1800 * at, start + 1800 * (at + 1)] for at in range(4)]
+    hours = [f'<th data-seconds="{8 * 3600 + 1800 * at}">' for at in range(4)]
     booked = '<td class="booked" rowspan="2"><a>Име Презиме</a></td>'
     new = '<td class="new"></td>'
     return (
         f'<table id="day_main"><thead data-slots="{json.dumps([slots])}"><tr>'
         '<th>Time</th><th data-room="4">А</th><th data-room="5">Б</th></tr></thead>'
-        f"<tbody><tr><th></th>{new}{new}</tr><tr><th></th>{booked}{new}</tr>"
-        f'<tr><th></th><td class="booked"></td></tr><tr><th></th>{new}{new}</tr>'
-        "</tbody></table>"
+        f"<tbody><tr>{hours[0]}</th>{new}{new}</tr>"
+        f"<tr>{hours[1]}</th>{booked}{new}</tr>"
+        f'<tr>{hours[2]}</th><td class="booked"></td></tr>'
+        f"<tr>{hours[3]}</th>{new}{new}</tr></tbody></table>"
     )
 
 
-def test_a_booking_spans_rows_without_moving_the_next_room() -> None:
-    assert parse_day(_page(), _MONDAY) == {
+@pytest.mark.parametrize("zone", ["Europe/Skopje", "UTC"])
+def test_a_booking_has_the_hours_shown_and_does_not_move_the_next_room(
+    zone: str,
+) -> None:
+    assert parse_day(_page(zone=zone), _MONDAY) == {
         4: [("08:30", "09:30")],
         5: [("09:00", "09:30")],
     }
