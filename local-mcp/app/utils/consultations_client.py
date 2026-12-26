@@ -240,7 +240,7 @@ def _read_saved(user: str) -> tuple[datetime, list[ConsultationSlot]] | None:
         return datetime.fromisoformat(saved["fetched_at"]), [
             ConsultationSlot.model_validate(slot) for slot in saved["slots"]
         ]
-    except OSError, ValueError, KeyError:
+    except OSError, ValueError, KeyError, TypeError:
         logger.warning("Could not read the saved consultations of %s", user)
         return None
 
@@ -336,6 +336,8 @@ def refresh_later(urls: list[str]) -> None:
 def _refresh(url: str) -> None:
     try:
         get_consultations(url)
+    except Exception:
+        logger.exception("Could not refresh %s", url)
     finally:
         with _lock:
             _refreshing.discard(url)

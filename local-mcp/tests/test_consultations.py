@@ -329,3 +329,11 @@ def test_a_page_waits_for_one_refresh_only(monkeypatch: pytest.MonkeyPatch) -> N
 
     assert sorted(calls) == ["riste.stojanov", "sasho.stojanov"]
     assert not client._refreshing  # noqa: SLF001
+
+
+def test_a_damaged_saved_page_is_read_again(tmp_path: Path) -> None:
+    saved = tmp_path / "consultations" / "riste.stojanov.json"
+    saved.parent.mkdir()
+    saved.write_text("null", encoding="utf-8")
+
+    assert client.recent_consultations(_PAGE) is None
