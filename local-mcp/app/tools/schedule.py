@@ -1,4 +1,5 @@
-from datetime import time
+import re
+from datetime import date
 
 from app.schemas.schedule import Schedule, ScheduleEntry
 from app.schemas.timetable import TimetableDay
@@ -24,8 +25,9 @@ _DAYS = {
     5: TimetableDay.FRIDAY,
 }
 
-_CLOCK = "%H:%M"
-_DAY_END = "24:00"
+_WHOLE_DAY = ("00:00", "24:00")
+# The days a timetable is for, as its title ends: (10/10/2026 - 15/1/2027).
+_IN_FORCE_RE = re.compile(r"\((\d+)/(\d+)/(\d{4})\s*-\s*(\d+)/(\d+)/(\d{4})\)")
 
 _SLOT_FIELDS = (
     "subject",
@@ -162,27 +164,33 @@ def room_key(room: dict) -> tuple[str, str]:
     return (room.get("name") or "").strip(), (room.get("location") or "").strip()
 
 
-def busy_rooms(
-    day: TimetableDay, starts: time | None, ends: time | None
-) -> set[tuple[str, str]] | None:
-    """The name and building of every room with a class at any time of a period.
+def _in_force(timetable: dict, day: date) -> bool:
+    """Whether a timetable is for a day; one that does not say when is."""
+    dates = _IN_FORCE_RE.search(timetable.get("title") or "")
+    if dates is None:
+        return True
+    d1, m1, y1, d2, m2, y2 = map(int, dates.groups())
+    return date(y1, m1, d1) <= day <= date(y2, m2, d2)
 
-    None when there is no timetable to tell from. The period is the whole day
-    unless it is given. A class without its times is taken to fill the day.
+
+def class_times(day: date) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    """When each room has classes on a day.
+
+    A class without its times is taken to fill the day.
     """
     timetable = current_timetable()
-    if timetable is None:
-        return None
-    after = starts.strftime(_CLOCK) if starts else ""
-    before = ends.strftime(_CLOCK) if ends else _DAY_END
-    return {
-        room_key(slot["room"])
-        for slot in timetable_slots(timetable["id"])
-        if isinstance(slot.get("room"), dict)
-        and _DAYS.get(slot.get("day") or 0) == day
-        and (slot.get("starts") or "") < before
-        and (slot.get("ends") or _DAY_END) > after
-    }
+    if timetable is None or not _in_force(timetable, day):
+        return {}
+    times: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for slot in timetable_slots(timetable["id"]):
+        if isinstance(slot.get("room"), dict) and slot.get("day") == day.isoweekday():
+            times.setdefault(room_key(slot["room"]), []).append(
+                (
+                    slot.get("starts") or _WHOLE_DAY[0],
+                    slot.get("ends") or _WHOLE_DAY[1],
+                )
+            )
+    return times
 
 
 def _failed(found: Found) -> Schedule:

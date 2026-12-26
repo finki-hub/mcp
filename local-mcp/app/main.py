@@ -880,8 +880,10 @@ def make_app(settings: Settings) -> MCPServer:
             "Враќа листа на простории (име, тип, локација) што ги задоволуваат "
             "зададените филтри (комбинирани со И). Сите филтри се опционални; "
             "резултатот е ограничен со `limit`. Детали за просторија: `get_room_data`. "
-            "За слободни простории задај `free_day`, по можност со `free_from` и "
-            "`free_to`: ги враќа само просториите без час во целиот тој период."
+            "За слободни простории, или дали една просторија (`query`) е слободна, "
+            "задај `free_on`: ги проверува резервациите во MRBS и распоредот на "
+            "часови. Со `free_from` и `free_to` ги враќа просториите слободни во "
+            "целиот период, без нив кога е секоја слободна тој ден."
         ),
         annotations=ToolAnnotations(
             title="Листа на простории по филтри",
@@ -931,24 +933,27 @@ def make_app(settings: Settings) -> MCPServer:
                 max_length=128,
             ),
         ] = None,
-        free_day: Annotated[
-            TimetableDay | None,
+        free_on: Annotated[
+            date | None,
             Field(
-                description="Ден во кој просторијата нема часови.",
-                examples=["Понеделник"],
+                description=(
+                    "Датум за кој се бараат слободни простории; за ден во неделата "
+                    "(„во понеделник“) датумот на следниот таков ден."
+                ),
+                examples=["2027-01-11"],
             ),
         ] = None,
         free_from: Annotated[
             time | None,
             Field(
-                description="Почеток на слободниот период; бара `free_day`.",
+                description="Почеток на слободниот период; бара `free_on`.",
                 examples=["12:00"],
             ),
         ] = None,
         free_to: Annotated[
             time | None,
             Field(
-                description="Крај на слободниот период; бара `free_day`.",
+                description="Крај на слободниот период; бара `free_on`.",
                 examples=["16:00"],
             ),
         ] = None,
@@ -965,7 +970,7 @@ def make_app(settings: Settings) -> MCPServer:
                 floor=floor,
                 min_capacity=min_capacity,
                 query=query,
-                free_day=free_day,
+                free_on=free_on,
                 free_from=free_from,
                 free_to=free_to,
                 limit=limit,
