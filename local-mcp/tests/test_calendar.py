@@ -319,3 +319,8 @@ def test_a_day_off_names_the_first_day_of_classes_after_it(
         "2027-01-12": None,
         "2027-01-19": None,
     }
+    assert events[0].classes_resume == {
+        "2027-01-01": "2027-01-04",
+        "2027-01-06": "2027-01-08",
+        "2027-01-07": "2027-01-08",
+    }

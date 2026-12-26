@@ -55,6 +55,14 @@ class CalendarEvent(PrunedModel):
         ),
         examples=[["2027-01-01", "2027-01-06", "2027-01-07"]],
     )
+    classes_resume: dict[str, str] | None = Field(
+        None,
+        description=(
+            "Само за настава: за секој неработен ден, првиот ден потоа кога пак има "
+            "настава. Користи го овој датум, не го пресметувај"
+        ),
+        examples=[{"2027-01-06": "2027-01-08", "2027-01-07": "2027-01-08"}],
+    )
     next_class_day: str | None = Field(
         None,
         description=(
