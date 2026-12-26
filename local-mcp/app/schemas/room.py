@@ -81,6 +81,11 @@ class Room(BaseModel):
         description="Капацитет на просторијата",
         examples=["40"],
     )
+    staff: list[str] | None = Field(
+        None,
+        description="Вработени чиј кабинет е оваа просторија",
+        examples=[["Невена Ацковска", "Катерина Здравкова"]],
+    )
     mrbs: str | None = Field(
         None,
         description="Линк до MRBS распоредот за просторијата",

@@ -1,3 +1,5 @@
+from datetime import time
+
 from app.schemas.schedule import Schedule, ScheduleEntry
 from app.schemas.timetable import TimetableDay
 from app.tools.directus_lookup import (
@@ -21,6 +23,9 @@ _DAYS = {
     4: TimetableDay.THURSDAY,
     5: TimetableDay.FRIDAY,
 }
+
+_CLOCK = "%H:%M"
+_DAY_END = "24:00"
 
 _SLOT_FIELDS = (
     "subject",
@@ -150,6 +155,29 @@ def _in_group(slot: dict, group: str) -> bool:
         transliterate_and_normalize(name).startswith(query)
         for name in (slot.get("groups") or "").split(",")
     )
+
+
+def busy_rooms(
+    day: TimetableDay, starts: time | None, ends: time | None
+) -> set[tuple[str, str | None]] | None:
+    """The name and building of every room with a class at any time of a period.
+
+    None when there is no timetable to tell from. The period is the whole day
+    unless it is given. A class without its times is taken to fill the day.
+    """
+    timetable = current_timetable()
+    if timetable is None:
+        return None
+    after = starts.strftime(_CLOCK) if starts else ""
+    before = ends.strftime(_CLOCK) if ends else _DAY_END
+    return {
+        (slot["room"]["name"], slot["room"].get("location"))
+        for slot in timetable_slots(timetable["id"])
+        if isinstance(slot.get("room"), dict)
+        and _DAYS.get(slot.get("day") or 0) == day
+        and (slot.get("starts") or "") < before
+        and (slot.get("ends") or _DAY_END) > after
+    }
 
 
 def _failed(found: Found) -> Schedule:
