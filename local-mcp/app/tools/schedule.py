@@ -190,6 +190,12 @@ def coming_class_days(timetable: dict, today: str | None = None) -> ClassDays | 
     return class_days(first, last, date.fromisoformat(today or skopje_today()))
 
 
+def last_dates(days: ClassDays) -> dict[TimetableDay, str]:
+    return {
+        _DAYS[weekday + 1]: day for weekday, day in sorted(days.last_by_weekday.items())
+    }
+
+
 def timetable_of(day: date) -> dict | None:
     """The main timetable in force on a day, which need not be the newest one."""
     timetables = get_directus_items(
@@ -320,6 +326,7 @@ def schedule(
         matched=matched or None,
         entries=sorted_entries(slots),
         classes_until=days.last if days else None,
+        last_dates=last_dates(days) if days else None,
         days_without_classes=(days.without or None) if days else None,
         note=(
             _semester_note(timetable, wanted["course"], matched["course"])

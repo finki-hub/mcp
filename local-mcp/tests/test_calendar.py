@@ -157,7 +157,8 @@ def test_the_days_of_a_timetable_without_classes(
     assert days.last == "2027-01-12"
     assert days.without == ["2026-11-18", "2026-11-19", "2026-11-20", "2027-01-07"]
     over = class_days(date(2026, 10, 10), date(2027, 1, 15), date(2027, 1, 13))
-    assert over == ("2027-01-12", [])
+    assert over is not None
+    assert (over.last, over.without) == ("2027-01-12", [])
     assert class_days(date(2027, 2, 15), date(2027, 5, 28), date(2027, 1, 5)) is None
 
 

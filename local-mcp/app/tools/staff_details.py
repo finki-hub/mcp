@@ -16,6 +16,7 @@ from app.tools.faculty import staff_institute, staff_roles
 from app.tools.schedule import (
     coming_class_days,
     current_timetable,
+    last_dates,
     sorted_entries,
     staff_ids,
     timetable_slots,
@@ -220,6 +221,7 @@ def _add_timetable_parts(
     if StaffInclude.SCHEDULE in wanted:
         if days := coming_class_days(timetable):
             details.classes_until = days.last
+            details.last_dates = last_dates(days)
             details.days_without_classes = days.without or None
         details.schedule = sorted_entries(
             [
