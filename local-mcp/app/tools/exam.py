@@ -200,8 +200,11 @@ def _recent_kinds(exams: list[Exam], latest: dict[str, str], today: str) -> set[
 
 def _midterm_semester(kinds: set[str]) -> str | None:
     """The one semester a course has its midterms in ("Летен"), if it is one."""
-    semesters = {kind.partition(" - ")[0] for kind in kinds if " - " in kind}
-    return semesters.pop() if len(semesters) == 1 else None
+    semesters = {kind.partition(" - ")[0] for kind in kinds if "Колоквиум" in kind}
+    if len(semesters) != 1:
+        return None
+    semester = semesters.pop()
+    return semester if semester in _MIDTERMS else None
 
 
 def _absent(
@@ -281,7 +284,7 @@ def _coming_sessions(
         if _names_session(name, words)
         # A summer course is not missing from the winter midterms: a row with
         # their days would be taken for its own.
-        and (semester is None or " - " not in name or f" {semester} - " in name)
+        and (semester is None or "Колоквиум" not in name or f" {semester} - " in name)
         and (date_from is None or date_from.isoformat() <= last)
         and (date_to is None or date_to.isoformat() >= today)
     ]
