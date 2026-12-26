@@ -1737,7 +1737,11 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
         year: Annotated[
             int | None,
-            Field(description="Година за `top_mentors`.", ge=2000, le=2100),
+            Field(
+                description="Година за `top_mentors` и `theses_per_year`.",
+                ge=2000,
+                le=2100,
+            ),
         ] = None,
         kind: Annotated[
             ThesisKind | None,
