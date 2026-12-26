@@ -523,3 +523,38 @@ def test_several_current_staff_stay_a_choice_with_the_former_mentor() -> None:
 
     assert result.error
     assert "Ристо Ристовски" in (result.suggestions or [])
+
+
+@pytest.mark.parametrize(
+    ("today", "note"),
+    [
+        (
+            "2026-12-26",
+            (
+                "Тековната академска година е 2026/2027: сè уште нема податоци. "
+                "Минатата е 2025/2026: 519."
+            ),
+        ),
+        (
+            "2026-09-30",
+            "Тековната академска година е 2025/2026: 519. Минатата е 2024/2025: 472.",
+        ),
+        (
+            "2026-10-01",
+            (
+                "Тековната академска година е 2026/2027: сè уште нема податоци. "
+                "Минатата е 2025/2026: 519."
+            ),
+        ),
+        (
+            "2025-01-15",
+            (
+                "Тековната академска година е 2024/2025: 472. "
+                "Минатата е 2023/2024: нема податоци."
+            ),
+        ),
+    ],
+)
+def test_enrollments_say_which_year_is_the_last(today: str, note: str) -> None:
+    enrollments = {"2025/2026": 519, "2024/2025": 472}
+    assert course_details._enrollments_note(enrollments, today) == note  # noqa: SLF001
