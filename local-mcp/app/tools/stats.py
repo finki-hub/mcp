@@ -33,8 +33,6 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
 
 # A bachelor thesis is listed from the day it is proposed, a master's only gets
 # its year with a defense date, and every dissertation is defended.
-
-
 _BACHELOR_YEAR_NOTE = (
     "Кажи го ова во одговорот: дипломските се бројат според годината на "
     "пријавување, а не на одбраната."

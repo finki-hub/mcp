@@ -22,7 +22,7 @@ def is_defended_master(thesis: dict) -> bool:
 
 
 def bachelor_defence_days() -> dict[tuple[str | None, str | None], str]:
-    """The day each bachelor's thesis was first seen defended, where known.
+    """The day each bachelor's thesis was last seen becoming defended, where known.
 
     By student index and day of registration. The faculty publishes no such day;
     the thesis import records it since 26 November 2026.

@@ -134,7 +134,7 @@ def _days(kind: ThesisKind, thesis: dict, today: str) -> dict[str, str | None]:
             "defended": thesis.get("defended"),
         }
     day = _day(kind, thesis) or None
-    if day is not None and day > today:
+    if day is not None and day >= today:
         return {"coming_defence": day}
     return {"defended": day}
 

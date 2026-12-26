@@ -106,4 +106,6 @@ def test_upcoming_defences_are_the_soonest_first() -> None:
         "2026-12-28",
         "2026-12-29",
     ]
+    today = find_theses(upcoming=True, today="2026-12-28").items or []
+    assert today[0].coming_defence == "2026-12-28"
     assert find_theses(kind=ThesisKind.BACHELOR, upcoming=True).error
