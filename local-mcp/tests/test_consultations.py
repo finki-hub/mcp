@@ -177,3 +177,25 @@ def test_all_callers_together_read_a_few_pages_at_a_time(
     assert most == client.MAX_PARALLEL_READS
     # The second caller of a page takes what the first one read.
     assert sorted(calls) == users
+
+
+def test_a_busy_site_is_asked_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = httpx.Request("GET", _PAGE)
+    calls: list[str] = []
+
+    def busy(user: str) -> list[client.ConsultationSlot]:
+        calls.append(user)
+        if len(calls) == 1:
+            response = httpx.Response(429, request=request)
+            raise httpx.HTTPStatusError("busy", request=request, response=response)
+        return client.parse_slots(_HTML)
+
+    monkeypatch.setattr(client, "_BUSY_DELAY", 0)
+    monkeypatch.setattr(client, "_fetch", busy)
+
+    result = client.get_consultations(_PAGE)
+
+    assert len(calls) == 2
+    assert result is not None
+    assert result.error is None
+    assert result.slots

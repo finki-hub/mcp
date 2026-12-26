@@ -29,6 +29,8 @@ _TTL: Final = 15 * 60
 # After a failed read the page is tried again only after this long.
 _RETRY_DELAY: Final = 60
 _REQUEST_TIMEOUT: Final = 10.0
+# How long to wait before the one more try after HTTP 429.
+_BUSY_DELAY: Final = 1.5
 _RESPONSE_BYTE_LIMIT: Final = 2 * 1024 * 1024
 _USER_AGENT: Final = "finki-hub-mcp (+https://github.com/finki-hub/mcp)"
 SKOPJE: Final = ZoneInfo("Europe/Skopje")
@@ -139,6 +141,16 @@ def _fetch(user: str) -> list[ConsultationSlot]:
     return parse_slots(body.decode("utf-8", errors="replace"))
 
 
+def _fetch_patiently(user: str) -> list[ConsultationSlot]:
+    try:
+        return _fetch(user)
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+            raise
+    time.sleep(_BUSY_DELAY)
+    return _fetch(user)
+
+
 def _snapshot_file(user: str) -> Path | None:
     directory = _settings.SNAPSHOT_DIR
     return Path(directory) / "consultations" / f"{user}.json" if directory else None
@@ -223,7 +235,7 @@ def _read(user: str, page: str) -> StaffConsultations:
         return _result(page, cached)
 
     try:
-        slots = _fetch(user)
+        slots = _fetch_patiently(user)
     except httpx.HTTPError, _ResponseTooLargeError:
         logger.warning("Could not read the consultations of %s", user, exc_info=True)
     else:

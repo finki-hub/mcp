@@ -40,6 +40,10 @@ _SUMMER_NOTE = (
     "Летниот семестар од {year} сè уште не е запишан, па летните предмети речиси "
     "немаат студенти во оваа листа. Кажи дека редоследот е само за зимските."
 )
+_FULL_YEAR_NOTE = (
+    "Ова е за {year}, последната година со запишани и во двата семестри. Ако "
+    "прашањето е за годинава, повикај повторно со `academic_year` {newest}."
+)
 _BY_SUBMISSION = " (дипломските според година на пријавување)"
 
 
@@ -190,13 +194,18 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
         and (value := _number((row.get("sum") or {}).get("count"))) > 0
     ]
     total, top = _ranked(counted, limit, ascending=ascending)
+    note = None
+    if full and year > full:
+        note = _SUMMER_NOTE.format(year=year)
+    elif academic_year is None and year != years[0]:
+        note = _FULL_YEAR_NOTE.format(year=year, newest=years[0])
     return Stats(
         metric=StatsMetric.TOP_COURSES,
         scope=year,
         unit="запишани студенти",
         total=total,
         rows=top or None,
-        note=_SUMMER_NOTE.format(year=year) if full and year > full else None,
+        note=note,
     )
 
 

@@ -120,7 +120,9 @@ def test_top_courses_skip_a_year_whose_summer_semester_has_not_started(
     default = stats(StatsMetric.TOP_COURSES)
 
     assert default.scope == "2025/2026"
-    assert default.note is None
+    assert default.note is not None
+    assert "2026/2027" in default.note
+    assert stats(StatsMetric.TOP_COURSES, academic_year="2025/2026").note is None
 
     monkeypatch.setattr(
         stats_tools,
