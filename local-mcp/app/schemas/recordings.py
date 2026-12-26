@@ -11,6 +11,11 @@ class RecordedCourse(PrunedModel):
         None, description="Семестар под кој е на страницата", examples=[5]
     )
     recordings: int = Field(..., description="Број на снимки", examples=[33])
+    kinds: list[str] | None = Field(
+        None,
+        description="Вид на снимките",
+        examples=[["Предавања", "Аудиториски вежби"]],
+    )
     years: str | None = Field(
         None, description="Години на снимките", examples=["2020-2022"]
     )
