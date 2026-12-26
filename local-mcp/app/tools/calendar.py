@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Final
 
 import httpx
@@ -24,6 +24,22 @@ _SESSION_ADJECTIVES: Final = {
     "Јуни": "јунска",
     "Септември": "септемвриска",
 }
+# Those always on the same day; the calendar only says that a day is non-working.
+_HOLIDAYS: Final = {
+    "01-01": "Нова година",
+    "01-06": "Бадник",
+    "01-07": "Божиќ",
+    "01-19": "Богојавление (Водици)",
+    "05-01": "Ден на трудот",
+    "05-24": "Св. Кирил и Методиј",
+    "08-02": "Илинден, Ден на Републиката",
+    "09-08": "Ден на независноста",
+    "10-11": "Ден на народното востание",
+    "10-23": "Ден на македонската револуционерна борба",
+    "12-08": "Св. Климент Охридски",
+}
+_DAY_OFF: Final = "неработ"
+_CLASSES: Final = "настава"
 # Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
 # still tells the few words of the calendar apart. Shorter words are prepositions.
 _STEM_LENGTH: Final = 3
@@ -39,6 +55,29 @@ def _status(starts: str, ends: str, today: str) -> EventStatus:
     if starts > today:
         return EventStatus.UPCOMING
     return EventStatus.ONGOING
+
+
+def _holiday(name: str, starts: str, ends: str) -> str | None:
+    if starts != ends or not name.casefold().startswith(_DAY_OFF):
+        return None
+    return _HOLIDAYS.get(starts[5:])
+
+
+def _with_days_off(event: CalendarEvent, known: list[CalendarEvent]) -> CalendarEvent:
+    """A period of classes with the non-working days in it, listed apart from it."""
+    if not event.name.casefold().startswith(_CLASSES):
+        return event
+    days: set[str] = set()
+    for off in known:
+        if off.cycle != event.cycle or not off.name.casefold().startswith(_DAY_OFF):
+            continue
+        first = date.fromisoformat(max(off.starts, event.starts))
+        last = date.fromisoformat(min(off.ends, event.ends))
+        days.update(
+            (first + timedelta(days=n)).isoformat()
+            for n in range((last - first).days + 1)
+        )
+    return event.model_copy(update={"days_without_classes": sorted(days)})
 
 
 def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
@@ -95,7 +134,7 @@ def _search_words(event: CalendarEvent) -> list[str]:
     if event.name.casefold().startswith("настава"):
         summer = int(event.starts[5:7]) in _SUMMER_MONTHS
         extra = "летен семестар" if summer else "зимски семестар"
-    return normalized_words(f"{event.name} {session} {extra}")
+    return normalized_words(f"{event.name} {event.holiday or ''} {session} {extra}")
 
 
 def _matches(event: CalendarEvent, query: str) -> bool:
@@ -160,6 +199,7 @@ def academic_calendar(
             starts=row["starts"],
             ends=row["ends"],
             status=_status(row["starts"], row["ends"], day),
+            holiday=_holiday(row["name"], row["starts"], row["ends"]),
         )
         for row in get_directus_items("academic_calendar", params)
     ]
@@ -181,5 +221,8 @@ def academic_calendar(
             "периодот: провери дали бараниот е меѓу нив."
         )
     return AcademicCalendar(
-        today=day, source=CALENDAR_PAGE, note=note, events=_with_sessions(events)
+        today=day,
+        source=CALENDAR_PAGE,
+        note=note,
+        events=_with_sessions([_with_days_off(event, known) for event in events]),
     )

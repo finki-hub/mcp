@@ -99,6 +99,28 @@ def test_both_cycles_when_no_cycle_is_given(calls: list[dict]) -> None:
     }
 
 
+def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [
+        {"cycle": cycle, "name": name, "starts": starts, "ends": ends}
+        for cycle, name, starts, ends in (
+            ("first", "Настава", "2026-11-23", "2027-01-12"),
+            ("first", "Неработен ден", "2027-01-07", "2027-01-07"),
+            ("first", "Неработни денови", "2027-01-11", "2027-01-13"),
+            ("first", "Неработен ден", "2027-01-19", "2027-01-19"),
+            ("second", "Неработен ден", "2027-01-08", "2027-01-08"),
+        )
+    ]
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
+
+    classes = academic_calendar(cycle=None, query="настава", today=_TODAY).events
+    christmas = academic_calendar(cycle=None, query="Божиќ", today=_TODAY).events
+
+    assert [e.days_without_classes for e in classes] == [
+        ["2027-01-07", "2027-01-11", "2027-01-12"]
+    ]
+    assert [(e.starts, e.holiday) for e in christmas] == [("2027-01-07", "Божиќ")]
+
+
 def test_explains_an_empty_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: [])
     result = academic_calendar(cycle=CalendarCycle.SECOND, today=_TODAY)
