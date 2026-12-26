@@ -30,11 +30,11 @@ class ComingExamSession(PrunedModel):
     )
     download_url: str | None = Field(
         None,
-        description="Линк до распоредот; нема кога распоредот уште не е објавен.",
+        description="Линк до распоредот, кога е познат; за објавен распоред види `note`.",
         examples=["https://data.finki-hub.com/exam-sessions/2025-2026-juni"],
     )
     note: str | None = Field(
-        None, description="Напомена кога распоредот уште не е објавен"
+        None, description="Дали распоредот уште не е објавен или нема бараниот предмет"
     )
 
 
