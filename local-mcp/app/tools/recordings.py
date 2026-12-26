@@ -13,11 +13,8 @@ _YEAR = re.compile(r"\b20\d{2}\b")
 
 
 def _recorded_course(page: dict) -> RecordedCourse:
-    groups = [
-        group
-        for section in page.get("sections") or []
-        for group in section.get("groups") or []
-    ]
+    sections = [s for s in page.get("sections") or [] if s.get("groups")]
+    groups = [group for section in sections for group in section["groups"]]
     years = sorted(
         {
             year
@@ -30,6 +27,7 @@ def _recorded_course(page: dict) -> RecordedCourse:
         course=page["course"],
         semester=page.get("semester"),
         recordings=sum(group["recordings"] for group in groups),
+        kinds=[section["section"] for section in sections] or None,
         years="-".join(dict.fromkeys([years[0], years[-1]])) if years else None,
     )
 

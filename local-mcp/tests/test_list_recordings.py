@@ -8,14 +8,22 @@ _PAGES = [
         "course": "Бази на податоци",
         "semester": 5,
         "sections": [
-            {"groups": [{"label": "проф. Анчев, 2020/2021", "recordings": 12}]},
-            {"groups": [{"recordings": 4, "from": "2022-02-15", "to": "2022-05-20"}]},
+            {
+                "section": "Предавања",
+                "groups": [{"label": "проф. Анчев, 2020/2021", "recordings": 12}],
+            },
+            {
+                "section": "Вежби",
+                "groups": [{"recordings": 4, "from": "2022-02-15", "to": "2022-05-20"}],
+            },
         ],
     },
     {
         "course": "Маркетинг",
         "semester": 4,
-        "sections": [{"groups": [{"label": "2021", "recordings": 21}]}],
+        "sections": [
+            {"section": "Предавања", "groups": [{"label": "2021", "recordings": 21}]}
+        ],
     },
     {"course": "Физика", "semester": 1, "sections": []},
 ]
@@ -31,10 +39,10 @@ def test_lists_every_course_with_recordings_by_semester() -> None:
 
     assert result.total == 2
     assert [
-        (c.course, c.semester, c.recordings, c.years) for c in result.courses or []
+        (c.course, c.recordings, c.kinds, c.years) for c in result.courses or []
     ] == [
-        ("Маркетинг", 4, 21, "2021"),
-        ("Бази на податоци", 5, 16, "2020-2022"),
+        ("Маркетинг", 21, ["Предавања"], "2021"),
+        ("Бази на податоци", 16, ["Предавања", "Вежби"], "2020-2022"),
     ]
 
 
