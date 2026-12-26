@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
@@ -57,44 +57,45 @@ def mrbs_room(url: str | None) -> tuple[int, int] | None:
     return int(area), int(room)
 
 
-def _clock(epoch: int, day: date) -> str:
-    moment = datetime.fromtimestamp(epoch, _SKOPJE)
-    return moment.strftime("%H:%M") if moment.date() == day else "24:00"
-
-
-def _day_table(html: str, day: date) -> tuple[Tag, list[list[int]], list[Tag]]:
-    """The head of a day page's table, its slots of time and their rows."""
-    soup = BeautifulSoup(html, "html.parser")
-    head = soup.select_one("table#day_main > thead")
-    if head is None:
-        msg = "The page has no day table"
-        raise ValueError(msg)
-    slots: list[list[int]] = json.loads(str(head["data-slots"]))[0]
-    if datetime.fromtimestamp(slots[0][0], _SKOPJE).date() != day:
-        msg = "The page shows another day"
-        raise ValueError(msg)
-    return head, slots, soup.select("table#day_main > tbody > tr")
+def _clock(seconds: int) -> str:
+    return f"{seconds // 3600:02}:{seconds % 3600 // 60:02}"
 
 
 def parse_day(html: str, day: date) -> Bookings:
     """The bookings on an area's day page.
 
     A row is a slot of time and a column a room. A booking spans the rows it
-    lasts, which therefore have no cell of their own for that room.
+    lasts, which therefore have no cell of their own for that room. The hours
+    are those a row shows, as seconds of the day: one area is set to UTC, so
+    its timestamps are not the hours people see and book.
     """
-    head, slots, rows = _day_table(html, day)
+    soup = BeautifulSoup(html, "html.parser")
+    head = soup.select_one("table#day_main > thead")
+    if head is None:
+        msg = "The page has no day table"
+        raise ValueError(msg)
+    first_slot = json.loads(str(head["data-slots"]))[0][0]
+    if datetime.fromtimestamp(first_slot[0], _SKOPJE).date() != day:
+        msg = "The page shows another day"
+        raise ValueError(msg)
+    slot_seconds = first_slot[1] - first_slot[0]
+    rows = soup.select("table#day_main > tbody > tr")
+    starts = [
+        int(str(cell["data-seconds"]))
+        for cell in soup.select("table#day_main > tbody > tr > th[data-seconds]")
+    ]
     rooms = [int(str(cell["data-room"])) for cell in head.select("th[data-room]")]
     bookings: Bookings = {room: [] for room in rooms}
     # The first row in which each room has a cell again.
     resumes = dict.fromkeys(rooms, 0)
-    for at, (slot, row) in enumerate(zip(slots, rows, strict=True)):
+    for at, (start, row) in enumerate(zip(starts, rows, strict=True)):
         with_cell = [room for room in rooms if resumes[room] <= at]
         cells = row.find_all("td", recursive=False)
         for room, cell in zip(with_cell, cells, strict=True):
             resumes[room] = at + int(str(cell.get("rowspan") or 1))
             if "booked" in (cell.get("class") or []):
-                ends = slots[resumes[room] - 1][1]
-                bookings[room].append((_clock(slot[0], day), _clock(ends, day)))
+                end = starts[resumes[room] - 1] + slot_seconds
+                bookings[room].append((_clock(start), _clock(end)))
     return bookings
 
 
