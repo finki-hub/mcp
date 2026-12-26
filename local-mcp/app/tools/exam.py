@@ -142,6 +142,26 @@ def _session_exams_outside(
     ]
 
 
+def _held_note(exams: list[Exam], held: list[str], today: str) -> str | None:
+    """Which of a course's listed exams are today or later, when some are.
+
+    The newest session comes first, so its coming exam reads as the last one
+    held. `held` are the days of all the course's past exams, listed or not.
+    """
+    days = sorted({exam.date for exam in exams if exam.date and exam.date >= today})
+    if not days:
+        return None
+    coming = [day for day in days if day > today]
+    notes = [f"Денес е {today}."]
+    if today in days:
+        notes.append("Има испит денес.")
+    if coming:
+        notes.append(f"Сè уште не се одржани испитите на: {', '.join(coming)}.")
+    if held:
+        notes.append(f"Последниот одржан пред денес е на {max(held)}.")
+    return " ".join(notes)
+
+
 def list_exams(
     *,
     course: str | None = None,
@@ -155,6 +175,7 @@ def list_exams(
 ) -> ExamPage:
     if date_from is not None and date_to is not None and date_from > date_to:
         return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
+    this_day = (today or datetime.now(_SKOPJE).date()).isoformat()
     matched: str | None = None
     course_id: int | None = None
     if course and course.strip():
@@ -181,6 +202,8 @@ def list_exams(
         rows = [row for row in rows if _links(row, course_id)]
 
     exams = [_exam(row) for row in rows]
+    # Without a time, an exam may have been moved to another day.
+    held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     # Every word of `session` in a word of the session's name, in any order.
     wanted_session = normalized_words(session) if session else []
     missing: str | None = None
@@ -202,8 +225,9 @@ def list_exams(
                 sessions, key=lambda name: (latest[name], name), reverse=True
             )[:_SUGGESTED_SESSIONS]
     if upcoming:
-        start = (today or datetime.now(_SKOPJE).date()).isoformat()
-        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
+        exams = [
+            exam for exam in exams if exam.date is not None and exam.date >= this_day
+        ]
     outside = (
         _session_exams_outside(exams, date_from, date_to)
         if course_id is not None
@@ -242,11 +266,16 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
+    held_note = (
+        _held_note(exams, held, this_day)
+        if course_id is not None and not upcoming
+        else None
+    )
     page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(
         total=page.total,
         truncated=page.truncated,
-        note=" ".join(note for note in (session_note, page.note) if note) or None,
+        note=" ".join(n for n in (session_note, held_note, page.note) if n) or None,
         items=page.items,
         course=matched,
         error=missing,
