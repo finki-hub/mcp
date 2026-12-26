@@ -1,14 +1,14 @@
 import re
-from datetime import time
+from datetime import date, time
 from typing import NamedTuple
 
 from thefuzz import fuzz  # type: ignore[import-untyped]
 
 from app.schemas.base import ListPage
 from app.schemas.room import Room, RoomData, RoomLocation, RoomMatch, RoomType
-from app.schemas.timetable import TimetableDay
-from app.tools.schedule import busy_rooms, room_key
+from app.tools.free_rooms import find_free_rooms
 from app.utils.http_client import get_rooms, get_staff
+from app.utils.mrbs_client import Period
 from app.utils.pagination import paginate
 from app.utils.query_matcher import transliterate_and_normalize
 from app.utils.site_links import timetable_urls
@@ -26,11 +26,6 @@ _TEACHING_TYPES = {
     RoomType.LECTURE_HALL,
     RoomType.HALL,
 }
-_FREE_NOTE = (
-    "Слободни според тековниот распоред на часови: резервациите во MRBS, "
-    "испитите и часовите без позната просторија не се земени предвид. "
-    "Просториите со час во дел од периодот се изоставени."
-)
 
 _SEPARATORS_RE = re.compile(r"[\s._-]+")
 _DIGIT_RE = re.compile(r"\d")
@@ -195,11 +190,12 @@ def _with_timetables(rooms: list[Room]) -> list[Room]:
     return rooms
 
 
-def _build_room_match(record: dict) -> RoomMatch:
+def _build_room_match(record: dict, free: list[Period] | None = None) -> RoomMatch:
     return RoomMatch(
         name=_clean(record.get("name")) or "",
         type=_clean(record.get("type")),
         location=_clean(record.get("location")),
+        free=[f"{starts}–{ends}" for starts, ends in free] if free else None,
     )
 
 
@@ -393,13 +389,13 @@ def list_rooms(
     min_capacity: int | None = None,
     *,
     query: str | None = None,
-    free_day: TimetableDay | None = None,
+    free_on: date | None = None,
     free_from: time | None = None,
     free_to: time | None = None,
     limit: int = DEFAULT_ROOM_LIMIT,
     offset: int = 0,
 ) -> ListPage[RoomMatch]:
-    problem = _free_period_problem(free_day, free_from, free_to)
+    problem = _free_period_problem(free_on, free_from, free_to)
     if problem is not None:
         return ListPage[RoomMatch](total=0, truncated=False, note=problem)
     prefixed = _split_type_prefix(query) if query else None
@@ -420,37 +416,37 @@ def list_rooms(
     if query and not matches:
         matches = _fuzzy_matches(query, rooms)
     free_note: str | None = None
-    if free_day is not None:
-        busy = busy_rooms(free_day, free_from, free_to)
-        if busy is None:
-            return ListPage[RoomMatch](
-                total=0, truncated=False, note="Нема главен распоред."
-            )
-        taken = [record for record in matches if room_key(record) in busy]
-        matches = [
-            record
-            for record in matches
-            if room_key(record) not in busy
-            and (room_type or query or _clean(record.get("type")) in _TEACHING_TYPES)
-        ]
-        free_note = _FREE_NOTE
-        if query and taken:
-            names = ", ".join(
-                " ".join(part for part in room_key(record) if part) for record in taken
-            )
-            free_note = f"Не се слободни, имаат час во тој период: {names}. {free_note}"
+    found: list[tuple[dict, list[Period] | None]] = [
+        (record, None) for record in matches
+    ]
+    if free_on is not None:
+        free = find_free_rooms(
+            [
+                record
+                for record in matches
+                if room_type or query or _clean(record.get("type")) in _TEACHING_TYPES
+            ],
+            free_on,
+            free_from,
+            free_to,
+            named=bool(query),
+        )
+        found = list(free.rooms)
+        free_note = free.note
     page = paginate(
-        [_build_room_match(record) for record in matches], limit=limit, offset=offset
+        [_build_room_match(record, periods) for record, periods in found],
+        limit=limit,
+        offset=offset,
     )
     notes = [note for note in (free_note, page.note) if note]
     return page.model_copy(update={"note": " ".join(notes) or None})
 
 
 def _free_period_problem(
-    day: TimetableDay | None, starts: time | None, ends: time | None
+    day: date | None, starts: time | None, ends: time | None
 ) -> str | None:
     if day is None and (starts is not None or ends is not None):
-        return "`free_from` и `free_to` се задаваат заедно со `free_day`."
+        return "`free_from` и `free_to` се задаваат заедно со `free_on`."
     if starts is not None and ends is not None and starts >= ends:
         return "`free_from` мора да е пред `free_to`."
     return None

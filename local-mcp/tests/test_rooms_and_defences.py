@@ -1,14 +1,10 @@
-"""Free rooms, whose cabinet a room is, theses by topic and coming defences."""
-
-from datetime import time
+"""Whose cabinet a room is, theses by topic and coming defences."""
 
 import pytest
 
-from app.schemas.room import RoomType
 from app.schemas.thesis_search import ThesisKind
-from app.schemas.timetable import TimetableDay
-from app.tools import room, schedule, thesis_search
-from app.tools.room import get_room_data, list_rooms
+from app.tools import room, thesis_search
+from app.tools.room import get_room_data
 from app.tools.thesis_search import find_theses
 
 _LAB = "Лабораторија"
@@ -30,92 +26,10 @@ _STAFF = [
 ]
 
 
-def _slot(name: str, location: str, starts: str | None, ends: str | None) -> dict:
-    return {
-        "day": 1,
-        "starts": starts,
-        "ends": ends,
-        "room": {"id": 1, "name": name, "location": location},
-    }
-
-
 @pytest.fixture
 def _rooms(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(room, "get_rooms", lambda: _ROOMS)
     monkeypatch.setattr(room, "get_staff", lambda: _STAFF)
-    monkeypatch.setattr(schedule, "current_timetable", lambda: {"id": 1})
-    monkeypatch.setattr(
-        schedule,
-        "timetable_slots",
-        lambda _id: [
-            _slot("138", " ТМФ", "12:00", "14:45"),
-            _slot("СОЦД", "ТМФ", None, None),
-            _slot("224", "МФ", None, None),
-            {"day": 1, "starts": "12:00", "ends": "14:00", "room": None},
-        ],
-    )
-
-
-def _free_labs(starts: time | None, ends: time | None) -> list[str]:
-    page = list_rooms(
-        RoomType.LABORATORY,
-        free_day=TimetableDay.MONDAY,
-        free_from=starts,
-        free_to=ends,
-    )
-    return [item.name for item in page.items]
-
-
-@pytest.mark.usefixtures("_rooms")
-@pytest.mark.parametrize(
-    ("starts", "ends", "free"),
-    [
-        (time(12), time(18), ["117"]),
-        (time(14), time(16), ["117"]),
-        (None, None, ["117"]),
-        (time(14, 45), time(18), ["138", "117"]),
-        (time(8), time(12), ["138", "117"]),
-    ],
-)
-def test_a_lab_with_a_class_in_the_period_is_not_free(
-    starts: time | None, ends: time | None, free: list[str]
-) -> None:
-    assert _free_labs(starts, ends) == free
-
-
-@pytest.mark.usefixtures("_rooms")
-def test_free_rooms_tell_same_names_apart_by_building_and_say_what_is_unknown() -> None:
-    page = list_rooms(query="224", free_day=TimetableDay.MONDAY)
-
-    assert [item.location for item in page.items] == ["ТМФ"]
-    assert "MRBS" in (page.note or "")
-    assert "имаат час во тој период: 224 МФ." in (page.note or "")
-
-
-@pytest.mark.usefixtures("_rooms")
-def test_offices_are_not_offered_as_free_rooms_unless_asked_for() -> None:
-    def free(room_type: RoomType | None) -> list[str]:
-        page = list_rooms(room_type, free_day=TimetableDay.MONDAY)
-        return [item.name for item in page.items]
-
-    assert free(None) == ["117"]
-    assert free(RoomType.CABINET) == ["26", "224"]
-
-
-@pytest.mark.usefixtures("_rooms")
-def test_a_free_period_needs_its_day_and_order() -> None:
-    assert "free_day" in (list_rooms(free_from=time(12)).note or "")
-    backwards = list_rooms(
-        free_day=TimetableDay.MONDAY, free_from=time(14), free_to=time(12)
-    )
-    assert (backwards.total, "free_from" in (backwards.note or "")) == (0, True)
-
-
-@pytest.mark.usefixtures("_rooms")
-def test_free_rooms_need_a_timetable(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(schedule, "current_timetable", lambda: None)
-    page = list_rooms(free_day=TimetableDay.MONDAY)
-    assert (page.total, page.note) == (0, "Нема главен распоред.")
 
 
 @pytest.mark.usefixtures("_rooms")

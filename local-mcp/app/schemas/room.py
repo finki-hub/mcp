@@ -48,6 +48,11 @@ class RoomMatch(PrunedModel):
         description="Локација на просторијата",
         examples=[_FEIT_ANNEX],
     )
+    free: list[str] | None = Field(
+        None,
+        description="Кога е слободна на бараниот ден",
+        examples=[["10:00–12:00", "15:00–20:00"]],
+    )
 
 
 class Room(BaseModel):
