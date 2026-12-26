@@ -87,9 +87,9 @@ had in each accreditation, for finding a course by an old name.
 enrolled in a course each year; academic_year is text, '2025/2026', and course is the \
 exact name ('Бази на податоци' is not 'Напредни бази на податоци'). Courses from even \
 (summer) semesters have 0 or a few students for the current academic year until that \
-semester starts: to rank them, or all courses, use the latest year where their counts \
-are filled in, and say which year it is. To rank courses by students, list_courses \
-with sort_by_participants is simpler.
+semester starts: until then, to rank them, or all courses, use the previous academic \
+year, not max(academic_year). Say which year it is. To rank courses by students, \
+list_courses with sort_by_participants is simpler.
 - theses(kind, id, year, title, status, is_defended, registered, defended, \
 coming_defence) and thesis_committee(kind, thesis, role, staff_id, staff): kind \
 'bachelor' ('дипломска') or 'master'; role 'mentor', 'member' or 'president'; join on \

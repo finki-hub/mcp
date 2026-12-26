@@ -1,12 +1,16 @@
+import logging
 from collections import Counter
 from collections.abc import Iterable
 
 from app.schemas.stats import StatRow, Stats, StatsMetric
 from app.schemas.thesis_search import ThesisKind
+from app.tools.course import latest_full_participants_year
 from app.tools.directus_lookup import find_staff
 from app.tools.schedule import current_timetable
 from app.utils.http_client import get_directus_items
 from app.utils.theses import is_defended_master
+
+logger = logging.getLogger(__name__)
 
 # Bounded statistics over Directus, each one aggregate query grouped by
 # course, staff member or year: the model gets ranked rows, never the raw
@@ -34,6 +38,15 @@ _DEFENDED = "Одбрана"
 _BACHELOR_YEAR_NOTE = (
     "Кажи го ова во одговорот: дипломските се бројат според годината на "
     "пријавување, а не на одбраната."
+)
+_SUMMER_NOTE = (
+    "Летниот семестар од {year} сè уште не е запишан, па летните предмети имаат "
+    "најмногу неколку студенти. Кажи дека бројките за нив не се конечни и дека "
+    "редоследот важи само за зимските."
+)
+_FULL_YEAR_NOTE = (
+    "Кажи го ова во одговорот: бројките се за {year}, бидејќи летниот семестар од "
+    "{newest} сè уште не е запишан."
 )
 _BY_SUBMISSION = " (дипломските според година на пријавување)"
 
@@ -156,6 +169,15 @@ def _enrolled_years() -> list[str]:
     )
 
 
+def _full_year() -> str | None:
+    try:
+        return latest_full_participants_year()
+    except Exception:
+        # The enrollments can still be ranked without the course catalog.
+        logger.exception("Could not read the last full academic year")
+        return None
+
+
 def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> Stats:
     years = _enrolled_years()
     if not years:
@@ -166,7 +188,8 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
             error=f"Нема запишани за академската година {academic_year}.",
             suggestions=years[:5],
         )
-    year = academic_year or years[0]
+    full = _full_year()
+    year = academic_year or (full if full in years else years[0])
     rows = get_directus_items(
         "course_enrollments",
         {
@@ -184,12 +207,18 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
         and (value := _number((row.get("sum") or {}).get("count"))) > 0
     ]
     total, top = _ranked(counted, limit, ascending=ascending)
+    note = None
+    if full and year > full:
+        note = _SUMMER_NOTE.format(year=year)
+    elif academic_year is None and year != years[0]:
+        note = _FULL_YEAR_NOTE.format(year=year, newest=years[0])
     return Stats(
         metric=StatsMetric.TOP_COURSES,
         scope=year,
         unit="запишани студенти",
         total=total,
         rows=top or None,
+        note=note,
     )
 
 

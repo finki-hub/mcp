@@ -1,3 +1,6 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -42,6 +45,7 @@ _HTML = (
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     client._cache.clear()  # noqa: SLF001
+    monkeypatch.setattr(client, "_site", client._Site())  # noqa: SLF001
     monkeypatch.setattr(client._settings, "SNAPSHOT_DIR", str(tmp_path))  # noqa: SLF001
     monkeypatch.setattr(
         client,
@@ -138,3 +142,118 @@ def test_a_failed_read_is_not_retried_on_every_call(
     client.get_consultations(_PAGE)
 
     assert calls == ["riste.stojanov"]
+
+
+def test_all_callers_together_read_a_few_pages_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lock = threading.Lock()
+    reading: set[str] = set()
+    most = 0
+    together = threading.Barrier(client.MAX_PARALLEL_READS)
+
+    def slow(user: str) -> list[client.ConsultationSlot]:
+        nonlocal most
+        with lock:
+            reading.add(user)
+            most = max(most, len(reading))
+        together.wait(5)
+        with lock:
+            reading.remove(user)
+        return []
+
+    monkeypatch.setattr(client, "_fetch", slow)
+    users = [f"user{number}" for number in range(6)]
+    with ThreadPoolExecutor(12) as pool:
+        list(
+            pool.map(
+                lambda user: client.get_consultations(
+                    f"https://consultations.finki.ukim.mk/display/{user}"
+                ),
+                users,
+            )
+        )
+
+    assert most == client.MAX_PARALLEL_READS
+
+
+def test_callers_of_the_same_page_share_one_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def held(user: str) -> list[client.ConsultationSlot]:
+        calls.append(user)
+        started.set()
+        assert release.wait(5)
+        raise httpx.ReadTimeout("slow")
+
+    looked = threading.Semaphore(0)
+    cached = client._cached  # noqa: SLF001
+
+    def look(user: str) -> client._Entry | None:
+        looked.release()
+        return cached(user)
+
+    monkeypatch.setattr(client, "_fetch", held)
+    monkeypatch.setattr(client, "_cached", look)
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(client.get_consultations, _PAGE)
+        assert started.wait(5)
+        others = [pool.submit(client.get_consultations, _PAGE) for _ in range(2)]
+        # Once by each caller, and once by the read itself.
+        assert all(looked.acquire(timeout=5) for _ in range(4))
+        time.sleep(0.05)
+        release.set()
+        results = [caller.result(5) for caller in (first, *others)]
+
+    assert calls == ["riste.stojanov"]
+    assert all(result is not None and result.error for result in results)
+
+
+def test_a_busy_site_is_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = httpx.Request("GET", _PAGE)
+    calls: list[str] = []
+
+    def busy(user: str) -> list[client.ConsultationSlot]:
+        calls.append(user)
+        if len(calls) <= 2:
+            response = httpx.Response(429, request=request)
+            raise httpx.HTTPStatusError("busy", request=request, response=response)
+        return client.parse_slots(_HTML)
+
+    monkeypatch.setattr(client, "_BUSY_DELAY", 0)
+    monkeypatch.setattr(client, "_fetch", busy)
+
+    result = client.get_consultations(_PAGE)
+
+    assert len(calls) == 3
+    assert result is not None
+    assert result.error is None
+    assert result.slots
+
+
+def test_a_site_that_does_not_answer_is_not_asked_for_every_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    def hang(user: str) -> list[client.ConsultationSlot]:
+        calls.append(user)
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(client, "_fetch", hang)
+    base = "https://consultations.finki.ukim.mk/display/"
+    results = [client.get_consultations(f"{base}user{number}") for number in range(9)]
+
+    assert len(calls) == 2
+    assert all(result is not None and result.error for result in results)
+
+    client._site.down_until = 0  # noqa: SLF001
+    monkeypatch.setattr(client, "_fetch", lambda _user: client.parse_slots(_HTML))
+    again = client.get_consultations(f"{base}user8")
+
+    assert again is not None
+    assert again.slots

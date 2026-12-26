@@ -3,6 +3,7 @@ import logging
 import re
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -29,6 +30,10 @@ _TTL: Final = 15 * 60
 # After a failed read the page is tried again only after this long.
 _RETRY_DELAY: Final = 60
 _REQUEST_TIMEOUT: Final = 10.0
+# The site takes a burst of requests and then about two a second. HTTP 429 asks
+# for a second of patience.
+_BUSY_DELAY: Final = 1.5
+_BUSY_RETRIES: Final = 3
 _RESPONSE_BYTE_LIMIT: Final = 2 * 1024 * 1024
 _USER_AGENT: Final = "finki-hub-mcp (+https://github.com/finki-hub/mcp)"
 SKOPJE: Final = ZoneInfo("Europe/Skopje")
@@ -39,6 +44,23 @@ _TIME: Final = re.compile(r"(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
 
 _settings = Settings()
 _lock = threading.Lock()
+# How many pages are read at once, over all callers.
+MAX_PARALLEL_READS: Final = 2
+# Its queue is served in order, so one lookup does not wait for all of a long list.
+_reads = ThreadPoolExecutor(MAX_PARALLEL_READS, "consultations")
+_reading: dict[str, Future[StaffConsultations]] = {}
+# After this many failed connections in a row the site counts as down, and no
+# page is asked for until the retry delay passes.
+_DOWN_AFTER: Final = 2
+
+
+@dataclass
+class _Site:
+    failures: int = 0
+    down_until: float = 0.0
+
+
+_site = _Site()
 
 
 @dataclass(frozen=True)
@@ -53,6 +75,10 @@ _cache: dict[str, _Entry] = {}
 
 
 class _ResponseTooLargeError(Exception):
+    pass
+
+
+class _SiteDownError(Exception):
     pass
 
 
@@ -136,6 +162,42 @@ def _fetch(user: str) -> list[ConsultationSlot]:
     return parse_slots(body.decode("utf-8", errors="replace"))
 
 
+def _fetch_unless_down(user: str) -> list[ConsultationSlot]:
+    with _lock:
+        if time.monotonic() < _site.down_until:
+            raise _SiteDownError
+    try:
+        slots = _fetch_patiently(user)
+    except httpx.TransportError:
+        with _lock:
+            _site.failures += 1
+            if _site.failures >= _DOWN_AFTER:
+                _site.down_until = time.monotonic() + _RETRY_DELAY
+        raise
+    except httpx.HTTPError, _ResponseTooLargeError:
+        _site_answered()
+        raise
+    _site_answered()
+    return slots
+
+
+def _site_answered() -> None:
+    with _lock:
+        _site.failures = 0
+        _site.down_until = 0.0
+
+
+def _fetch_patiently(user: str) -> list[ConsultationSlot]:
+    for _ in range(_BUSY_RETRIES):
+        try:
+            return _fetch(user)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+                raise
+        time.sleep(_BUSY_DELAY)
+    return _fetch(user)
+
+
 def _snapshot_file(user: str) -> Path | None:
     directory = _settings.SNAPSHOT_DIR
     return Path(directory) / "consultations" / f"{user}.json" if directory else None
@@ -193,21 +255,50 @@ def _result(page: str, entry: _Entry) -> StaffConsultations:
     )
 
 
+def _cached(user: str) -> _Entry | None:
+    with _lock:
+        return _cache.get(user)
+
+
 def get_consultations(url: str | None) -> StaffConsultations | None:
     """The coming slots on a consultations page, or None when the link is not one."""
     user = page_user(url)
     if user is None:
         return None
     page = _page_url(user)
-    now = time.monotonic()
+    cached = _cached(user)
+    if cached is not None and time.monotonic() < cached.expires:
+        return _result(page, cached)
     with _lock:
-        cached = _cache.get(user)
+        # Callers asking for a page that is being read share that one read.
+        reading = _reading.get(user)
+        if reading is None:
+            reading = _reading[user] = _reads.submit(_read_once, user, page)
+    return reading.result()
+
+
+def _read_once(user: str, page: str) -> StaffConsultations:
+    try:
+        return _read(user, page)
+    finally:
+        with _lock:
+            del _reading[user]
+
+
+def _read(user: str, page: str) -> StaffConsultations:
+    # Another read may have ended just before this one was asked for.
+    cached = _cached(user)
+    now = time.monotonic()
     if cached is not None and now < cached.expires:
         return _result(page, cached)
 
     try:
-        slots = _fetch(user)
+        slots = _fetch_unless_down(user)
+    except _SiteDownError:
+        # Not asked for, so the page is tried again as soon as the site is.
+        retry_delay = 0
     except httpx.HTTPError, _ResponseTooLargeError:
+        retry_delay = _RETRY_DELAY
         logger.warning("Could not read the consultations of %s", user, exc_info=True)
     else:
         entry = _Entry(now + _TTL, datetime.now(UTC), slots, stale=False)
@@ -224,7 +315,7 @@ def get_consultations(url: str | None) -> StaffConsultations | None:
             url=page,
             error="Страницата за консултации моментално не е достапна.",
         )
-    entry = _Entry(now + _RETRY_DELAY, *last, stale=True)
+    entry = _Entry(now + retry_delay, *last, stale=True)
     with _lock:
         _cache[user] = entry
     return _result(page, entry)
