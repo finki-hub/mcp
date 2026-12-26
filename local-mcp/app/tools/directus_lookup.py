@@ -127,6 +127,25 @@ def former_course_names() -> dict[str, list[str]]:
     return {record["name"]: _former_names(record) for record in courses}
 
 
+def course_labels_by_name() -> dict[str, str]:
+    """Every name a course has or had, with its current name and abbreviation;
+    none when Directus cannot be read."""
+    try:
+        courses = get_directus_items("courses", _COURSE_PARAMS)
+    except httpx.HTTPError, ValueError:
+        return {}
+    labels = {
+        record["name"]: f"{record['name']} ({record['abbreviation']})"
+        for record in courses
+        if record.get("abbreviation")
+    }
+    for record in courses:
+        for name in _former_names(record):
+            if record["name"] in labels:
+                labels.setdefault(name, labels[record["name"]])
+    return labels
+
+
 def _by_former_name(normalized: str, courses: list[dict]) -> list[tuple[dict, str]]:
     """The courses an earlier accreditation named so, with that name."""
     matches = []

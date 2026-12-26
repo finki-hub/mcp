@@ -4,6 +4,7 @@ from functools import partial
 import pytest
 
 from app.schemas.exam import ExamRoom
+from app.schemas.session import ComingExamSession
 from app.tools import exam as exam_tools
 from app.tools.directus_lookup import Found
 from app.tools.exam import list_exams
@@ -81,6 +82,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
 
     monkeypatch.setattr(exam_tools, "get_directus_items", fake_items)
     monkeypatch.setattr(exam_tools, "find_course", fake_course)
+    monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: [])
     return seen
 
 
@@ -350,3 +352,29 @@ def test_the_last_held_exam_is_looked_for_in_every_session(
     assert "2027-06-05" in note
     # The June row has no time, so it may have been moved.
     assert "Последниот одржан пред денес е на 2026-11-14" in note
+
+
+def test_a_course_names_the_coming_sessions_it_has_exams_in(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    def session(name: str) -> ComingExamSession:
+        return ComingExamSession(session=name, starts="2027-01-18", ends="2027-02-12")
+
+    monkeypatch.setattr(
+        exam_tools,
+        "coming_unpublished",
+        lambda _today: [
+            session("2026/2027 Јануари"),
+            session("2026/2027 Јуни"),
+            session(_COLLOQUIUM),
+        ],
+    )
+    day = date(2026, 12, 1)
+    for upcoming in (False, True):
+        note = list_exams(course="ДМ", today=day, upcoming=upcoming).note or ""
+        assert "2026/2027 Јануари (2027-01-18 до 2027-02-12)" in note
+        assert "Јуни" not in note
+        assert _COLLOQUIUM not in note
+    # Exams of years ago do not say when the course has them now.
+    assert list_exams(course="ДМ", today=date(2029, 1, 1)).note is None
+    assert list_exams(today=day).note is None

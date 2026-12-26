@@ -14,8 +14,17 @@ from app.schemas.course_details import (
     CourseSyllabusText,
     CourseTeacher,
 )
-from app.tools.directus_lookup import find_course, former_course_names
-from app.tools.prerequisites import courses_unlocked_by
+from app.tools.directus_lookup import (
+    course_labels_by_name,
+    find_course,
+    former_course_names,
+)
+from app.tools.prerequisites import (
+    courses_unlocked_by,
+    name_index,
+    name_key,
+    named_courses,
+)
 from app.tools.schedule import (
     course_ids,
     current_timetable,
@@ -105,7 +114,19 @@ def _availability(code: object, semester: object) -> dict[str, object]:
     }
 
 
+def _prerequisite_courses(text: str | None, labels: dict[str, str]) -> list[str] | None:
+    """The courses a prerequisite names, with the abbreviations students use.
+
+    From the full names alone, "is АПС a prerequisite" was answered with no.
+    """
+    if not text:
+        return None
+    found = named_courses(text, name_index(labels))
+    return sorted({labels[n] for n in labels if name_key(n) in found}) or None
+
+
 def _curricula(record: dict) -> list[CourseCurriculum]:
+    labels = course_labels_by_name()
     rows: list[CourseCurriculum] = []
     for link in record.get("curricula") or []:
         generation = link.get("generation") or {}
@@ -128,6 +149,9 @@ def _curricula(record: dict) -> list[CourseCurriculum]:
                 credits=link.get("credits"),
                 **_availability(generation["code"], entry.get("semester")),
                 prerequisites=entry.get("prerequisites") or None,
+                prerequisite_courses=_prerequisite_courses(
+                    entry.get("prerequisites"), labels
+                ),
                 programs=programs or None,
             ),
         )

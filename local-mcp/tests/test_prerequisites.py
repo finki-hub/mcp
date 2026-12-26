@@ -3,7 +3,7 @@ import pytest
 from app.schemas.course_details import CourseInclude, CourseUnlock
 from app.tools import course_details
 from app.tools import prerequisites as prerequisite_tools
-from app.tools.course_details import get_course
+from app.tools.course_details import _prerequisite_courses, get_course
 from app.tools.directus_lookup import Found
 from app.tools.prerequisites import courses_unlocked_by, name_index, named_courses
 
@@ -109,3 +109,20 @@ def test_the_unlocked_courses_say_how_to_narrow_them_down(
     unlocked.clear()
     empty = get_course("Бази на податоци", [CourseInclude.UNLOCKS])
     assert empty.unlocks_note is None
+
+
+def test_a_prerequisite_lists_its_courses_with_abbreviations() -> None:
+    labels = {
+        "Мрежи": "Мрежи (М)",
+        "Напредни мрежи": "Напредни мрежи (НМ)",
+        "Стари мрежи": "Напредни мрежи (НМ)",
+        "Облак": "Облак (Об)",
+    }
+
+    def courses(text: str | None) -> list[str] | None:
+        return _prerequisite_courses(text, labels)
+
+    assert courses("Напредни мрежи или Облак") == ["Напредни мрежи (НМ)", "Облак (Об)"]
+    assert courses("Стари мрежи") == ["Напредни мрежи (НМ)"]
+    assert courses("150 кредити") is None
+    assert courses(None) is None
