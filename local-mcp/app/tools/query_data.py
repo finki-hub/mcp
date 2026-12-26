@@ -103,8 +103,9 @@ in this order: 'Пријава', 'Прифаќање на темата од ст
 before the defence). A master's thesis has only defended, which may be a coming day: it \
 is defended if that is <= current_date::text or, with no day, if status starts \
 with '24.'.
-- thesis_stages(thesis, title, year, status, since, days): the changes of stage of \
-bachelor theses since 26 November 2026, seen once a day; thesis is theses.id of kind \
+- thesis_stage_changes(thesis, title, year, status, since, days): one row for each time \
+a bachelor thesis moved to another stage since 26 November 2026, seen once a day (the \
+stage a thesis is at now is theses.status, not here); thesis is theses.id of kind \
 'bachelor', since is 'YYYY-MM-DD' text, days is how long the thesis stayed at that \
 stage, empty if it is still there. For how long a stage takes, use the median of \
 days and say it is from the theses that left that stage since 26 November 2026: the \
