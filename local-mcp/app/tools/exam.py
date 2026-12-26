@@ -116,13 +116,13 @@ def _ordered(exams: list[Exam], latest: dict[str, str]) -> list[Exam]:
     )
 
 
-def _session_note(
+def _session_exams_outside(
     exams: list[Exam], date_from: date | None, date_to: date | None
-) -> str | None:
+) -> list[Exam]:
     """A course's exams in the session called by the month asked for, but held
     outside that month."""
     if date_from is None or date_to is None:
-        return None
+        return []
     month = (date_from.year, date_from.month)
     label = _SESSION_MONTHS.get(date_from.month)
     if (
@@ -130,24 +130,16 @@ def _session_note(
         or (date_to.year, date_to.month) != month
         or (date_to - date_from).days < _MIN_MONTH_DAYS
     ):
-        return None
+        return []
     first_year = date_from.year - (date_from.month < _FIRST_MONTH)
     session = f"{first_year}/{first_year + 1} {label}"
-    days = sorted(
-        {
-            exam.date
-            for exam in exams
-            if exam.session == session
-            and exam.date
-            and not date_from.isoformat() <= exam.date <= date_to.isoformat()
-        }
-    )
-    if not days:
-        return None
-    return (
-        f"Кажи го и ова: во испитната сесија „{session}“ предметот има испит и "
-        f"надвор од овој месец, на {', '.join(days)}."
-    )
+    return [
+        exam
+        for exam in exams
+        if exam.session == session
+        and exam.date
+        and not date_from.isoformat() <= exam.date <= date_to.isoformat()
+    ]
 
 
 def list_exams(
@@ -212,13 +204,22 @@ def list_exams(
     if upcoming:
         start = (today or datetime.now(_SKOPJE).date()).isoformat()
         exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
-    session_note = (
-        _session_note(exams, date_from, date_to) if course_id is not None else None
+    outside = (
+        _session_exams_outside(exams, date_from, date_to)
+        if course_id is not None
+        else []
     )
     if date_from is not None:
         exams = [e for e in exams if e.date and e.date >= date_from.isoformat()]
     if date_to is not None:
         exams = [e for e in exams if e.date and e.date <= date_to.isoformat()]
+    exams += outside
+    session_note = (
+        f"Испитите во сесијата „{outside[0].session}“ се и надвор од бараниот месец: "
+        f"{', '.join(sorted({exam.date or '' for exam in outside}))}."
+        if outside
+        else None
+    )
     if (
         not upcoming
         and matched is None

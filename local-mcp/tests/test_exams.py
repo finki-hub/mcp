@@ -246,6 +246,8 @@ def test_a_month_mentions_its_sessions_exam_held_after_it(
     page = list_exams(course=course, date_from=starts, date_to=ends)
 
     assert ("2026-02-03" in (page.note or "")) is noted
+    if noted:
+        assert [exam.date for exam in page.items] == ["2026-01-12", "2026-02-03"]
 
 
 def test_the_session_note_keeps_to_the_other_filters(
@@ -269,4 +271,5 @@ def test_the_session_note_keeps_to_the_other_filters(
     coming = january(upcoming=True, today=date(2026, 1, 5))
 
     assert (other.note, past.note) == (None, None)
+    assert ([e.date for e in other.items], past.items) == (["2026-01-12"], [])
     assert "2026-02-03" in (coming.note or "")
