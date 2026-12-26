@@ -35,6 +35,7 @@ from app.schemas.leadership import Leadership, LeadershipBody
 from app.schemas.partner import Partner, PartnerTier
 from app.schemas.payment import PaymentList
 from app.schemas.query_data import QueryResult
+from app.schemas.recordings import RecordedCourseList
 from app.schemas.room import RoomData, RoomLocation, RoomMatch, RoomType
 from app.schemas.schedule import Schedule
 from app.schemas.service_status import ServiceStatusList
@@ -71,6 +72,7 @@ from app.tools.master import get_master
 from app.tools.partner import list_partners
 from app.tools.payment import list_payments
 from app.tools.query_data import MAX_ROWS, TIMEOUT_SECONDS, VIEWS, query_data
+from app.tools.recordings import list_recordings
 from app.tools.room import DEFAULT_ROOM_LIMIT, get_room_data, list_rooms
 from app.tools.schedule import schedule
 from app.tools.service_status import list_service_status
@@ -1485,6 +1487,36 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
     ) -> PaymentList:
         return await anyio.to_thread.run_sync(lambda: list_payments(query))
+
+    @mcp.tool(
+        name="list_recordings",
+        description=(
+            "Сите предмети за кои има неофицијални снимки од предавања и вежби на "
+            "ФИНКИ Хаб Снимки, со број на снимки и години. За прашања како „за кои "
+            "предмети има снимки“. За снимките на еден предмет, по наставник и со "
+            "линк, користи `get_course` со `recordings`."
+        ),
+        annotations=ToolAnnotations(
+            title="Предмети со снимки",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("list_recordings")
+    async def list_recordings_tool(
+        semester: Annotated[
+            int | None,
+            Field(
+                description="Само предметите од овој семестар; празно за сите.",
+                ge=1,
+                le=8,
+                examples=[3],
+            ),
+        ] = None,
+    ) -> RecordedCourseList:
+        return await anyio.to_thread.run_sync(list_recordings, semester)
 
     @mcp.tool(
         name="list_service_status",
