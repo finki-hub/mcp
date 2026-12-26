@@ -1,6 +1,7 @@
 from pydantic import Field
 
 from app.schemas.base import ListPage, PrunedModel
+from app.schemas.session import ComingExamSession
 
 
 class ExamRoom(PrunedModel):
@@ -69,6 +70,14 @@ class Exam(PrunedModel):
 
 
 class ExamPage(ListPage[Exam]):
+    coming: list[ComingExamSession] | None = Field(
+        None,
+        description=(
+            "Претстојните сесии и колоквиумски недели за кои нема испит по "
+            "предметот од `course`: распоредот уште не е објавен или предметот го "
+            "нема во него (види `note`)"
+        ),
+    )
     course: str | None = Field(
         None,
         description="Предметот што се пронајде за филтерот `course`",
