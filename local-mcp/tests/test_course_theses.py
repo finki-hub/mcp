@@ -526,24 +526,21 @@ def test_several_current_staff_stay_a_choice_with_the_former_mentor() -> None:
 
 
 @pytest.mark.parametrize(
-    ("today", "enrollments", "note"),
+    ("today", "note"),
     [
         (
             "2026-12-26",
-            {"2025/2026": 519},
             (
-                "Тековна академска година е 2026/2027, а минатата 2025/2026."
-                " За тековната сè уште нема податоци."
+                "Тековната академска година е 2026/2027: сè уште нема податоци. "
+                "Минатата е 2025/2026: 519."
             ),
         ),
         (
-            "2027-09-30",
-            {"2026/2027": 468},
-            "Тековна академска година е 2026/2027, а минатата 2025/2026.",
+            "2026-09-30",
+            "Тековната академска година е 2025/2026: 519. Минатата е 2024/2025: 472.",
         ),
     ],
 )
-def test_enrollments_say_which_year_is_the_last(
-    today: str, enrollments: dict[str, int], note: str
-) -> None:
+def test_enrollments_say_which_year_is_the_last(today: str, note: str) -> None:
+    enrollments = {"2025/2026": 519, "2024/2025": 472}
     assert course_details._enrollments_note(enrollments, today) == note  # noqa: SLF001

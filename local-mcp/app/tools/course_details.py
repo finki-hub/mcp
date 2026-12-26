@@ -174,10 +174,12 @@ def _enrollments_note(enrollments: dict[str, int], today: str) -> str:
     the spring, and its newest year would be taken for the current one."""
     first_year = int(today[:4]) - (int(today[5:7]) < _FIRST_MONTH)
     current = f"{first_year}/{first_year + 1}"
-    note = f"Тековна академска година е {current}, а минатата {first_year - 1}/{first_year}."
-    if current not in enrollments:
-        note += " За тековната сè уште нема податоци."
-    return note
+    last = f"{first_year - 1}/{first_year}"
+    told = [
+        f"{year}: {enrollments.get(year) or 'сè уште нема податоци'}"
+        for year in (current, last)
+    ]
+    return f"Тековната академска година е {told[0]}. Минатата е {told[1]}."
 
 
 def _programs(record: dict) -> list[CourseInProgram] | None:
