@@ -112,6 +112,10 @@ days and say it is from the theses that entered and left that stage since 26 Nov
 2026: the longest waits are not in it yet.
 - exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
 midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
+- doctoral_dissertations(id, student_name, title, title_en, program, mentor, \
+mentor_name, presented, year): the defended doctoral dissertations; mentor is staff.id, \
+and staff is the author when they work at the faculty, not the mentor. Filter and count \
+mentors by mentor_name, since a mentor may no longer be active staff.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \
 id (for example deans_office.staff = staff.id), so join them to show names. An \
 academic_year in them is an id too, not a year, and not in order: join academic_years \

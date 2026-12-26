@@ -55,6 +55,14 @@ class CalendarEvent(PrunedModel):
         ),
         examples=[["2027-01-01", "2027-01-06", "2027-01-07"]],
     )
+    next_class_day: str | None = Field(
+        None,
+        description=(
+            "Само за неработен ден во текот на наставата: првиот нареден ден со "
+            "настава (YYYY-MM-DD)"
+        ),
+        examples=["2027-01-08"],
+    )
     session: str | None = Field(
         None,
         description="Ознака на испитната сесија или колоквиумската недела, само за нив",

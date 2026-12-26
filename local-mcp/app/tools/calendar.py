@@ -91,6 +91,35 @@ def _with_days_off(event: CalendarEvent, known: list[CalendarEvent]) -> Calendar
     return event.model_copy(update={"days_without_classes": sorted(days) or None})
 
 
+def _with_next_class_day(
+    event: CalendarEvent, known: list[CalendarEvent]
+) -> CalendarEvent:
+    """A non-working day with the first weekday after it that has classes.
+
+    None after it when the period of classes it falls in is over by then.
+    """
+    if not event.name.casefold().startswith(_DAY_OFF):
+        return event
+    own = [other for other in known if other.cycle == event.cycle]
+    off = {
+        day
+        for other in own
+        if other.name.casefold().startswith(_DAY_OFF)
+        for day in _days(other.starts, other.ends)
+    }
+    following = [
+        day
+        for other in own
+        if other.name.casefold().startswith(_CLASSES)
+        and other.starts <= event.ends <= other.ends
+        for day in _days(event.ends, other.ends)[1:]
+        if day.weekday() < _SATURDAY and day not in off
+    ]
+    return event.model_copy(
+        update={"next_class_day": min(following).isoformat() if following else None}
+    )
+
+
 def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
     """The events, its exam sessions named and linked to their schedules.
 
@@ -283,5 +312,7 @@ def academic_calendar(
         today=day,
         source=CALENDAR_PAGE,
         note=note,
-        events=_with_sessions([_with_days_off(event, known) for event in events]),
+        events=_with_sessions(
+            [_with_next_class_day(_with_days_off(e, known), known) for e in events]
+        ),
     )
