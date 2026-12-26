@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date, time
@@ -41,7 +42,7 @@ from app.schemas.schedule import Schedule
 from app.schemas.service_status import ServiceStatusList
 from app.schemas.session import ExamSessionPage
 from app.schemas.staff import (
-    StaffMatch,
+    StaffList,
     StaffTitle,
 )
 from app.schemas.staff_details import StaffDetails, StaffInclude
@@ -99,7 +100,6 @@ from app.utils.analytics import (
     track_tool,
 )
 from app.utils.client_kind import client_kind_middleware
-from app.utils.pagination import paginate
 from app.utils.settings import Settings
 from app.utils.tool_result import compact_result
 
@@ -1033,7 +1033,8 @@ def make_app(settings: Settings) -> MCPServer:
         description=(
             "Враќа листа на вработени (наставен и ненаставен кадар) што ги "
             "задоволуваат зададените филтри (комбинирани со И), и нивниот број "
-            "(`total`). Сите филтри се опционални. Ова е тековниот список: колку "
+            "(`total`, по звање во `by_position`). Сите филтри се опционални. "
+            "Ова е тековниот список: колку "
             "редовни професори, доценти или асистенти има ФИНКИ е `total` со "
             "`active` и `position`. Извештаите за самоевалуација даваат број за "
             "својот период, кој може да е поинаков."
@@ -1079,9 +1080,18 @@ def make_app(settings: Settings) -> MCPServer:
                 examples=["Редовен професор", "студентски прашања", "ИКТ"],
             ),
         ] = None,
-    ) -> Annotated[CallToolResult, ListPage[StaffMatch]]:
+    ) -> Annotated[CallToolResult, StaffList]:
         staff = list_staff(active=active, title=title, position=position)
-        return compact_result(paginate(staff, limit=len(staff)))
+        return compact_result(
+            StaffList(
+                total=len(staff),
+                truncated=False,
+                items=staff,
+                by_position=dict(
+                    Counter(match.position or "Без звање" for match in staff)
+                ),
+            )
+        )
 
     @mcp.tool(
         name="get_staff",
