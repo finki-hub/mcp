@@ -44,11 +44,11 @@ class CalendarEvent(PrunedModel):
     )
     holiday: str | None = Field(
         None,
-        description="Празникот на неработниот ден; празно кога не е познат",
+        description="Празникот на неработните денови; празно кога не е познат",
         examples=["Божиќ"],
     )
-    days_without_classes: list[str] = Field(
-        default_factory=list,
+    days_without_classes: list[str] | None = Field(
+        None,
         description=(
             "Само за настава: неработните денови во периодот (YYYY-MM-DD), кога "
             "нема настава"

@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from typing import Final
+from typing import Final, NamedTuple
 
 import httpx
 
@@ -40,6 +40,7 @@ _HOLIDAYS: Final = {
 }
 _DAY_OFF: Final = "неработ"
 _CLASSES: Final = "настава"
+_SATURDAY: Final = 5
 # Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
 # still tells the few words of the calendar apart. Shorter words are prepositions.
 _STEM_LENGTH: Final = 3
@@ -57,27 +58,33 @@ def _status(starts: str, ends: str, today: str) -> EventStatus:
     return EventStatus.ONGOING
 
 
+def _days(starts: str, ends: str) -> list[date]:
+    first, last = date.fromisoformat(starts), date.fromisoformat(ends)
+    return [first + timedelta(days=n) for n in range((last - first).days + 1)]
+
+
 def _holiday(name: str, starts: str, ends: str) -> str | None:
-    if starts != ends or not name.casefold().startswith(_DAY_OFF):
+    if not name.casefold().startswith(_DAY_OFF):
         return None
-    return _HOLIDAYS.get(starts[5:])
+    days = _days(starts, ends)
+    # A holiday on a Sunday is a non-working Monday, sometimes listed alone.
+    if days[0].weekday() == 0:
+        days.insert(0, days[0] - timedelta(days=1))
+    names = [_HOLIDAYS[key] for day in days if (key := f"{day:%m-%d}") in _HOLIDAYS]
+    return ", ".join(names) or None
 
 
 def _with_days_off(event: CalendarEvent, known: list[CalendarEvent]) -> CalendarEvent:
     """A period of classes with the non-working days in it, listed apart from it."""
     if not event.name.casefold().startswith(_CLASSES):
         return event
-    days: set[str] = set()
-    for off in known:
-        if off.cycle != event.cycle or not off.name.casefold().startswith(_DAY_OFF):
-            continue
-        first = date.fromisoformat(max(off.starts, event.starts))
-        last = date.fromisoformat(min(off.ends, event.ends))
-        days.update(
-            (first + timedelta(days=n)).isoformat()
-            for n in range((last - first).days + 1)
-        )
-    return event.model_copy(update={"days_without_classes": sorted(days)})
+    days = {
+        day.isoformat()
+        for off in known
+        if off.cycle == event.cycle and off.name.casefold().startswith(_DAY_OFF)
+        for day in _days(max(off.starts, event.starts), min(off.ends, event.ends))
+    }
+    return event.model_copy(update={"days_without_classes": sorted(days) or None})
 
 
 def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
@@ -162,6 +169,49 @@ def _empty_note(events: list[CalendarEvent]) -> str:
         f"Нема настани во периодот. Календарот има податоци од {first} до {last}. "
         "Провери ја годината: испитните сесии на една академска година се во "
         "втората календарска година (септемвриската сесија 2025/26 е во 2026)."
+    )
+
+
+class ClassDays(NamedTuple):
+    last: str
+    without: list[str]
+
+
+def class_days(first: date, last: date) -> ClassDays | None:
+    """The last day of classes in a period, and its weekdays without any before it.
+
+    None when the calendar has no classes then or cannot be read.
+    """
+    try:
+        rows = get_directus_items(
+            "academic_calendar",
+            {
+                "fields": "name,starts,ends",
+                "filter[cycle][_eq]": CalendarCycle.FIRST.value,
+                "limit": -1,
+            },
+        )
+    except httpx.HTTPError, ValueError:
+        return None
+    held: set[date] = set()
+    off: set[date] = set()
+    for row in rows:
+        name = row["name"].casefold()
+        if name.startswith(_CLASSES):
+            held.update(_days(row["starts"], row["ends"]))
+        elif name.startswith(_DAY_OFF):
+            off.update(_days(row["starts"], row["ends"]))
+    held = {day for day in held - off if first <= day <= last}
+    if not held:
+        return None
+    end = max(held)
+    return ClassDays(
+        end.isoformat(),
+        [
+            day.isoformat()
+            for day in _days(first.isoformat(), end.isoformat())
+            if day not in held and day.weekday() < _SATURDAY
+        ],
     )
 
 

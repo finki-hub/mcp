@@ -7,7 +7,7 @@ from mcp.types import CallToolResult
 from app.main import app
 from app.schemas.staff_details import StaffInclude
 from app.schemas.timetable import TimetableDay
-from app.tools import directus_lookup, faculty, schedule, staff_details
+from app.tools import calendar, directus_lookup, faculty, schedule, staff_details
 from app.tools.schedule import schedule as schedule_of
 from app.tools.staff_details import get_staff
 
@@ -200,6 +200,42 @@ def test_course_by_abbreviation_and_day() -> None:
 
     assert result.matched == {"course": "Алгоритми и податочни структури"}
     assert [e.starts for e in result.entries or []] == ["12:00"]
+
+
+def test_a_course_of_the_other_semester_says_when_it_is_held(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def items(collection: str, params: dict) -> list[dict]:
+        if collection == "timetable_slots":
+            return [slot for slot in _SLOTS if slot["course"] is None]
+        if collection == "course_curricula":
+            assert params["filter[course][_eq]"] == 20
+            return [{"entry": {"semester": 4}}, {"entry": {"semester": 6}}]
+        return _items(collection, params)
+
+    monkeypatch.setattr(schedule, "get_directus_items", items)
+    result = schedule_of(course="Криптографија")
+
+    assert result.entries == []
+    assert result.note == "„Криптографија“ се слуша во летен семестар."
+
+
+def test_the_rest_of_a_timetable_names_the_days_without_classes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timetable = {"id": 1, "title": "raspored-W (10/10/2026 - 15/1/2027)"}
+    rows = [
+        {"name": "Настава", "starts": "2026-11-23", "ends": "2027-01-12"},
+        {"name": "Неработен ден", "starts": "2027-01-07", "ends": "2027-01-07"},
+    ]
+    monkeypatch.setattr(schedule, "current_timetable", lambda: timetable)
+    monkeypatch.setattr(calendar, "get_directus_items", lambda *_: rows)
+
+    result = schedule_of(group="2г-КН", today="2026-12-26")
+
+    assert result.entries
+    assert result.classes_until == "2027-01-12"
+    assert result.days_without_classes == ["2027-01-07"]
 
 
 def test_filters_combine_with_and() -> None:
