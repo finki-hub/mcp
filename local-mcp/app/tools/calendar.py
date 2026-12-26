@@ -87,6 +87,13 @@ def _days_off(cycle: CalendarCycle, known: list[CalendarEvent]) -> set[date]:
     }
 
 
+def _named_day(day: date) -> str:
+    """„2027-01-07 (Божиќ)“, or only the day when its holiday is not known."""
+    iso = day.isoformat()
+    holiday = _holiday(_DAY_OFF, iso, iso)
+    return f"{iso} ({holiday})" if holiday else iso
+
+
 def _next_class_day(day: date, classes: CalendarEvent, off: set[date]) -> str | None:
     """The first weekday of a period of classes after a day, holidays left out."""
     return next(
@@ -110,7 +117,7 @@ def _with_class_days(event: CalendarEvent, known: list[CalendarEvent]) -> Calend
     if name.startswith(_CLASSES):
         days = sorted(off.intersection(_days(event.starts, event.ends)))
         resume = {
-            day.isoformat(): later
+            _named_day(day): later
             for day in days
             if (later := _next_class_day(day, event, off))
         }
