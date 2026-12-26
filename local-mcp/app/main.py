@@ -1000,7 +1000,7 @@ def make_app(settings: Settings) -> MCPServer:
             ),
         ],
     ) -> RoomData:
-        return get_room_data(name)
+        return await anyio.to_thread.run_sync(get_room_data, name)
 
     @mcp.tool(
         name="list_staff",

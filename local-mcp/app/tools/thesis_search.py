@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 from app.schemas.thesis_search import (
@@ -37,6 +38,8 @@ _TOPICS = (
 # A longer word loses its ending, so that "вештачка" finds "вештачката".
 _MIN_INFLECTED_LENGTH = 6
 _ENDING_LENGTH = 1
+# A name such as C++, C# or .NET, which is lost when its words are taken.
+_SYMBOL_RE = re.compile(r"[+#.]")
 
 _ROLES = {role.value for role in ThesisRole}
 
@@ -185,6 +188,8 @@ def _title_matcher(query: str | None) -> Callable[[str], bool]:
         return lambda _title: True
     needle = transliterate_and_normalize(query)
     asked = normalized_words(query)
+    if _SYMBOL_RE.search(query) or any(len(word) == 1 for word in asked):
+        return lambda title: needle in transliterate_and_normalize(title)
     runs = [[_stem(word) for word in asked]] if asked else []
     for topic in _TOPICS:
         names = [normalized_words(name) for name in topic]

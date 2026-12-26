@@ -189,9 +189,6 @@ def list_exams(
         rows = [row for row in rows if _links(row, course_id)]
 
     exams = [_exam(row) for row in rows]
-    session_note = (
-        _session_note(exams, date_from, date_to) if course_id is not None else None
-    )
     # Every word of `session` in a word of the session's name, in any order.
     wanted_session = normalized_words(session) if session else []
     missing: str | None = None
@@ -212,15 +209,19 @@ def list_exams(
             held_in = sorted(
                 sessions, key=lambda name: (latest[name], name), reverse=True
             )[:_SUGGESTED_SESSIONS]
+    if upcoming:
+        start = (today or datetime.now(_SKOPJE).date()).isoformat()
+        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
+    session_note = (
+        _session_note(exams, date_from, date_to) if course_id is not None else None
+    )
     if date_from is not None:
         exams = [e for e in exams if e.date and e.date >= date_from.isoformat()]
     if date_to is not None:
         exams = [e for e in exams if e.date and e.date <= date_to.isoformat()]
-    if upcoming:
-        start = (today or datetime.now(_SKOPJE).date()).isoformat()
-        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
-    elif (
-        matched is None
+    if (
+        not upcoming
+        and matched is None
         and not wanted_session
         and date_from is None
         and date_to is None

@@ -1,4 +1,5 @@
 from datetime import date
+from functools import partial
 
 import pytest
 
@@ -245,3 +246,27 @@ def test_a_month_mentions_its_sessions_exam_held_after_it(
     page = list_exams(course=course, date_from=starts, date_to=ends)
 
     assert ("2026-02-03" in (page.note or "")) is noted
+
+
+def test_the_session_note_keeps_to_the_other_filters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    name = "Дискретна математика"
+    midterm = "2025/2026 Зимски - Втор Колоквиум"
+    rows = [
+        _row(midterm, name, "2026-01-12", "08:00", (name,)),
+        _row(_JANUARY, name, "2026-02-03", "08:00", (name,)),
+    ]
+    monkeypatch.setattr(
+        exam_tools, "get_directus_items", lambda *_args, **_kwargs: rows
+    )
+    january = partial(
+        list_exams, course=name, date_from=date(2026, 1, 1), date_to=date(2026, 1, 31)
+    )
+
+    other = january(session="Колоквиум")
+    past = january(upcoming=True, today=date(2026, 2, 4))
+    coming = january(upcoming=True, today=date(2026, 1, 5))
+
+    assert (other.note, past.note) == (None, None)
+    assert "2026-02-03" in (coming.note or "")

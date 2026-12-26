@@ -19,6 +19,13 @@ _ROOM_AMBIGUITY_MARGIN = 2
 _ROOM_SUGGESTION_FLOOR = 70
 _MIN_FUZZY_QUERY_LENGTH = 2
 DEFAULT_ROOM_LIMIT = 50
+# Where a class can be; nobody looks for a free one among the offices.
+_TEACHING_TYPES = {
+    RoomType.AMPHITHEATER,
+    RoomType.LABORATORY,
+    RoomType.LECTURE_HALL,
+    RoomType.HALL,
+}
 _FREE_NOTE = (
     "Слободни според тековниот распоред на часови: резервациите во MRBS и "
     "испитите не се земени предвид. Просториите со час во дел од периодот се "
@@ -417,6 +424,7 @@ def list_rooms(
             record
             for record in matches
             if (_clean(record.get("name")), _clean(record.get("location"))) not in busy
+            and (room_type or query or _clean(record.get("type")) in _TEACHING_TYPES)
         ]
         free_note = _FREE_NOTE
     page = paginate(

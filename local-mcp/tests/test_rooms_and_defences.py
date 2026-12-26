@@ -88,6 +88,16 @@ def test_free_rooms_tell_same_names_apart_by_building_and_say_what_is_unknown() 
 
 
 @pytest.mark.usefixtures("_rooms")
+def test_offices_are_not_offered_as_free_rooms_unless_asked_for() -> None:
+    def free(room_type: RoomType | None) -> list[str]:
+        page = list_rooms(room_type, free_day=TimetableDay.MONDAY)
+        return [item.name for item in page.items]
+
+    assert free(None) == ["117"]
+    assert free(RoomType.CABINET) == ["26", "224"]
+
+
+@pytest.mark.usefixtures("_rooms")
 def test_a_free_period_needs_its_day_and_order() -> None:
     assert "free_day" in (list_rooms(free_from=time(12)).note or "")
     backwards = list_rooms(
@@ -117,6 +127,7 @@ _THESES = {
         {"id": 3, "title": "Технологија на блоковски вериги", "year": 2025},
         {"id": 4, "title": "Примената на вештачката интелигенција", "year": 2025},
         {"id": 5, "title": "Вериги на снабдување", "year": 2025},
+        {"id": 11, "title": "Игра во C++ за центар", "year": 2025},
     ],
     "master_theses": [
         {"id": 6, "title": "Б", "year": 2026, "presented": "2026-12-29"},
@@ -149,6 +160,9 @@ def _theses(monkeypatch: pytest.MonkeyPatch) -> None:
         ("artificial intelligence", 1),
         ("обложување", 1),
         ("роботика", 0),
+        ("C++", 1),
+        ("C#", 0),
+        (".NET", 0),
     ],
 )
 def test_a_topic_is_found_however_its_title_writes_it(query: str, count: int) -> None:
