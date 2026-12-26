@@ -138,6 +138,8 @@ _YEARS: list[dict[str, str]] = [
     {"cycle": "first", "name": name, "starts": starts, "ends": ends}
     for name, starts, ends in (
         ("Настава", "2026-02-16", "2026-05-25"),
+        ("Неработни денови", "2026-04-10", "2026-04-13"),
+        ("Неработен ден", "2026-05-01", "2026-05-01"),
         ("Јунска испитна сесија", "2026-06-05", "2026-07-04"),
         ("Септемвриска испитна сесија", "2026-08-24", "2026-09-25"),
         ("Упис на зимски семестар", "2026-09-14", "2026-09-25"),
@@ -162,6 +164,9 @@ def _two_years(monkeypatch: pytest.MonkeyPatch) -> None:
         ("Јунска испитна сесија", "2026/2027", "2027-06-02"),
         ("junska sesija", "2025/2026", "2026-06-05"),
         ("упис", "2026/2027", "2026-09-14"),
+        ("сесија во јуни", "2026/2027", "2027-06-02"),
+        ("летниот семестар", "2025/2026", "2026-02-16"),
+        ("настава зимски семестар", "2026/2027", "2026-10-01"),
     ],
 )
 def test_finds_an_event_of_an_academic_year(query: str, year: str, starts: str) -> None:
@@ -197,3 +202,28 @@ def test_a_period_outside_the_calendar_says_what_it_covers() -> None:
     assert result.note is not None
     assert "2026-02-16" in result.note
     assert "2027-09-24" in result.note
+
+
+@pytest.mark.usefixtures("_two_years")
+@pytest.mark.parametrize(
+    ("query", "count"),
+    [("неработни денови", 2), ("неработен ден", 2), ("испитни сесии", 2)],
+)
+def test_singular_and_plural_find_the_same_events(query: str, count: int) -> None:
+    result = academic_calendar(query=query, academic_year="2025/2026", today=_TODAY)
+    assert len(result.events) == count
+    assert result.note is None
+
+
+def test_teaching_in_september_opens_the_next_academic_year(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    row = {
+        "cycle": "first",
+        "name": "Настава",
+        "starts": "2027-09-20",
+        "ends": "2027-12-20",
+    }
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: [row])
+    assert academic_calendar(academic_year="2027/2028", today=_TODAY).events
+    assert not academic_calendar(academic_year="2026/2027", today=_TODAY).events

@@ -24,9 +24,13 @@ _SESSION_ADJECTIVES: Final = {
     "Јуни": "јунска",
     "Септември": "септемвриска",
 }
-_STEM_LENGTH: Final = 5
+# Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
+# still tells the few words of the calendar apart. Shorter words are prepositions.
+_STEM_LENGTH: Final = 3
 _FIRST_MONTH: Final = 10
-_WINTER_ENROLLMENT: Final = "упис на зимски семестар"
+_SUMMER_MONTHS: Final = range(2, 7)
+# In September these already belong to the academic year about to start.
+_YEAR_OPENERS: Final = ("упис", "настава")
 
 
 def _status(starts: str, ends: str, today: str) -> EventStatus:
@@ -65,13 +69,23 @@ def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
 
 
 def _academic_year(event: CalendarEvent) -> str:
-    """The academic year of an event: from October, with its enrollment before it."""
+    """The academic year of an event: from October, with what opens it before that."""
     year, month = int(event.starts[:4]), int(event.starts[5:7])
-    starts_year = (
-        month >= _FIRST_MONTH or event.name.casefold().strip() == _WINTER_ENROLLMENT
+    opens_year = month >= _FIRST_MONTH or (
+        month == _FIRST_MONTH - 1 and event.name.casefold().startswith(_YEAR_OPENERS)
     )
-    first_year = year if starts_year else year - 1
+    first_year = year if opens_year else year - 1
     return f"{first_year}/{first_year + 1}"
+
+
+def _search_words(event: CalendarEvent) -> list[str]:
+    """The words an event can be asked by, more than those in its name."""
+    session = session_name(event.name, event.starts) or ""
+    extra = _SESSION_ADJECTIVES.get(session.rpartition(" ")[2], "")
+    if event.name.casefold().startswith("настава"):
+        summer = int(event.starts[5:7]) in _SUMMER_MONTHS
+        extra = "летен семестар" if summer else "зимски семестар"
+    return normalized_words(f"{event.name} {session} {extra}")
 
 
 def _matches(event: CalendarEvent, query: str) -> bool:
@@ -79,13 +93,11 @@ def _matches(event: CalendarEvent, query: str) -> bool:
 
     Numbers are left out, since the period says the year.
     """
-    session = session_name(event.name, event.starts) or ""
-    adjective = _SESSION_ADJECTIVES.get(session.rpartition(" ")[2], "")
-    words = normalized_words(f"{event.name} {session} {adjective}")
+    words = _search_words(event)
     return all(
         any(word.startswith(asked[:_STEM_LENGTH]) for word in words)
         for asked in normalized_words(query)
-        if not any(char.isdigit() for char in asked)
+        if len(asked) >= _STEM_LENGTH and not any(char.isdigit() for char in asked)
     )
 
 
@@ -154,7 +166,10 @@ def academic_calendar(
         note = _empty_note(known)
     elif not events:
         events = period
-        note = f"Нема настан „{query}“. Ова се сите настани во периодот."
+        note = (
+            f"Ниту еден настан не се вика „{query}“. Ова се сите настани во "
+            "периодот: провери дали бараниот е меѓу нив."
+        )
     return AcademicCalendar(
         today=day, source=CALENDAR_PAGE, note=note, events=_with_sessions(events)
     )
