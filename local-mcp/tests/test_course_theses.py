@@ -194,7 +194,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
                 "timetable": winter,
             },
         ]
-    rows: dict[str, list[dict]] = {
+    tables: dict[str, list[dict]] = {
         "bachelor_theses": _BACHELOR,
         "master_theses": _MASTER,
         "doctoral_dissertations": _DOCTORAL,
@@ -204,7 +204,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         "timetables": [{"id": 1, "title": "raspored"}],
         "timetable_slots": [],
     }
-    return rows[collection]
+    return tables[collection]
 
 
 @pytest.fixture(autouse=True)
