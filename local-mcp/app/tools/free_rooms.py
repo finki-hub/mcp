@@ -207,6 +207,8 @@ def find_free_rooms(
     With hours, only the rooms free all through them. For `named` rooms, asked
     for by name, and for a few, the note also says why one of them is missing.
     """
+    if not records:
+        return FreeRooms([], "Нема таква просторија, па ништо не е проверено.")
     named = named or len(records) <= _MAX_EXPLAINED
     whole_day = starts is None and ends is None
     window = _window(day, starts, ends, now or datetime.now(_SKOPJE))

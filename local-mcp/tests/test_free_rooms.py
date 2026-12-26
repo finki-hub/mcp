@@ -202,6 +202,12 @@ def test_rooms_asked_for_by_type_that_are_all_taken_say_so() -> None:
     assert "ниту една" not in (list_rooms(free_on=_MONDAY).note or "")
 
 
+def test_an_unknown_room_is_not_said_to_be_checked() -> None:
+    note = list_rooms(query="999", free_on=_MONDAY).note or ""
+    assert "Нема таква просторија" in note
+    assert "Проверени" not in note
+
+
 def test_a_room_whose_bookings_cannot_be_read_is_never_free(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
