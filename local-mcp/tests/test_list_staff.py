@@ -66,3 +66,7 @@ def test_the_tool_counts_the_staff() -> None:
     assert page is not None
     assert (page["total"], page["truncated"]) == (2, False)
     assert [item["name"] for item in page["items"]] == ["Б", "В"]
+    assert page["by_position"] == {
+        "Одделение за ИКТ": 1,
+        "Советник во одделение за ИКТ": 1,
+    }

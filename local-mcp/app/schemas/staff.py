@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
-from app.schemas.base import PrunedModel
+from app.schemas.base import ListPage, PrunedModel
 
 _DOCENT = "Доцент"
 _STAFF_NAME_EXAMPLE = "Александар Стојменски"
@@ -91,4 +91,12 @@ class StaffProfile(BaseModel):
         None,
         description="Профили на OpenAlex со неговите публикации",
         examples=[["https://openalex.org/A5023888391"]],
+    )
+
+
+class StaffList(ListPage[StaffMatch]):
+    by_position: dict[str, int] = Field(
+        default_factory=dict,
+        description="Број на вработени од `items` по звање или одделение",
+        examples=[{"Редовен професор": 46, "Доцент": 4}],
     )
