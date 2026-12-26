@@ -399,6 +399,15 @@ def test_a_course_missing_from_a_coming_schedule_says_so(
     assert absent in note("втор колоквиум", day)
     assert note("Јануари", day) == ""
     assert note(None, date(2027, 1, 12)) == ""
+    assert absent in note("втор колоквиум сесија", day)
+
+    june = list_exams(
+        course="ДМ", today=day, date_from=date(2026, 6, 1), date_to=date(2026, 6, 30)
+    )
+    assert june.note is None
+
+    rows.append(_row(session, "Дискретна (стара)", "2027-01-12", "08:00"))
+    assert "без препознаен предмет се: Дискретна (стара)." in note(None, day)
 
 
 def test_the_coming_sessions_keep_to_the_asked_one(

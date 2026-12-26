@@ -172,23 +172,35 @@ def _names_session(name: str, words: list[str]) -> bool:
     )
 
 
-def _absent_note(
-    exams: list[Exam], latest: dict[str, str], words: list[str], today: str
-) -> str | None:
-    """The coming published schedules that do not have a course.
+def _known_words(names: set[str], words: list[str]) -> list[str]:
+    """The asked words some session's name has: „сесија“ narrows nothing."""
+    return [word for word in words if any(_names_session(n, [word]) for n in names)]
 
-    Otherwise the January midterms are offered for a summer course too.
+
+def _absent_note(
+    schedule: list[dict], exams: list[Exam], names: list[str], today: str
+) -> str | None:
+    """Which of the named coming schedules do not have a course.
+
+    Otherwise the January midterms are offered for a summer course too. An exam
+    whose title was not matched to a course may still be the asked one.
     """
     its_own = {exam.session for exam in exams}
-    absent = sorted(
-        name
-        for name, last in latest.items()
-        if last >= today and name not in its_own and _names_session(name, words)
-    )
+    latest = _latest_dates(schedule)
+    absent = sorted(n for n in names if latest[n] >= today and n not in its_own)
     if not absent:
         return None
-    names = ", ".join(f"„{name}“" for name in absent)
-    return f"Предметот го нема во објавениот распоред за {names}."
+    unmatched = sorted(
+        {
+            row["title"]
+            for row in schedule
+            if row["session"]["name"] in absent and not _exam(row).courses
+        }
+    )
+    quoted = ", ".join(f"„{name}“" for name in absent)
+    return f"Предметот го нема во објавениот распоред за {quoted}." + (
+        f" Таму без препознаен предмет се: {', '.join(unmatched)}." if unmatched else ""
+    )
 
 
 def _coming_note(
@@ -207,12 +219,11 @@ def _coming_note(
         # By the session's days: an exam by arrangement has none of its own.
         if latest.get(exam.session, "") >= since
     }
-    published = {exam.session for exam in exams}
     days: dict[str, tuple[str, str]] = {}
     for item in coming_unpublished(today) if kinds else []:
         if (
             item.session.partition(" ")[2] in kinds
-            and item.session not in published
+            and item.session not in latest
             and _names_session(item.session, words)
         ):
             starts, ends = days.get(item.session, (item.starts, item.ends))
@@ -224,6 +235,32 @@ def _coming_note(
         "Предметот неодамна имал испит во вакви сесии, а нивниот нов распоред "
         f"уште не е објавен: {', '.join(coming)}."
     )
+
+
+def _course_notes(
+    schedule: list[dict],
+    exams: list[Exam],
+    asked: list[str],
+    days: tuple[date | None, date | None],
+    today: str,
+) -> list[str | None]:
+    """What the coming sessions say about a course, for the asked session and days."""
+    latest = _latest_dates(schedule)
+    coming = {item.session for item in coming_unpublished(today)}
+    words = _known_words({*latest, *coming}, asked)
+    date_from, date_to = days
+    # Other days than a schedule's say nothing about it.
+    in_days = [
+        name
+        for name, last in latest.items()
+        if _names_session(name, words)
+        and (date_from is None or date_from.isoformat() <= last)
+        and (date_to is None or date_to.isoformat() >= today)
+    ]
+    return [
+        _absent_note(schedule, exams, in_days, today),
+        _coming_note(exams, latest, words, today),
+    ]
 
 
 def list_exams(
@@ -261,6 +298,7 @@ def list_exams(
         {"fields": _FIELDS, "limit": -1, "sort": "id"},
         ttl=EXAMS_CACHE_TTL,
     )
+    schedule = rows
     latest = _latest_dates(rows)
     if course_id is not None:
         rows = [row for row in rows if _links(row, course_id)]
@@ -270,10 +308,7 @@ def list_exams(
     held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     wanted_session = normalized_words(session) if session else []
     course_notes = (
-        [
-            _absent_note(exams, latest, wanted_session, this_day),
-            _coming_note(exams, latest, wanted_session, this_day),
-        ]
+        _course_notes(schedule, exams, wanted_session, (date_from, date_to), this_day)
         if course_id is not None
         else []
     )
