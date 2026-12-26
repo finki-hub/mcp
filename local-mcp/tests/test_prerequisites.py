@@ -1,9 +1,9 @@
 import pytest
 
 from app.schemas.course_details import CourseInclude, CourseUnlock
-from app.tools import course_details
+from app.tools import course_details, directus_lookup
 from app.tools import prerequisites as prerequisite_tools
-from app.tools.course_details import get_course
+from app.tools.course_details import _prerequisite_courses, get_course
 from app.tools.directus_lookup import Found
 from app.tools.prerequisites import courses_unlocked_by, name_index, named_courses
 
@@ -109,3 +109,54 @@ def test_the_unlocked_courses_say_how_to_narrow_them_down(
     unlocked.clear()
     empty = get_course("Бази на податоци", [CourseInclude.UNLOCKS])
     assert empty.unlocks_note is None
+
+
+def test_a_prerequisite_lists_its_courses_with_abbreviations() -> None:
+    labels = {
+        "Мрежи": "Мрежи (М)",
+        "Напредни мрежи": "Напредни мрежи (НМ)",
+        "Стари мрежи": "Напредни мрежи (НМ)",
+        "Облак": "Облак (Об)",
+    }
+
+    def courses(text: str | None) -> list[str] | None:
+        return _prerequisite_courses(text, labels)
+
+    assert courses("Напредни мрежи или Облак") == ["Напредни мрежи (НМ)", "Облак (Об)"]
+    assert courses("Стари мрежи") == ["Напредни мрежи (НМ)"]
+    assert courses("150 кредити") is None
+    assert courses(None) is None
+
+
+def test_course_labels_prefer_undergraduate_and_current_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def course(
+        name: str, abbreviation: str | None, cycle: str, *former: str
+    ) -> dict[str, object]:
+        members = [{"label": label} for label in former]
+        return {
+            "name": name,
+            "abbreviation": abbreviation,
+            "degree_cycle": cycle,
+            "equivalencies": [{"members": members}],
+        }
+
+    courses = [
+        course("Мрежи", "ММ", "second"),
+        course("Мрежи", "М", "first"),
+        course("Напредни мрежи", None, "first", "Мрежи", "Стари мрежи"),
+        course("Облак", "Об", "first", "Системи"),
+        course("Пракса", "П", "first", "Системи"),
+    ]
+    monkeypatch.setattr(
+        directus_lookup, "get_directus_items", lambda *_args, **_kwargs: courses
+    )
+    assert directus_lookup.course_labels_by_name() == {
+        "Мрежи": "Мрежи (М)",
+        "Напредни мрежи": "Напредни мрежи",
+        "Стари мрежи": "Стари мрежи, сега Напредни мрежи",
+        "Облак": "Облак (Об)",
+        "Пракса": "Пракса (П)",
+        "Системи": "Системи",
+    }
