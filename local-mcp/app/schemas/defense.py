@@ -106,6 +106,14 @@ class Diploma(BaseModel):
         description="Датум на пријавување на дипломската работа.",
         examples=["10.07.2026"],
     )
+    defended: str | None = Field(
+        None,
+        description=(
+            "Ден на одбраната (YYYY-MM-DD); празно ако не е одбранета или е "
+            "одбранета пред 26 ноември 2026, кога денот не е познат."
+        ),
+        examples=["2026-12-21"],
+    )
     description: str = Field(
         ...,
         description="Опис на дипломската работа.",

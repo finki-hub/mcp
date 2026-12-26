@@ -23,6 +23,9 @@ class RecordedCourse(PrunedModel):
 
 class RecordedCourseList(PrunedModel):
     total: int | None = Field(None, description="Број на предмети со снимки")
+    recordings: int | None = Field(
+        None, description="Вкупно снимки на сите предмети во листата"
+    )
     courses: list[RecordedCourse] | None = Field(
         None, description="Предметите со снимки, по семестар"
     )

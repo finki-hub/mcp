@@ -34,13 +34,21 @@ class ThesisMatch(PrunedModel):
     )
     mentor: str | None = Field(None, description="Ментор", examples=["Весна Димитрова"])
     year: int | None = Field(None, description="Година", examples=[2026])
-    date: str | None = Field(
+    registered: str | None = Field(
+        None,
+        description="Ден на пријавување на дипломска, не на одбраната",
+        examples=["2026-04-27"],
+    )
+    defended: str | None = Field(
         None,
         description=(
-            "Датум на пријавување (дипломска), презентација (магистерска) или "
-            "одбрана (докторска)"
+            "Ден на одбраната; за дипломските одбранети пред 26 ноември 2026 не е "
+            "познат"
         ),
-        examples=["2026-11-01"],
+        examples=["2026-12-21"],
+    )
+    coming_defence: str | None = Field(
+        None, description="Ден на закажаната одбрана", examples=["2026-12-29"]
     )
     status: str | None = Field(None, description="Статус")
     role: ThesisRole | None = Field(

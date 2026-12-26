@@ -16,6 +16,7 @@ from app.utils.query_matcher import (
     transliterate_and_normalize,
 )
 from app.utils.site_links import thesis_url
+from app.utils.theses import DEFENDED_BACHELOR, bachelor_defence_days
 
 # Bachelor's and master's theses and doctoral dissertations from Directus,
 # searched by any staff member of the committee (each name matched to staff
@@ -77,13 +78,22 @@ def _theses(kind: ThesisKind) -> list[dict]:
     if kind == ThesisKind.DOCTORAL:
         return _dissertations()
     collection, _staff, date = _KINDS[kind]
-    return get_directus_items(
+    rows = get_directus_items(
         collection,
         {
             "fields": f"id,title,student_index,student_name,mentor,year,status,{date}",
             "limit": -1,
         },
     )
+    if kind != ThesisKind.BACHELOR:
+        return rows
+    days = bachelor_defence_days()
+    return [
+        {**row, "defended": days.get((row.get("student_index"), row.get("submitted")))}
+        if row.get("status") == DEFENDED_BACHELOR
+        else row
+        for row in rows
+    ]
 
 
 def _staff_roles(
@@ -111,8 +121,27 @@ def _staff_roles(
     return roles
 
 
-def _match(kind: ThesisKind, thesis: dict, role: ThesisRole | None) -> ThesisMatch:
+def _day(kind: ThesisKind, thesis: dict) -> str:
+    """The day the thesis is ordered by: its defence, or its registration."""
     _collection, _staff, date = _KINDS[kind]
+    return thesis.get("defended") or thesis.get(date) or ""
+
+
+def _days(kind: ThesisKind, thesis: dict, today: str) -> dict[str, str | None]:
+    if kind == ThesisKind.BACHELOR:
+        return {
+            "registered": thesis.get("submitted"),
+            "defended": thesis.get("defended"),
+        }
+    day = _day(kind, thesis) or None
+    if day is not None and day > today:
+        return {"coming_defence": day}
+    return {"defended": day}
+
+
+def _match(
+    kind: ThesisKind, thesis: dict, role: ThesisRole | None, today: str
+) -> ThesisMatch:
     return ThesisMatch(
         kind=kind,
         title=thesis["title"],
@@ -120,7 +149,7 @@ def _match(kind: ThesisKind, thesis: dict, role: ThesisRole | None) -> ThesisMat
         student_index=thesis.get("student_index") or None,
         mentor=thesis.get("mentor") or None,
         year=thesis.get("year"),
-        date=thesis.get(date),
+        **_days(kind, thesis, today),
         status=thesis.get("status") or None,
         role=role,
         url=thesis_url(
@@ -311,6 +340,8 @@ def _matches(
     staff_id: int | None,
     filters: _Filters,
     mentors: set[str] | None = None,
+    *,
+    today: str,
 ) -> list[tuple[tuple[int, str], ThesisMatch]]:
     matches: list[tuple[tuple[int, str], ThesisMatch]] = []
     for each, rows in theses.items():
@@ -320,12 +351,12 @@ def _matches(
             roles = _staff_roles(each, staff_id, rows)
         else:
             roles = None
-        _collection, _staff, date = _KINDS[each]
         for thesis in rows:
             held = roles.get(thesis["id"]) if roles is not None else None
             if filters.keeps(thesis, roles, held):
-                key = (thesis.get("year") or 0, thesis.get(date) or "")
-                matches.append((key, _match(each, thesis, held)))
+                day = _day(each, thesis)
+                year = int(day[:4]) if day else thesis.get("year") or 0
+                matches.append(((year, day), _match(each, thesis, held, today)))
     return matches
 
 
@@ -416,10 +447,10 @@ def find_theses(
             [thesis for rows in theses.values() for thesis in rows],
         ),
     )
-    matches = _matches(theses, staff_id, filters, mentors)
+    day = today or skopje_today()
+    matches = _matches(theses, staff_id, filters, mentors, today=day)
 
     if upcoming:
-        day = today or skopje_today()
         # The soonest first. Some dissertations carry only a year as the date,
         # which tells no day.
         matches = [

@@ -8,6 +8,7 @@ from app.schemas.thesis_search import ThesisKind, ThesisRole
 from app.tools import course_details, directus_lookup, schedule, thesis_search
 from app.tools.course_details import get_course
 from app.tools.thesis_search import find_theses
+from app.utils import theses
 
 _STAFF = [
     {"id": 24, "name": "Весна Димитрова"},
@@ -97,6 +98,7 @@ _COURSE = {
     ],
 }
 
+_DEFENDED = "2026-01-15"
 _BACHELOR = [
     {
         "id": 1,
@@ -192,18 +194,28 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
                 "timetable": winter,
             },
         ]
-    return {
+    rows: dict[str, list[dict]] = {
         "bachelor_theses": _BACHELOR,
         "master_theses": _MASTER,
         "doctoral_dissertations": _DOCTORAL,
+        "bachelor_thesis_stages": [
+            {"student_index": "0201010", "submitted": "2025-06-01", "since": _DEFENDED}
+        ],
         "timetables": [{"id": 1, "title": "raspored"}],
         "timetable_slots": [],
-    }[collection]
+    }
+    return rows[collection]
 
 
 @pytest.fixture(autouse=True)
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
-    for module in (course_details, directus_lookup, schedule, thesis_search):
+    for module in (
+        course_details,
+        directus_lookup,
+        schedule,
+        thesis_search,
+        theses,
+    ):
         monkeypatch.setattr(module, "get_directus_items", _items)
 
 
@@ -337,7 +349,7 @@ def test_dissertations_name_their_mentor_only() -> None:
 
     assert [t.title for t in mentor.items or []] == ["Квантно отпорна криптографија"]
     assert ThesisKind.DOCTORAL not in {t.kind for t in member.items or []}
-    assert [(t.mentor, t.date) for t in outside.items or []] == [
+    assert [(t.mentor, t.defended) for t in outside.items or []] == [
         ("Надворешен Ментор", "2013-03-15"),
     ]
     assert find_theses(
@@ -345,6 +357,15 @@ def test_dissertations_name_their_mentor_only() -> None:
         role=ThesisRole.PRESIDENT,
         kind=ThesisKind.DOCTORAL,
     ).error
+
+
+def test_a_bachelors_registration_is_not_its_defence() -> None:
+    result = find_theses(kind=ThesisKind.BACHELOR)
+
+    assert [(t.registered, t.defended) for t in result.items or []] == [
+        ("2026-02-01", None),
+        ("2025-06-01", _DEFENDED),
+    ]
 
 
 def test_theses_by_role_kind_and_year() -> None:
