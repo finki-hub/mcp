@@ -508,6 +508,7 @@ def test_a_prerequisite_abbreviation_is_named_in_full(
     ]
     monkeypatch.setattr(course_tools, "get_courses", lambda: records)
 
-    assert list_courses(prerequisite="НМ").note == "„НМ“ е предметот „Напредни мрежи“."
+    note = "Кратенката „НМ“ значи: „Напредни мрежи“."
+    assert list_courses(prerequisite="НМ").note == note
     assert list_courses(prerequisite="Напредни мрежи").note is None
     assert list_courses().note is None

@@ -299,7 +299,7 @@ def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
             date(2026, 11, 1),
             (
                 "Денес е 2026-11-01. Сè уште не се одржани испитите на: 2026-11-14. "
-                "Последниот одржан е на 2026-01-20."
+                "Последниот одржан пред денес е на 2026-01-20."
             ),
         ),
         (
@@ -309,7 +309,13 @@ def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
                 "2026-11-14."
             ),
         ),
-        (date(2026, 11, 14), None),
+        (
+            date(2026, 11, 14),
+            (
+                "Денес е 2026-11-14. Има испит денес. "
+                "Последниот одржан пред денес е на 2026-01-20."
+            ),
+        ),
         (date(2026, 12, 1), None),
     ],
 )
@@ -319,3 +325,28 @@ def test_a_course_tells_its_coming_exams_from_the_held_ones(
     assert list_exams(course="ДМ", today=today).note == note
     assert list_exams(course="ДМ", today=today, upcoming=True).note is None
     assert list_exams(today=today).note is None
+
+
+def test_the_last_held_exam_is_looked_for_in_every_session(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    rows = [
+        _row(
+            "2026/2027 Јуни",
+            "Дискретна математика",
+            "2027-06-05",
+            courses=("Дискретна математика",),
+        ),
+        _row(
+            "2025/2026 Јуни",
+            "Дискретна математика",
+            "2026-06-05",
+            courses=("Дискретна математика",),
+        ),
+        *_ROWS,
+    ]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+    note = list_exams(course="ДМ", session="Јуни", today=date(2026, 12, 1)).note or ""
+    assert "2027-06-05" in note
+    # The June row has no time, so it may have been moved.
+    assert "Последниот одржан пред денес е на 2026-11-14" in note

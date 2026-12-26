@@ -142,20 +142,24 @@ def _session_exams_outside(
     ]
 
 
-def _held_note(exams: list[Exam], today: str) -> str | None:
-    """Which exams of a course are still to come, when some are.
+def _held_note(exams: list[Exam], held: list[str], today: str) -> str | None:
+    """Which of a course's listed exams are today or later, when some are.
 
-    The newest session comes first, so its coming exam reads as the last one held.
+    The newest session comes first, so its coming exam reads as the last one
+    held. `held` are the days of all the course's past exams, listed or not.
     """
-    days = sorted({exam.date for exam in exams if exam.date})
-    coming = [day for day in days if day > today]
-    if not coming:
+    days = sorted({exam.date for exam in exams if exam.date and exam.date >= today})
+    if not days:
         return None
-    held = [day for day in days if day < today]
-    return (
-        f"Денес е {today}. Сè уште не се одржани испитите на: {', '.join(coming)}."
-        + (f" Последниот одржан е на {held[-1]}." if held else "")
-    )
+    coming = [day for day in days if day > today]
+    notes = [f"Денес е {today}."]
+    if today in days:
+        notes.append("Има испит денес.")
+    if coming:
+        notes.append(f"Сè уште не се одржани испитите на: {', '.join(coming)}.")
+    if held:
+        notes.append(f"Последниот одржан пред денес е на {max(held)}.")
+    return " ".join(notes)
 
 
 def list_exams(
@@ -198,6 +202,8 @@ def list_exams(
         rows = [row for row in rows if _links(row, course_id)]
 
     exams = [_exam(row) for row in rows]
+    # Without a time, an exam may have been moved to another day.
+    held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     # Every word of `session` in a word of the session's name, in any order.
     wanted_session = normalized_words(session) if session else []
     missing: str | None = None
@@ -261,7 +267,9 @@ def list_exams(
         else _ordered(exams, latest)
     )
     held_note = (
-        _held_note(exams, this_day) if course_id is not None and not upcoming else None
+        _held_note(exams, held, this_day)
+        if course_id is not None and not upcoming
+        else None
     )
     page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(

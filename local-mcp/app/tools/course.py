@@ -582,18 +582,24 @@ def _requiring_texts(name: str | None, snapshot: _Snapshot) -> frozenset[str] | 
 
 
 def _required_note(name: str | None, snapshot: _Snapshot) -> str | None:
-    """Which course an abbreviation of a prerequisite stands for.
+    """Which courses an abbreviation of a prerequisite stands for.
 
     The prerequisite texts name courses in full, so a result alone reads as if
     the abbreviation were some other course.
     """
     query = _query_filter(name, snapshot)
-    if query is None or len(query.abbreviation_matches) != 1:
+    if query is None:
         return None
-    (course,) = query.abbreviation_matches
-    if transliterate_and_normalize(course) == query.normalized:
+    # The index has the master's courses too, which are not searched here.
+    courses = [
+        f"„{course.name}“"
+        for course in snapshot.courses
+        if course.name in query.abbreviation_matches
+        and transliterate_and_normalize(course.name) != query.normalized
+    ]
+    if not courses:
         return None
-    return f"„{(name or '').strip()}“ е предметот „{course}“."
+    return f"Кратенката „{(name or '').strip()}“ значи: {', '.join(courses)}."
 
 
 class _ParticipantFilter(NamedTuple):
