@@ -22,8 +22,10 @@ _MIDTERMS: Final = {
     "Летен": "само во летниот семестар (летните колоквиумски недели)",
 }
 _ABSENT_NOTE: Final = "Распоредот е објавен и предметот го нема во него"
+# Without "no link" a model makes one up after those of the other sessions.
 _UNPUBLISHED_NOTE: Final = (
-    "Распоредот уште не е објавен; предметот неодамна имал испит во ваква сесија"
+    "Распоредот уште не е објавен и линк до него нема; предметот неодамна имал "
+    "испит во ваква сесија"
 )
 # The sessions of about the last academic year show when a course has exams.
 _RECENT_DAYS: Final = 500
