@@ -165,7 +165,7 @@ def _held_note(exams: list[Exam], held: list[str], today: str) -> str | None:
     return " ".join(notes)
 
 
-def _coming_note(exams: list[Exam], today: str) -> str | None:
+def _coming_note(exams: list[Exam], latest: dict[str, str], today: str) -> str | None:
     """The coming sessions without a schedule in which a course has an exam.
 
     A summer course has no midterm in January, which its exams of last year show
@@ -176,14 +176,16 @@ def _coming_note(exams: list[Exam], today: str) -> str | None:
     kinds = {
         exam.session.partition(" ")[2]
         for exam in exams
-        if exam.date and exam.date >= since
+        # By the session's days: an exam by arrangement has none of its own.
+        if latest.get(exam.session, "") >= since
     }
     published = {exam.session for exam in exams}
-    coming = [
-        f"{item.session} ({item.starts} до {item.ends})"
-        for item in (coming_unpublished(today) if kinds else [])
-        if item.session.partition(" ")[2] in kinds and item.session not in published
-    ]
+    days: dict[str, tuple[str, str]] = {}
+    for item in coming_unpublished(today) if kinds else []:
+        if item.session.partition(" ")[2] in kinds and item.session not in published:
+            starts, ends = days.get(item.session, (item.starts, item.ends))
+            days[item.session] = min(starts, item.starts), max(ends, item.ends)
+    coming = [f"{name} ({starts} до {ends})" for name, (starts, ends) in days.items()]
     if not coming:
         return None
     return (
@@ -233,7 +235,9 @@ def list_exams(
 
     exams = [_exam(row) for row in rows]
     # Without a time, an exam may have been moved to another day.
-    coming_note = _coming_note(exams, this_day) if course_id is not None else None
+    coming_note = (
+        _coming_note(exams, latest, this_day) if course_id is not None else None
+    )
     held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     # Every word of `session` in a word of the session's name, in any order.
     wanted_session = normalized_words(session) if session else []

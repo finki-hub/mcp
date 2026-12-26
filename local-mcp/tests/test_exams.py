@@ -375,6 +375,9 @@ def test_a_course_names_the_coming_sessions_it_has_exams_in(
         assert "2026/2027 Јануари (2027-01-18 до 2027-02-12)" in note
         assert "Јуни" not in note
         assert _COLLOQUIUM not in note
+    # Held by arrangement in November and on a day in January.
+    arranged = list_exams(course="Педагогија", today=day).note or ""
+    assert "2026/2027 Јануари" in arranged
     # Exams of years ago do not say when the course has them now.
     assert list_exams(course="ДМ", today=date(2029, 1, 1)).note is None
     assert list_exams(today=day).note is None

@@ -129,20 +129,27 @@ def former_course_names() -> dict[str, list[str]]:
 
 def course_labels_by_name() -> dict[str, str]:
     """Every name a course has or had, with its current name and abbreviation;
-    none when Directus cannot be read."""
+    none when Directus cannot be read.
+
+    An undergraduate course wins over a master's one of the same name, and a
+    current name over a former one. A former name of several courses stands for
+    itself.
+    """
     try:
         courses = get_directus_items("courses", _COURSE_PARAMS)
     except httpx.HTTPError, ValueError:
         return {}
-    labels = {
-        record["name"]: f"{record['name']} ({record['abbreviation']})"
-        for record in courses
-        if record.get("abbreviation")
-    }
-    for record in courses:
-        for name in _former_names(record):
-            if record["name"] in labels:
-                labels.setdefault(name, labels[record["name"]])
+    labels: dict[str, str] = {}
+    former: dict[str, set[str]] = {}
+    for record in sorted(courses, key=lambda r: r.get("degree_cycle") != "first"):
+        name, abbreviation = record["name"], record.get("abbreviation")
+        label = f"{name} ({abbreviation})" if abbreviation else name
+        labels.setdefault(name, label)
+        for old_name in _former_names(record):
+            former.setdefault(old_name, set()).add(label)
+    for name, current in former.items():
+        now = f"{name}, сега {next(iter(current))}" if len(current) == 1 else name
+        labels.setdefault(name, now)
     return labels
 
 

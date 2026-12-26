@@ -1,7 +1,7 @@
 import pytest
 
 from app.schemas.course_details import CourseInclude, CourseUnlock
-from app.tools import course_details
+from app.tools import course_details, directus_lookup
 from app.tools import prerequisites as prerequisite_tools
 from app.tools.course_details import _prerequisite_courses, get_course
 from app.tools.directus_lookup import Found
@@ -126,3 +126,37 @@ def test_a_prerequisite_lists_its_courses_with_abbreviations() -> None:
     assert courses("Стари мрежи") == ["Напредни мрежи (НМ)"]
     assert courses("150 кредити") is None
     assert courses(None) is None
+
+
+def test_course_labels_prefer_undergraduate_and_current_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def course(
+        name: str, abbreviation: str | None, cycle: str, *former: str
+    ) -> dict[str, object]:
+        members = [{"label": label} for label in former]
+        return {
+            "name": name,
+            "abbreviation": abbreviation,
+            "degree_cycle": cycle,
+            "equivalencies": [{"members": members}],
+        }
+
+    courses = [
+        course("Мрежи", "ММ", "second"),
+        course("Мрежи", "М", "first"),
+        course("Напредни мрежи", None, "first", "Мрежи", "Стари мрежи"),
+        course("Облак", "Об", "first", "Системи"),
+        course("Пракса", "П", "first", "Системи"),
+    ]
+    monkeypatch.setattr(
+        directus_lookup, "get_directus_items", lambda *_args, **_kwargs: courses
+    )
+    assert directus_lookup.course_labels_by_name() == {
+        "Мрежи": "Мрежи (М)",
+        "Напредни мрежи": "Напредни мрежи",
+        "Стари мрежи": "Стари мрежи, сега Напредни мрежи",
+        "Облак": "Облак (Об)",
+        "Пракса": "Пракса (П)",
+        "Системи": "Системи",
+    }
