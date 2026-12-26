@@ -226,6 +226,10 @@ class CourseDetails(PrunedModel):
         description="Запишани студенти по академска година, најновата прва (со `enrollments`)",
         examples=[{"2026/2027": 468, "2025/2026": 877}],
     )
+    enrollments_note: str | None = Field(
+        None,
+        description="Која академска година е тековна, а која мината",
+    )
     teaching_timetable: str | None = Field(
         None,
         description=(

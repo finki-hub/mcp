@@ -22,7 +22,7 @@ from app.tools.schedule import (
     sorted_entries,
     timetable_slots,
 )
-from app.utils.availability import is_open, study_window
+from app.utils.availability import is_open, skopje_today, study_window
 from app.utils.http_client import get_directus_items, get_recordings
 
 # A course from Directus, with what the caller includes: its place in each
@@ -163,6 +163,21 @@ def _enrollments(record: dict) -> dict[str, int] | None:
         if isinstance(row.get("academic_year"), dict) and row.get("count")
     }
     return dict(sorted(counts.items(), reverse=True)) or None
+
+
+# An academic year starts in October.
+_FIRST_MONTH = 10
+
+
+def _enrollments_note(enrollments: dict[str, int], today: str) -> str:
+    """Which year is the current one: a summer course has no students in it until
+    the spring, and its newest year would be taken for the current one."""
+    first_year = int(today[:4]) - (int(today[5:7]) < _FIRST_MONTH)
+    current = f"{first_year}/{first_year + 1}"
+    note = f"Тековна академска година е {current}, а минатата {first_year - 1}/{first_year}."
+    if current not in enrollments:
+        note += " За тековната сè уште нема податоци."
+    return note
 
 
 def _programs(record: dict) -> list[CourseInProgram] | None:
@@ -352,6 +367,10 @@ def _add_record_parts(
         details.equivalencies = _equivalencies(record)
     if CourseInclude.ENROLLMENTS in wanted:
         details.enrollments = _enrollments(record)
+        if details.enrollments:
+            details.enrollments_note = _enrollments_note(
+                details.enrollments, skopje_today()
+            )
     if CourseInclude.PROGRAMS in wanted:
         details.programs = _programs(record)
     if CourseInclude.UNLOCKS in wanted:
