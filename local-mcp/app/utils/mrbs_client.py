@@ -23,6 +23,8 @@ _TTL: Final = 10 * 60
 # After a failed read the page is tried again only after this long.
 _RETRY_DELAY: Final = 60
 _REQUEST_TIMEOUT: Final = 10.0
+# For the whole page, which the timeout above does not limit.
+_DEADLINE: Final = 20.0
 _RESPONSE_BYTE_LIMIT: Final = 2 * 1024 * 1024
 _USER_AGENT: Final = "finki-hub-mcp (+https://github.com/finki-hub/mcp)"
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
@@ -110,11 +112,15 @@ def _fetch(area: int, day: date) -> Bookings:
     ):
         response.raise_for_status()
         body = bytearray()
+        deadline = time.monotonic() + _DEADLINE
         for chunk in response.iter_bytes():
             body.extend(chunk)
             if len(body) > _RESPONSE_BYTE_LIMIT:
                 msg = "The page is too large"
                 raise ValueError(msg)
+            if time.monotonic() > deadline:
+                msg = "The page took too long"
+                raise TimeoutError(msg)
     return parse_day(body.decode("utf-8", errors="replace"), day)
 
 

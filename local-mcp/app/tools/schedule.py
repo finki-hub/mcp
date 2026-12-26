@@ -26,8 +26,8 @@ _DAYS = {
 }
 
 _WHOLE_DAY = ("00:00", "24:00")
-# The days a timetable is for, as its title ends: (10/10/2026 - 15/1/2027).
-_IN_FORCE_RE = re.compile(r"\((\d+)/(\d+)/(\d{4})\s*-\s*(\d+)/(\d+)/(\d{4})\)")
+# The last day of a timetable, as its title ends: (10/10/2026 - 15/1/2027).
+_LAST_DAY_RE = re.compile(r"-\s*(\d+)/(\d+)/(\d{4})\)\s*$")
 
 _SLOT_FIELDS = (
     "subject",
@@ -164,23 +164,43 @@ def room_key(room: dict) -> tuple[str, str]:
     return (room.get("name") or "").strip(), (room.get("location") or "").strip()
 
 
-def _in_force(timetable: dict, day: date) -> bool:
-    """Whether a timetable is for a day; one that does not say when is."""
-    dates = _IN_FORCE_RE.search(timetable.get("title") or "")
-    if dates is None:
-        return True
-    d1, m1, y1, d2, m2, y2 = map(int, dates.groups())
-    return date(y1, m1, d1) <= day <= date(y2, m2, d2)
+def _last_day(timetable: dict) -> date | None:
+    found = _LAST_DAY_RE.search(timetable.get("title") or "")
+    if found is None:
+        return None
+    day, month, year = map(int, found.groups())
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
 
 
-def class_times(day: date) -> dict[tuple[str, str], list[tuple[str, str]]]:
-    """When each room has classes on a day.
+def timetable_of(day: date) -> dict | None:
+    """The main timetable in force on a day, which need not be the newest one."""
+    timetables = get_directus_items(
+        "timetables",
+        {
+            "fields": "id,title,date_from",
+            "filter[main][_eq]": "true",
+            "sort": "-date_from",
+            "limit": -1,
+        },
+    )
+    for timetable in timetables:
+        if (timetable.get("date_from") or "") <= day.isoformat():
+            last = _last_day(timetable)
+            return timetable if last is None or day <= last else None
+    return None
+
+
+def class_times(day: date) -> dict[tuple[str, str], list[tuple[str, str]]] | None:
+    """When each room has classes on a day, or None when no timetable covers it.
 
     A class without its times is taken to fill the day.
     """
-    timetable = current_timetable()
-    if timetable is None or not _in_force(timetable, day):
-        return {}
+    timetable = timetable_of(day)
+    if timetable is None:
+        return None
     times: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for slot in timetable_slots(timetable["id"]):
         if isinstance(slot.get("room"), dict) and slot.get("day") == day.isoweekday():

@@ -29,6 +29,11 @@ _ROOMS = [
         "mrbs": _LINK.format(1, 13),
     },
 ]
+# The next semester's is already published, and has a date nobody can parse.
+_TIMETABLES = [
+    {"id": 2, "title": "leten (22/2/2027 - 31/6/2027)", "date_from": "2027-02-22"},
+    {"id": 1, "title": "zimski (10/10/2026 - 15/1/2027)", "date_from": "2026-10-10"},
+]
 _BOOKINGS: dict[int, Bookings] = {
     8: {49: [("08:00", "12:00"), ("12:00", "15:00")], 23: [("09:30", "15:30")]},
     9: {57: []},
@@ -50,16 +55,14 @@ def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     mrbs_client._cache.clear()  # noqa: SLF001
     monkeypatch.setattr(room, "get_rooms", lambda: _ROOMS)
     monkeypatch.setattr(free_rooms, "get_bookings", lambda area, _day: _BOOKINGS[area])
-    monkeypatch.setattr(
-        schedule,
-        "current_timetable",
-        lambda: {"id": 1, "title": "raspored (10/10/2026 - 15/1/2027)"},
-    )
+    monkeypatch.setattr(schedule, "get_directus_items", lambda *_args: _TIMETABLES)
     monkeypatch.setattr(
         schedule,
         "timetable_slots",
-        lambda _id: [
-            _slot("203", "17:00", "18:45"),
+        lambda timetable: [
+            _slot("203", "17:00", "18:45")
+            if timetable == 1
+            else _slot("215", None, None),
             {"day": 1, "starts": "12:00", "ends": "14:00", "room": None},
         ],
     )
@@ -110,6 +113,14 @@ def test_a_class_counts_only_on_its_weekday_and_while_the_timetable_is_in_force(
     assert "203" not in _free(*evening)
     assert "203" in _free(*evening, day=_MONDAY + timedelta(1))
     assert "203" in _free(*evening, day=date(2027, 1, 25))
+    assert "215" not in _free(*evening, day=date(2027, 3, 1))
+
+
+def test_the_note_says_when_no_timetable_was_checked() -> None:
+    checked = list_rooms(free_on=_MONDAY).note or ""
+    unchecked = list_rooms(free_on=date(2027, 1, 25)).note or ""
+    assert "нема распоред на часови" not in checked
+    assert "нема распоред на часови" in unchecked
 
 
 def test_offices_are_offered_only_when_asked_for() -> None:
@@ -136,7 +147,7 @@ def test_a_room_whose_bookings_cannot_be_read_is_never_free(
     def read(area: int, _day: date) -> Bookings:
         if area == 8:
             raise MrbsUnavailableError
-        # The page no longer has the room.
+        # The page no longer has the rooms.
         return {}
 
     monkeypatch.setattr(free_rooms, "get_bookings", read)
@@ -144,7 +155,13 @@ def test_a_room_whose_bookings_cannot_be_read_is_never_free(
 
     assert page.items == []
     assert "не може да се прочита" in (page.note or "")
-    assert "138 ТМФ, 215 ТМФ, 203 ТМФ" in (page.note or "")
+    assert "138 ТМФ, 215 ТМФ." in (page.note or "")
+    moved = list_rooms(query="203", free_on=_MONDAY)
+    assert "ги нема во MRBS: 203 ТМФ" in (moved.note or "")
+    class_time = list_rooms(
+        query="203", free_on=_MONDAY, free_from=time(17), free_to=time(18)
+    )
+    assert "203 ТМФ (зафатена 17:00–18:45)" in (class_time.note or "")
 
 
 def test_a_free_period_needs_its_date_and_order() -> None:
