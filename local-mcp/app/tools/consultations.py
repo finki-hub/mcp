@@ -4,6 +4,7 @@ from typing import Final
 
 from app.schemas.consultation import ConsultationsByDate, SlotTime, StaffSlots
 from app.utils.consultations_client import (
+    MAX_PARALLEL_READS,
     SKOPJE,
     VISIBLE_SLOTS,
     get_consultations,
@@ -17,8 +18,6 @@ from app.utils.http_client import get_staff
 
 DEFAULT_DAYS: Final = 7
 MAX_DAYS: Final = 14
-# More parallel reads than this get HTTP 429 from the consultations site.
-_WORKERS: Final = 2
 
 
 def _today() -> date:
@@ -49,7 +48,7 @@ def list_consultations(
         and page_user(record.get("consultations"))
         and needle in (record.get("position") or "").casefold()
     ]
-    with ThreadPoolExecutor(_WORKERS) as pool:
+    with ThreadPoolExecutor(MAX_PARALLEL_READS) as pool:
         pages = list(
             pool.map(lambda record: get_consultations(record["consultations"]), staff)
         )

@@ -95,6 +95,9 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (directus_lookup, schedule, stats_tools):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(
+        stats_tools, "latest_full_participants_year", lambda: "2025/2026"
+    )
     monkeypatch.setattr(theses, "skopje_today", lambda: "2026-12-23")
 
 
@@ -106,6 +109,33 @@ def test_top_courses_default_to_the_latest_year_with_enrollments() -> None:
     assert [(r.label, r.value) for r in result.rows or []] == [
         ("Бази на податоци", 983)
     ]
+
+
+def test_top_courses_skip_a_year_whose_summer_semester_has_not_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        stats_tools, "_enrolled_years", lambda: ["2026/2027", "2025/2026"]
+    )
+    default = stats(StatsMetric.TOP_COURSES)
+
+    assert default.scope == "2025/2026"
+    assert default.note is None
+
+    monkeypatch.setattr(
+        stats_tools,
+        "get_directus_items",
+        lambda collection, _params: (
+            [{"id": 1, "name": "Структурно програмирање"}]
+            if collection == "courses"
+            else [{"course": 1, "sum": {"count": "1161"}}]
+        ),
+    )
+    current = stats(StatsMetric.TOP_COURSES, academic_year="2026/2027")
+
+    assert current.scope == "2026/2027"
+    assert current.note is not None
+    assert "2026/2027" in current.note
 
 
 def test_theses_per_year_newest_first_with_kinds() -> None:

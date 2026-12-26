@@ -461,6 +461,11 @@ def _default_participants_year(
     )
 
 
+def latest_full_participants_year() -> str | None:
+    """The latest academic year with students in the summer courses too."""
+    return _course_snapshot().latest_full_participants_year
+
+
 def _course_snapshot() -> _Snapshot:
     # The HTTP cache returns the same list object until it refreshes, so the parsed
     # courses are rebuilt only when upstream data changes.

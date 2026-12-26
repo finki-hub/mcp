@@ -3,6 +3,7 @@ from collections.abc import Iterable
 
 from app.schemas.stats import StatRow, Stats, StatsMetric
 from app.schemas.thesis_search import ThesisKind
+from app.tools.course import latest_full_participants_year
 from app.tools.directus_lookup import find_staff
 from app.tools.schedule import current_timetable
 from app.utils.http_client import get_directus_items
@@ -34,6 +35,10 @@ _DEFENDED = "Одбрана"
 _BACHELOR_YEAR_NOTE = (
     "Кажи го ова во одговорот: дипломските се бројат според годината на "
     "пријавување, па не се знае колку се одбранети во таа година."
+)
+_SUMMER_NOTE = (
+    "Летниот семестар од {year} сè уште не е запишан, па летните предмети речиси "
+    "немаат студенти во оваа листа. Кажи дека редоследот е само за зимските."
 )
 _BY_SUBMISSION = " (дипломските според година на пријавување)"
 
@@ -166,7 +171,8 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
             error=f"Нема запишани за академската година {academic_year}.",
             suggestions=years[:5],
         )
-    year = academic_year or years[0]
+    full = latest_full_participants_year()
+    year = academic_year or (full if full in years else years[0])
     rows = get_directus_items(
         "course_enrollments",
         {
@@ -190,6 +196,7 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
         unit="запишани студенти",
         total=total,
         rows=top or None,
+        note=_SUMMER_NOTE.format(year=year) if full and year > full else None,
     )
 
 

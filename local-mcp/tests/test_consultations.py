@@ -1,3 +1,6 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -138,3 +141,39 @@ def test_a_failed_read_is_not_retried_on_every_call(
     client.get_consultations(_PAGE)
 
     assert calls == ["riste.stojanov"]
+
+
+def test_all_callers_together_read_a_few_pages_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lock = threading.Lock()
+    reading: set[str] = set()
+    calls: list[str] = []
+    most = 0
+
+    def slow(user: str) -> list[client.ConsultationSlot]:
+        nonlocal most
+        with lock:
+            calls.append(user)
+            reading.add(user)
+            most = max(most, len(reading))
+        time.sleep(0.02)
+        with lock:
+            reading.remove(user)
+        return []
+
+    monkeypatch.setattr(client, "_fetch", slow)
+    users = [f"user{number}" for number in range(6)]
+    with ThreadPoolExecutor(12) as pool:
+        list(
+            pool.map(
+                lambda user: client.get_consultations(
+                    f"https://consultations.finki.ukim.mk/display/{user}"
+                ),
+                users * 2,
+            )
+        )
+
+    assert most == client.MAX_PARALLEL_READS
+    # The second caller of a page takes what the first one read.
+    assert sorted(calls) == users

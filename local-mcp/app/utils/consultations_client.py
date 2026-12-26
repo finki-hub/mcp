@@ -39,6 +39,9 @@ _TIME: Final = re.compile(r"(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
 
 _settings = Settings()
 _lock = threading.Lock()
+# More parallel reads than this, over all callers, get HTTP 429 from the site.
+MAX_PARALLEL_READS: Final = 2
+_reads = threading.BoundedSemaphore(MAX_PARALLEL_READS)
 
 
 @dataclass(frozen=True)
@@ -147,7 +150,8 @@ def _save(user: str, fetched_at: datetime, slots: list[ConsultationSlot]) -> Non
         return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".tmp")
+        # Callers can save the same person at once, so each writes its own file.
+        partial = path.with_suffix(f".{threading.get_ident()}.tmp")
         partial.write_text(
             json.dumps(
                 {
@@ -193,15 +197,28 @@ def _result(page: str, entry: _Entry) -> StaffConsultations:
     )
 
 
+def _cached(user: str) -> _Entry | None:
+    with _lock:
+        return _cache.get(user)
+
+
 def get_consultations(url: str | None) -> StaffConsultations | None:
     """The coming slots on a consultations page, or None when the link is not one."""
     user = page_user(url)
     if user is None:
         return None
     page = _page_url(user)
+    cached = _cached(user)
+    if cached is not None and time.monotonic() < cached.expires:
+        return _result(page, cached)
+    with _reads:
+        return _read(user, page)
+
+
+def _read(user: str, page: str) -> StaffConsultations:
+    # Another caller may have read the page while this one waited.
+    cached = _cached(user)
     now = time.monotonic()
-    with _lock:
-        cached = _cache.get(user)
     if cached is not None and now < cached.expires:
         return _result(page, cached)
 
