@@ -90,19 +90,19 @@ exact name ('Бази на податоци' is not 'Напредни бази �
 semester starts: to rank them, or all courses, use the latest year where their counts \
 are filled in, and say which year it is. To rank courses by students, list_courses \
 with sort_by_participants is simpler.
-- theses(kind, id, year, title, status, registered, defended, \
-coming_defence) and thesis_committee(kind, thesis, role, staff_id, staff): kind 'bachelor' ('дипломска') or \
-'master'; role 'mentor', 'member' or 'president'; join on kind and id. the days \
-are 'YYYY-MM-DD' text. A bachelor thesis is defended if its status is \
+- theses(kind, id, year, title, status, registered, defended, coming_defence) and \
+thesis_committee(kind, thesis, role, staff_id, staff): kind 'bachelor' ('дипломска') or \
+'master'; role 'mentor', 'member' or 'president'; join on kind and id. The days are \
+'YYYY-MM-DD' text. A bachelor thesis is defended if its status is \
 'Одбрана'; defended is the day that was first shown, on or a little after the defence, \
 and is empty for those before 26 November 2026, whose day is unknown; year is when it \
 was registered. Any other status is the stage of a bachelor thesis still in progress, \
 in this order: 'Пријава', 'Прифаќање на темата од студентот', 'Валидирање од службата \
 за студентски прашања', 'Одобрение од продекан за настава', 'Одобрение за оценка од \
 ментор', 'Забелешки од комисија', 'Валидирање на услови за одбрана' (the last one \
-before the defence). A master's thesis has defended, or coming_defence \
-while the defence is still ahead; its year is of either one, so count the defended ones \
-by defended, not by year. With no day it is defended if status starts with '24.'.
+before the defence). A master's thesis has defended, and its year, or \
+coming_defence while the defence is still ahead; with no day it is defended if status \
+starts with '24.'.
 - thesis_stage_changes(thesis, title, year, status, since, days): one row for each time \
 a bachelor thesis moved to another stage since 26 November 2026, seen once a day (the \
 stage a thesis is at now is theses.status, not here); thesis is theses.id of kind \
