@@ -106,8 +106,9 @@ with '24.'.
 - thesis_stages(thesis, title, year, status, since, days): the changes of stage of \
 bachelor theses since 26 November 2026, seen once a day; thesis is theses.id of kind \
 'bachelor', since is 'YYYY-MM-DD' text, days is how long the thesis stayed at that \
-stage, empty if it is still there. For how long a stage usually takes, use the median \
-of days.
+stage, empty if it is still there. For how long a stage takes, use the median of \
+days and say it is from the theses that left that stage since 26 November 2026: the \
+longest waits are not in it yet.
 - exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
 midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \
