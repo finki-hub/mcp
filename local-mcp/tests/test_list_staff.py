@@ -1,5 +1,9 @@
 from unittest.mock import patch
 
+import anyio
+from mcp.types import CallToolResult
+
+from app.main import app
 from app.tools.staff import list_staff
 
 _RECORDS = [
@@ -36,3 +40,16 @@ def test_position_combines_with_other_filters() -> None:
 
 def test_blank_position_does_not_filter() -> None:
     assert len(_names(" ")) == len(_RECORDS)
+
+
+def test_the_tool_counts_the_staff() -> None:
+    with patch("app.tools.staff.get_staff", return_value=_RECORDS):
+        result = anyio.run(
+            app.call_tool, "list_staff", {"active": True, "position": "икт"}
+        )
+
+    assert isinstance(result, CallToolResult)
+    page = result.structured_content
+    assert page is not None
+    assert (page["total"], page["truncated"]) == (2, False)
+    assert [item["name"] for item in page["items"]] == ["Б", "В"]

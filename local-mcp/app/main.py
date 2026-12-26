@@ -99,6 +99,7 @@ from app.utils.analytics import (
     track_tool,
 )
 from app.utils.client_kind import client_kind_middleware
+from app.utils.pagination import paginate
 from app.utils.settings import Settings
 from app.utils.tool_result import compact_result
 
@@ -1031,8 +1032,11 @@ def make_app(settings: Settings) -> MCPServer:
         name="list_staff",
         description=(
             "Враќа листа на вработени (наставен и ненаставен кадар) што ги "
-            "задоволуваат зададените филтри (комбинирани со И). Сите филтри се "
-            "опционални."
+            "задоволуваат зададените филтри (комбинирани со И), и нивниот број "
+            "(`total`). Сите филтри се опционални. Ова е тековниот список: колку "
+            "редовни професори, доценти или асистенти има ФИНКИ е `total` со "
+            "`active` и `position`. Извештаите за самоевалуација даваат број за "
+            "својот период, кој може да е поинаков."
         ),
         annotations=ToolAnnotations(
             title="Листа на вработени по филтри",
@@ -1074,8 +1078,9 @@ def make_app(settings: Settings) -> MCPServer:
                 examples=["Редовен професор", "студентски прашања", "ИКТ"],
             ),
         ] = None,
-    ) -> list[StaffMatch]:
-        return list_staff(active=active, title=title, position=position)
+    ) -> Annotated[CallToolResult, ListPage[StaffMatch]]:
+        staff = list_staff(active=active, title=title, position=position)
+        return compact_result(paginate(staff, limit=len(staff)))
 
     @mcp.tool(
         name="get_staff",
