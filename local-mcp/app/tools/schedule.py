@@ -157,9 +157,14 @@ def _in_group(slot: dict, group: str) -> bool:
     )
 
 
+def room_key(room: dict) -> tuple[str, str]:
+    """What tells a room from the others: two buildings can share a name."""
+    return (room.get("name") or "").strip(), (room.get("location") or "").strip()
+
+
 def busy_rooms(
     day: TimetableDay, starts: time | None, ends: time | None
-) -> set[tuple[str, str | None]] | None:
+) -> set[tuple[str, str]] | None:
     """The name and building of every room with a class at any time of a period.
 
     None when there is no timetable to tell from. The period is the whole day
@@ -171,7 +176,7 @@ def busy_rooms(
     after = starts.strftime(_CLOCK) if starts else ""
     before = ends.strftime(_CLOCK) if ends else _DAY_END
     return {
-        (slot["room"]["name"], slot["room"].get("location"))
+        room_key(slot["room"])
         for slot in timetable_slots(timetable["id"])
         if isinstance(slot.get("room"), dict)
         and _DAYS.get(slot.get("day") or 0) == day

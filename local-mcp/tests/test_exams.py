@@ -250,6 +250,7 @@ def test_a_month_mentions_its_sessions_exam_held_after_it(
         assert [exam.date for exam in page.items] == ["2026-01-12", "2026-02-03"]
 
 
+@pytest.mark.usefixtures("calls")
 def test_the_session_note_keeps_to_the_other_filters(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -263,7 +264,7 @@ def test_the_session_note_keeps_to_the_other_filters(
         exam_tools, "get_directus_items", lambda *_args, **_kwargs: rows
     )
     january = partial(
-        list_exams, course=name, date_from=date(2026, 1, 1), date_to=date(2026, 1, 31)
+        list_exams, course="ДМ", date_from=date(2026, 1, 1), date_to=date(2026, 1, 31)
     )
 
     other = january(session="Колоквиум")
@@ -275,6 +276,7 @@ def test_the_session_note_keeps_to_the_other_filters(
     assert "2026-02-03" in (coming.note or "")
 
 
+@pytest.mark.usefixtures("calls")
 def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -284,7 +286,7 @@ def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
         exam_tools, "get_directus_items", lambda *_args, **_kwargs: rows
     )
     page = list_exams(
-        course=name, date_from=date(2026, 1, 1), date_to=date(2026, 1, 21)
+        course="ДМ", date_from=date(2026, 1, 1), date_to=date(2026, 1, 21)
     )
 
     assert (page.items, page.note) == ([], None)
