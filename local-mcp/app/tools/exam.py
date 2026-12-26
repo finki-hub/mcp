@@ -142,6 +142,22 @@ def _session_exams_outside(
     ]
 
 
+def _held_note(exams: list[Exam], today: str) -> str | None:
+    """Which exams of a course are still to come, when some are.
+
+    The newest session comes first, so its coming exam reads as the last one held.
+    """
+    days = sorted({exam.date for exam in exams if exam.date})
+    coming = [day for day in days if day > today]
+    if not coming:
+        return None
+    held = [day for day in days if day < today]
+    return (
+        f"Денес е {today}. Сè уште не се одржани испитите на: {', '.join(coming)}."
+        + (f" Последниот одржан е на {held[-1]}." if held else "")
+    )
+
+
 def list_exams(
     *,
     course: str | None = None,
@@ -155,6 +171,7 @@ def list_exams(
 ) -> ExamPage:
     if date_from is not None and date_to is not None and date_from > date_to:
         return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
+    this_day = (today or datetime.now(_SKOPJE).date()).isoformat()
     matched: str | None = None
     course_id: int | None = None
     if course and course.strip():
@@ -202,8 +219,9 @@ def list_exams(
                 sessions, key=lambda name: (latest[name], name), reverse=True
             )[:_SUGGESTED_SESSIONS]
     if upcoming:
-        start = (today or datetime.now(_SKOPJE).date()).isoformat()
-        exams = [exam for exam in exams if exam.date is not None and exam.date >= start]
+        exams = [
+            exam for exam in exams if exam.date is not None and exam.date >= this_day
+        ]
     outside = (
         _session_exams_outside(exams, date_from, date_to)
         if course_id is not None
@@ -242,11 +260,14 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
+    held_note = (
+        _held_note(exams, this_day) if course_id is not None and not upcoming else None
+    )
     page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(
         total=page.total,
         truncated=page.truncated,
-        note=" ".join(note for note in (session_note, page.note) if note) or None,
+        note=" ".join(n for n in (session_note, held_note, page.note) if n) or None,
         items=page.items,
         course=matched,
         error=missing,

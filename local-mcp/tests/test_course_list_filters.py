@@ -497,3 +497,17 @@ def test_electives_say_where_the_course_is_mandatory() -> None:
     own = list_courses(status=CourseStatus.ELECTIVE, program=StudyProgram.PIT)
     assert own.items[0].accreditations is not None
     assert own.items[0].accreditations["2023"].mandatory_in is None
+
+
+def test_a_prerequisite_abbreviation_is_named_in_full(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [
+        _course("Напредни мрежи", "НМ", 5, {}, {}),
+        _requires("Облак", "Об", "Напредни мрежи"),
+    ]
+    monkeypatch.setattr(course_tools, "get_courses", lambda: records)
+
+    assert list_courses(prerequisite="НМ").note == "„НМ“ е предметот „Напредни мрежи“."
+    assert list_courses(prerequisite="Напредни мрежи").note is None
+    assert list_courses().note is None

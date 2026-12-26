@@ -581,6 +581,21 @@ def _requiring_texts(name: str | None, snapshot: _Snapshot) -> frozenset[str] | 
     )
 
 
+def _required_note(name: str | None, snapshot: _Snapshot) -> str | None:
+    """Which course an abbreviation of a prerequisite stands for.
+
+    The prerequisite texts name courses in full, so a result alone reads as if
+    the abbreviation were some other course.
+    """
+    query = _query_filter(name, snapshot)
+    if query is None or len(query.abbreviation_matches) != 1:
+        return None
+    (course,) = query.abbreviation_matches
+    if transliterate_and_normalize(course) == query.normalized:
+        return None
+    return f"„{(name or '').strip()}“ е предметот „{course}“."
+
+
 class _ParticipantFilter(NamedTuple):
     year: str | None
     minimum: int | None
@@ -612,12 +627,13 @@ def _course_list(
     participants: _ParticipantFilter,
     limit: int,
     offset: int,
+    note: str | None = None,
 ) -> CourseList:
     page = paginate(matches, limit=limit, offset=offset)
     return CourseList(
         total=page.total,
         truncated=page.truncated,
-        note=page.note,
+        note=" ".join(each for each in (note, page.note) if each) or None,
         participants_year=participants.year if participants.reports else None,
         items=page.items,
     )
@@ -726,4 +742,10 @@ def list_courses(
     if sort_by_participants:
         matches.sort(key=lambda match: -(match.participants or 0))
 
-    return _course_list(matches, participant_filter, limit, offset)
+    return _course_list(
+        matches,
+        participant_filter,
+        limit,
+        offset,
+        note=_required_note(prerequisite, snapshot),
+    )

@@ -290,3 +290,32 @@ def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
     )
 
     assert (page.items, page.note) == ([], None)
+
+
+@pytest.mark.parametrize(
+    ("today", "note"),
+    [
+        (
+            date(2026, 11, 1),
+            (
+                "Денес е 2026-11-01. Сè уште не се одржани испитите на: 2026-11-14. "
+                "Последниот одржан е на 2026-01-20."
+            ),
+        ),
+        (
+            date(2026, 1, 1),
+            (
+                "Денес е 2026-01-01. Сè уште не се одржани испитите на: 2026-01-20, "
+                "2026-11-14."
+            ),
+        ),
+        (date(2026, 11, 14), None),
+        (date(2026, 12, 1), None),
+    ],
+)
+def test_a_course_tells_its_coming_exams_from_the_held_ones(
+    calls: list[dict], today: date, note: str | None
+) -> None:
+    assert list_exams(course="ДМ", today=today).note == note
+    assert list_exams(course="ДМ", today=today, upcoming=True).note is None
+    assert list_exams(today=today).note is None
