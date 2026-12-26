@@ -246,19 +246,29 @@ def make_app(settings: Settings) -> MCPServer:
         ] = None,
         upcoming: Annotated[
             bool,
-            Field(description="Само испитите од денес наваму, без тие по договор."),
+            Field(
+                description=(
+                    "Само испитите од денес наваму; тие по договор само со `course`."
+                )
+            ),
         ] = False,
         date_from: Annotated[
             date | None,
             Field(
-                description="Прв ден (YYYY-MM-DD), вклучително; без тие по договор.",
+                description=(
+                    "Прв ден (YYYY-MM-DD), вклучително; тие по договор само со "
+                    "`course`."
+                ),
                 examples=["2027-01-16"],
             ),
         ] = None,
         date_to: Annotated[
             date | None,
             Field(
-                description="Последен ден (YYYY-MM-DD), вклучително; без тие по договор.",
+                description=(
+                    "Последен ден (YYYY-MM-DD), вклучително; тие по договор само со "
+                    "`course`."
+                ),
                 examples=["2027-01-16"],
             ),
         ] = None,
