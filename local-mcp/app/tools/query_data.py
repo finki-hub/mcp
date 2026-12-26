@@ -83,6 +83,13 @@ json_array_elements(e.literature) b WHERE g.published AND b->>'authors' ILIKE \
 '%Tanenbaum%'.
 - course_names(course_id, course, former_name, accreditation): every name a course \
 had in each accreditation, for finding a course by an old name.
+- course_students(course_id, course, academic_year, students): how many students \
+enrolled in a course each year; academic_year is text, '2025/2026', and course is the \
+exact name ('Бази на податоци' is not 'Напредни бази на податоци'). Courses from even \
+(summer) semesters have 0 or a few students for the current academic year until that \
+semester starts: to rank them, or all courses, use the latest year where their counts \
+are filled in, and say which year it is. To rank courses by students, list_courses \
+with sort_by_participants is simpler.
 - theses(kind, id, year, title, status, date) and thesis_committee(kind, thesis, role, \
 staff_id, staff): kind 'bachelor' or 'master'; role 'mentor', 'member' or 'president'; \
 join on kind and id; a defended bachelor thesis has status 'Одбрана', and \
@@ -92,18 +99,16 @@ with '24.'.
 - exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
 midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \
-id (for example deans_office.staff = staff.id), so join them to show names: courses, \
+id (for example deans_office.staff = staff.id), so join them to show names. An \
+academic_year in them is an id too, not a year, and not in order: join academic_years \
+and use its label ('2025/2026'). They are: courses, \
 course_equivalencies, course_equivalency_members, course_accreditation_staff, \
-course_enrollments, academic_years, staff, staff_openalex_profiles, institutes, \
+academic_years, staff, staff_openalex_profiles, institutes, \
 institute_members, faculty_centers, deans_office, faculty_body_members, \
 student_council, students (council members only), doctoral_dissertations, partners, \
 discord_channels, discord_channel_courses, timetables, timetable_slots, exams, \
 exam_sessions and others. Read \
-information_schema.columns for their columns. In course_enrollments, courses from even \
-(summer) semesters have 0 or a few students for the current academic year until that \
-semester starts: to rank them, or all courses, use the latest year where their counts \
-are filled in, and say which year it is. To rank courses by students, list_courses \
-with sort_by_participants is simpler."""
+information_schema.columns for their columns."""
 
 
 def _value(value: object) -> JsonValue:
