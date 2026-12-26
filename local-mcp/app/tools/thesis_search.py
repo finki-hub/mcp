@@ -27,7 +27,7 @@ DEFAULT_THESIS_LIMIT = 20
 # One topic as titles write it, in either language. Each is a list of word
 # starts, as many words in a row.
 _TOPICS = (
-    ("блокчејн", "блокчеин", "blockchain", "блоковск вериг", "блок вериг"),
+    ("блокчејн", "блокчеин", "блокчейн", "blockchain", "блоковск вериг", "блок вериг"),
     ("машинско учењ", "machine learning"),
     ("длабоко учењ", "deep learning"),
     ("вештачк интелигенциј", "artificial intelligence"),

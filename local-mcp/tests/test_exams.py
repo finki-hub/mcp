@@ -246,6 +246,8 @@ def test_a_month_mentions_its_sessions_exam_held_after_it(
     page = list_exams(course=course, date_from=starts, date_to=ends)
 
     assert ("2026-02-03" in (page.note or "")) is noted
+    if noted:
+        assert [exam.date for exam in page.items] == ["2026-01-12", "2026-02-03"]
 
 
 @pytest.mark.usefixtures("calls")
@@ -270,26 +272,21 @@ def test_the_session_note_keeps_to_the_other_filters(
     coming = january(upcoming=True, today=date(2026, 1, 5))
 
     assert (other.note, past.note) == (None, None)
+    assert ([e.date for e in other.items], past.items) == (["2026-01-12"], [])
     assert "2026-02-03" in (coming.note or "")
 
 
 @pytest.mark.usefixtures("calls")
-def test_another_day_of_the_month_is_not_outside_it(
+def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     name = "Дискретна математика"
-    colloquium = "2025/2026 Зимски - Втор Колоквиум"
-    rows = [
-        _row(colloquium, name, "2026-01-12", "08:00", (name,)),
-        _row(_JANUARY, name, "2026-01-29", "08:00", (name,)),
-        _row(_JANUARY, name, "2026-02-03", "08:00", (name,)),
-    ]
+    rows = [_row(_JANUARY, name, "2026-01-25", "08:00", (name,))]
     monkeypatch.setattr(
         exam_tools, "get_directus_items", lambda *_args, **_kwargs: rows
     )
-    starts, ends = date(2026, 1, 1), date(2026, 1, 25)
+    page = list_exams(
+        course="ДМ", date_from=date(2026, 1, 1), date_to=date(2026, 1, 21)
+    )
 
-    # The 29th is in the month, so only February is outside it.
-    note = list_exams(course="ДМ", date_from=starts, date_to=ends).note or ""
-    assert "2026-02-03" in note
-    assert "2026-01-29" not in note
+    assert (page.items, page.note) == ([], None)
