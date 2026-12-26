@@ -211,3 +211,37 @@ def test_an_exam_names_the_rooms_its_schedule_names_stand_for(
     ]
     assert page.items[-1].matched_rooms is None
     assert "room_links.room.name" in calls[0]["fields"]
+
+
+@pytest.mark.parametrize(
+    ("course", "starts", "ends", "noted"),
+    [
+        ("ДМ", date(2026, 1, 1), date(2026, 1, 31), True),
+        (None, date(2026, 1, 1), date(2026, 1, 31), False),
+        ("ДМ", date(2026, 1, 12), date(2026, 1, 13), False),
+        ("ДМ", date(2026, 1, 1), date(2026, 2, 28), False),
+        ("ДМ", date(2026, 2, 1), date(2026, 2, 28), False),
+        ("ДМ", date(2025, 1, 1), date(2025, 1, 31), False),
+        ("ДМ", date(2026, 1, 1), None, False),
+    ],
+)
+@pytest.mark.usefixtures("calls")
+def test_a_month_mentions_its_sessions_exam_held_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+    course: str | None,
+    starts: date,
+    ends: date | None,
+    *,
+    noted: bool,
+) -> None:
+    name = "Дискретна математика"
+    rows = [
+        _row("2025/2026 Зимски - Втор Колоквиум", name, "2026-01-12", "08:00", (name,)),
+        _row(_JANUARY, name, "2026-02-03", "08:00", (name,)),
+    ]
+    monkeypatch.setattr(
+        exam_tools, "get_directus_items", lambda *_args, **_kwargs: rows
+    )
+    page = list_exams(course=course, date_from=starts, date_to=ends)
+
+    assert ("2026-02-03" in (page.note or "")) is noted
