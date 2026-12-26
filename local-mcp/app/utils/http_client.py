@@ -88,7 +88,8 @@ class _JsonCache[JsonDocument]:
             return
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            partial = path.with_suffix(".tmp")
+            # Its own per thread: two requests can refresh the same data at once.
+            partial = path.with_suffix(f".{threading.get_ident()}.tmp")
             partial.write_bytes(body)
             partial.replace(path)
         except OSError:
