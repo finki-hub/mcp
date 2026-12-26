@@ -2,19 +2,27 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Final
 
-from app.schemas.consultation import ConsultationsByDate, SlotTime, StaffSlots
+from app.schemas.consultation import (
+    ConsultationsByDate,
+    SlotTime,
+    StaffConsultations,
+    StaffSlots,
+)
 from app.utils.consultations_client import (
     MAX_PARALLEL_READS,
     SKOPJE,
     VISIBLE_SLOTS,
     get_consultations,
     page_user,
+    recent_consultations,
+    refresh_later,
 )
 from app.utils.http_client import get_staff
 
 # Every active staff member's consultations in a period, read from their
-# pages (each cached by get_consultations), so the agent can answer who has
-# consultations on a day and who has none.
+# pages, so the agent can answer who has consultations on a day and who has none.
+# Reading all the pages takes a while, so those read in the last day are used as
+# they are and refreshed after the answer.
 
 DEFAULT_DAYS: Final = 7
 MAX_DAYS: Final = 14
@@ -22,6 +30,32 @@ MAX_DAYS: Final = 14
 
 def _today() -> date:
     return datetime.now(SKOPJE).date()
+
+
+def _read_pages(urls: list[str]) -> list[StaffConsultations | None]:
+    pages = {url: recent_consultations(url) for url in urls}
+    missing = [url for url, page in pages.items() if page is None]
+    with ThreadPoolExecutor(MAX_PARALLEL_READS) as pool:
+        pages.update(zip(missing, pool.map(get_consultations, missing), strict=True))
+    refresh_later(
+        [
+            url
+            for url, page in pages.items()
+            if url not in missing and page is not None and page.updated_at
+        ]
+    )
+    return [pages[url] for url in urls]
+
+
+def _saved_note(pages: list[StaffConsultations | None]) -> str | None:
+    read = [page.updated_at for page in pages if page is not None and page.updated_at]
+    if not read:
+        return None
+    oldest = min(map(datetime.fromisoformat, read))
+    return (
+        f"Дел од термините се прочитани на {oldest:%d.%m.%Y} во {oldest:%H:%M}. "
+        "Кажи го тоа во одговорот и дека во меѓувреме може да има промени."
+    )
 
 
 def list_consultations(
@@ -48,10 +82,8 @@ def list_consultations(
         and page_user(record.get("consultations"))
         and needle in (record.get("position") or "").casefold()
     ]
-    with ThreadPoolExecutor(MAX_PARALLEL_READS) as pool:
-        pages = list(
-            pool.map(lambda record: get_consultations(record["consultations"]), staff)
-        )
+    pages = _read_pages([record["consultations"] for record in staff])
+    result.note = _saved_note(pages)
 
     without, unknown, unavailable = [], [], []
     for record, page in zip(staff, pages, strict=True):

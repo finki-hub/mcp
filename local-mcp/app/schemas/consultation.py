@@ -78,4 +78,7 @@ class ConsultationsByDate(PrunedModel):
     unavailable: list[str] | None = Field(
         None, description="Вработени чија страница моментално не е достапна"
     )
+    note: str | None = Field(
+        None, description="Напомена што одговорот мора да ја спомене"
+    )
     error: str | None = Field(None, description="Зошто периодот не е прифатен")

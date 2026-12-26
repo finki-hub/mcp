@@ -57,6 +57,7 @@ def _data(monkeypatch: pytest.MonkeyPatch) -> None:
         tools, "get_consultations", lambda url: _PAGES[url.rsplit("/", 1)[1]]
     )
 
+    monkeypatch.setattr(tools, "recent_consultations", lambda _url: None)
     monkeypatch.setattr(tools, "_today", lambda: date(2026, 12, 21))
 
 
@@ -108,3 +109,36 @@ def test_rejects_a_bad_period(date_from: date | None, date_to: date) -> None:
 
     assert result.error
     assert result.staff == []
+
+
+def test_saved_pages_are_used_at_once_and_refreshed_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read: list[str] = []
+    refreshed: list[str] = []
+
+    def fetch(url: str) -> StaffConsultations:
+        read.append(url)
+        return _PAGES[url.rsplit("/", 1)[1]]
+
+    saved = {
+        _PAGE + "ana": _PAGES["ana"].model_copy(
+            update={"updated_at": "2026-12-21T09:05+01:00"}
+        ),
+        _PAGE + "boris": _PAGES["boris"],
+    }
+    monkeypatch.setattr(tools, "recent_consultations", saved.get)
+    monkeypatch.setattr(tools, "get_consultations", fetch)
+    monkeypatch.setattr(tools, "refresh_later", refreshed.extend)
+
+    result = tools.list_consultations()
+
+    assert [entry.staff for entry in result.staff] == ["Борис", "Горан", "Ана"]
+    assert sorted(read) == [_PAGE + "dime", _PAGE + "goce", _PAGE + "vera"]
+    assert refreshed == [_PAGE + "ana"]
+    assert result.note is not None
+    assert "21.12.2026 во 09:05" in result.note
+
+
+def test_pages_read_just_now_need_no_note() -> None:
+    assert tools.list_consultations().note is None

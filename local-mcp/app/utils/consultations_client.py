@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
@@ -48,6 +48,10 @@ _lock = threading.Lock()
 MAX_PARALLEL_READS: Final = 2
 # Its queue is served in order, so one lookup does not wait for all of a long list.
 _reads = ThreadPoolExecutor(MAX_PARALLEL_READS, "consultations")
+# Refreshes saved pages one by one, so they never fill the queue above.
+_refresher = ThreadPoolExecutor(1, "consultations-refresh")
+# How old a saved page may be to answer about many people without a wait.
+_RECENT: Final = timedelta(hours=24)
 _reading: dict[str, Future[StaffConsultations]] = {}
 # After this many failed connections in a row the site counts as down, and no
 # page is asked for until the retry delay passes.
@@ -275,6 +279,35 @@ def get_consultations(url: str | None) -> StaffConsultations | None:
         if reading is None:
             reading = _reading[user] = _reads.submit(_read_once, user, page)
     return reading.result()
+
+
+def recent_consultations(url: str | None) -> StaffConsultations | None:
+    """The slots read in the last day, without a wait, or None if there are none.
+
+    `updated_at` is set when they are due for `refresh_later`.
+    """
+    user = page_user(url)
+    if user is None:
+        return None
+    page = _page_url(user)
+    cached = _cached(user)
+    if cached is not None and time.monotonic() < cached.expires:
+        return _result(page, cached)
+    last = (
+        (cached.fetched_at, cached.slots) if cached is not None else _read_saved(user)
+    )
+    if last is None:
+        return None
+    fetched_at, slots = last
+    # A page shows only the next slots, so once one has passed there may be a new one.
+    if datetime.now(UTC) - fetched_at > _RECENT or _upcoming(slots) != slots:
+        return None
+    return _result(page, _Entry(0, fetched_at, slots, stale=True))
+
+
+def refresh_later(urls: list[str]) -> None:
+    for url in urls:
+        _refresher.submit(get_consultations, url)
 
 
 def _read_once(user: str, page: str) -> StaffConsultations:

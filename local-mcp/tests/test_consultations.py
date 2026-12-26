@@ -1,7 +1,7 @@
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -257,3 +257,29 @@ def test_a_site_that_does_not_answer_is_not_asked_for_every_page(
 
     assert again is not None
     assert again.slots
+
+
+def test_recent_slots_are_given_without_a_read_until_one_has_passed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected(_user: str) -> list[client.ConsultationSlot]:
+        raise AssertionError
+
+    monkeypatch.setattr(client, "_fetch", unexpected)
+    coming = client._upcoming(client.parse_slots(_HTML))  # noqa: SLF001
+    passed = coming[0].model_copy(update={"date": "2026-12-01"})
+    now = datetime.now(UTC)
+
+    assert client.recent_consultations(_PAGE) is None
+
+    client._save("riste.stojanov", now - timedelta(hours=3), coming)  # noqa: SLF001
+    recent = client.recent_consultations(_PAGE)
+    assert recent is not None
+    assert recent.slots == coming
+    assert recent.updated_at is not None
+
+    client._save("riste.stojanov", now - timedelta(hours=30), coming)  # noqa: SLF001
+    assert client.recent_consultations(_PAGE) is None
+
+    client._save("riste.stojanov", now, [passed, *coming])  # noqa: SLF001
+    assert client.recent_consultations(_PAGE) is None
