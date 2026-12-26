@@ -180,7 +180,7 @@ def test_dates_list_the_exams_of_those_days_in_any_session(calls: list[dict]) ->
     assert page.total == 0
     assert page.error is not None
     page = list_exams(course="Педагогија", date_to=date(2026, 12, 31))
-    assert [e.date for e in page.items] == ["2026-01-22"]
+    assert [e.date for e in page.items] == ["2026-01-22", None]
 
 
 def test_a_session_without_exams_names_the_sessions_that_have_them(
@@ -455,3 +455,25 @@ def test_a_course_is_missing_only_from_midterms_of_its_semester(
     assert [row.session[:9] for row in page.coming or []] == coming
     assert (midterms or "") in (page.midterms or "")
     assert (page.midterms is None) == (midterms is None)
+
+
+def test_a_courses_coming_exams_include_those_by_arrangement(calls: list[dict]) -> None:
+    # The midterm by arrangement is in the session of 14 to 16 November.
+    def coming(course: str | None, **days: date) -> list[str]:
+        page = list_exams(
+            course=course, upcoming=True, today=date(2026, 11, 10), **days
+        )
+        return [e.session for e in page.items if e.by_arrangement]
+
+    assert coming("Педагогија") == [_COLLOQUIUM]
+    assert coming("Педагогија", date_from=date(2026, 11, 16)) == [_COLLOQUIUM]
+    assert coming("Педагогија", date_from=date(2026, 11, 17)) == []
+    assert coming("Педагогија", date_to=date(2026, 11, 13)) == []
+    assert coming(None) == []
+
+    after = list_exams(course="Педагогија", upcoming=True, today=date(2026, 11, 17))
+    assert after.items == []
+    january = list_exams(
+        course="Педагогија", date_from=date(2026, 1, 1), date_to=date(2026, 1, 31)
+    )
+    assert [e.date for e in january.items] == ["2026-01-22"]

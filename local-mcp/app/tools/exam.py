@@ -183,6 +183,31 @@ def _names_session(name: str, words: list[str]) -> bool:
     )
 
 
+def _arranged(
+    schedule: list[dict],
+    exams: list[Exam],
+    days: tuple[date | None, date | None],
+) -> list[Exam]:
+    """A course's exams by arrangement in the sessions held on the asked days.
+
+    They have no day of their own, so asking for the coming exams left them out
+    and the course seemed to have none.
+    """
+    first, last = (day.isoformat() if day else None for day in days)
+    held: dict[str, list[str]] = {}
+    for row in schedule:
+        if row.get("date"):
+            held.setdefault(row["session"]["name"], []).append(row["date"])
+    return [
+        exam
+        for exam in exams
+        if exam.by_arrangement
+        and (session := held.get(exam.session))
+        and (first is None or max(session) >= first)
+        and (last is None or min(session) <= last)
+    ]
+
+
 def _known_words(names: set[str], words: list[str]) -> list[str]:
     """The asked words some session's name has: „сесија“ narrows nothing."""
     return [word for word in words if any(_names_session(n, [word]) for n in names)]
@@ -364,6 +389,15 @@ def list_exams(
             held_in = sorted(
                 sessions, key=lambda name: (latest[name], name), reverse=True
             )[:_SUGGESTED_SESSIONS]
+    by_date = upcoming or date_from is not None or date_to is not None
+    first_day = date_from
+    if upcoming:
+        first_day = max(date_from or date.min, date.fromisoformat(this_day))
+    arranged = (
+        _arranged(schedule, exams, (first_day, date_to))
+        if course_id is not None and by_date
+        else []
+    )
     if upcoming:
         exams = [
             exam for exam in exams if exam.date is not None and exam.date >= this_day
@@ -377,7 +411,7 @@ def list_exams(
         exams = [e for e in exams if e.date and e.date >= date_from.isoformat()]
     if date_to is not None:
         exams = [e for e in exams if e.date and e.date <= date_to.isoformat()]
-    exams += outside
+    exams += outside + arranged
     session_note = (
         f"Испитите во сесијата „{outside[0].session}“ се и надвор од бараниот месец: "
         f"{', '.join(sorted({exam.date or '' for exam in outside}))}."
@@ -397,11 +431,14 @@ def list_exams(
         exams = [exam for exam in exams if exam.session == newest]
 
     # Upcoming exams and those of given days by date, across sessions.
-    by_date = upcoming or date_from is not None or date_to is not None
     ordered = (
         sorted(
             exams,
-            key=lambda exam: (exam.date or "", exam.starts or _NO_TIME, exam.title),
+            key=lambda exam: (
+                exam.date or latest.get(exam.session, ""),
+                exam.starts or _NO_TIME,
+                exam.title,
+            ),
         )
         if by_date
         else _ordered(exams, latest)
