@@ -371,53 +371,61 @@ def test_a_course_names_the_coming_sessions_it_has_exams_in(
     )
     day = date(2026, 12, 1)
     for upcoming in (False, True):
-        note = list_exams(course="ДМ", today=day, upcoming=upcoming).note or ""
-        assert "2026/2027 Јануари (2027-01-18 до 2027-02-12)" in note
-        assert "Јуни" not in note
-        assert _COLLOQUIUM not in note
+        coming = list_exams(course="ДМ", today=day, upcoming=upcoming).coming or []
+        assert [(row.session, row.starts, row.ends) for row in coming] == [
+            ("2026/2027 Јануари", "2027-01-18", "2027-02-12")
+        ]
+        assert "уште не е објавен" in (coming[0].note or "")
     # Held by arrangement in November and on a day in January.
-    arranged = list_exams(course="Педагогија", today=day).note or ""
-    assert "2026/2027 Јануари" in arranged
+    arranged = list_exams(course="Педагогија", today=day).coming or []
+    assert "2026/2027 Јануари" in [row.session for row in arranged]
     # Exams of years ago do not say when the course has them now.
-    assert list_exams(course="ДМ", today=date(2029, 1, 1)).note is None
-    assert list_exams(today=day).note is None
+    assert list_exams(course="ДМ", today=date(2029, 1, 1)).coming is None
+    assert list_exams(today=day).coming is None
 
 
 def test_a_course_missing_from_a_coming_schedule_says_so(
     monkeypatch: pytest.MonkeyPatch, calls: list[dict]
 ) -> None:
     session = "2026/2027 Зимски - Втор Колоквиум"
-    rows = [*_ROWS, _row(session, "Калкулус 2", "2027-01-11", "08:00", ("Калкулус 2",))]
+    rows = [
+        *_ROWS,
+        _row(session, "Калкулус 2", "2027-01-11", "08:00", ("Калкулус 2",)),
+        _row(session, "Калкулус 2", "2027-01-15", "08:00", ("Калкулус 2",)),
+    ]
     monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
 
-    def note(asked: str | None, today: date) -> str:
-        return list_exams(course="ДМ", session=asked, today=today).note or ""
+    def coming(asked: str | None, today: date) -> list[tuple[str, str, str, str]]:
+        page = list_exams(course="ДМ", session=asked, today=today)
+        return [(r.session, r.starts, r.ends, r.note or "") for r in page.coming or []]
 
     day = date(2026, 12, 1)
-    absent = f"го нема во објавениот распоред за „{session}“"
-    assert absent in note(None, day)
-    assert absent in note("втор колоквиум", day)
-    assert note("Јануари", day) == ""
-    assert note(None, date(2027, 1, 12)) == ""
-    assert absent in note("втор колоквиум сесија", day)
+    note = "Распоредот е објавен и предметот го нема во него"
+    absent = [(session, "2027-01-11", "2027-01-15", note)]
+    assert coming(None, day) == absent
+    assert coming("втор колоквиум", day) == absent
+    assert coming("втор колоквиум сесија", day) == absent
+    assert coming("Јануари", day) == []
+    assert coming(None, date(2027, 1, 16)) == []
 
     june = list_exams(
         course="ДМ", today=day, date_from=date(2026, 6, 1), date_to=date(2026, 6, 30)
     )
-    assert june.note is None
+    assert june.coming is None
 
     rows.append(_row(session, "Дискретна (стара)", "2027-01-12", "08:00"))
-    assert "без препознаен предмет се: Дискретна (стара)." in note(None, day)
+    assert coming(None, day)[0][3] == (
+        f"{note}; испити без препознаен предмет: Дискретна (стара)"
+    )
 
 
 def test_the_coming_sessions_keep_to_the_asked_one(
     monkeypatch: pytest.MonkeyPatch, calls: list[dict]
 ) -> None:
-    coming = [
+    sessions = [
         ComingExamSession(session=name, starts="2027-01-18", ends="2027-02-12")
         for name in ("2026/2027 Јануари", "2027/2028 Зимски - Прв Колоквиум")
     ]
-    monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: coming)
-    note = list_exams(course="ДМ", session="januari", today=date(2026, 12, 1)).note
-    assert "2026/2027 Јануари" in (note or "")
-    assert "Колоквиум" not in (note or "")
+    monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: sessions)
+    page = list_exams(course="ДМ", session="januari", today=date(2026, 12, 1))
+    assert [row.session for row in page.coming or []] == ["2026/2027 Јануари"]
