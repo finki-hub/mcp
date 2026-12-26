@@ -17,6 +17,10 @@ from app.utils.query_matcher import normalized_words
 
 DEFAULT_EXAM_LIMIT: Final = 30
 _SUGGESTED_SESSIONS: Final = 5
+_MIDTERMS: Final = {
+    "Зимски": "само во зимскиот семестар (зимските колоквиумски недели)",
+    "Летен": "само во летниот семестар (летните колоквиумски недели)",
+}
 _ABSENT_NOTE: Final = "Распоредот е објавен и предметот го нема во него"
 _UNPUBLISHED_NOTE: Final = (
     "Распоредот уште не е објавен; предметот неодамна имал испит во ваква сесија"
@@ -182,13 +186,33 @@ def _known_words(names: set[str], words: list[str]) -> list[str]:
     return [word for word in words if any(_names_session(n, [word]) for n in names)]
 
 
+def _recent_kinds(exams: list[Exam], latest: dict[str, str], today: str) -> set[str]:
+    """The kinds of sessions a course has had exams in lately."""
+    since = (date.fromisoformat(today) - timedelta(_RECENT_DAYS)).isoformat()
+    # "2025/2026 Летен - Втор Колоквиум": what follows the year. By the
+    # session's days, since an exam by arrangement has none of its own.
+    return {
+        exam.session.partition(" ")[2]
+        for exam in exams
+        if latest.get(exam.session, "") >= since
+    }
+
+
+def _midterm_semester(kinds: set[str]) -> str | None:
+    """The one semester a course has its midterms in ("Летен"), if it is one."""
+    semesters = {kind.partition(" - ")[0] for kind in kinds if "Колоквиум" in kind}
+    if len(semesters) != 1:
+        return None
+    semester = semesters.pop()
+    return semester if semester in _MIDTERMS else None
+
+
 def _absent(
     schedule: list[dict], exams: list[Exam], names: list[str], today: str
 ) -> list[ComingExamSession]:
     """The named coming schedules that do not have a course.
 
-    Otherwise the January midterms are offered for a summer course too. An exam
-    whose title was not matched to a course may still be the asked one.
+    An exam whose title was not matched to a course may still be the asked one.
     """
     its_own = {exam.session for exam in exams}
     rows: list[ComingExamSession] = []
@@ -215,21 +239,13 @@ def _absent(
 
 
 def _unpublished(
-    exams: list[Exam], latest: dict[str, str], words: list[str], today: str
+    kinds: set[str], latest: dict[str, str], words: list[str], today: str
 ) -> list[ComingExamSession]:
     """The coming sessions without a schedule in which a course has an exam.
 
     A summer course has no midterm in January, which its exams of last year show
     and the calendar does not.
     """
-    since = (date.fromisoformat(today) - timedelta(_RECENT_DAYS)).isoformat()
-    # "2025/2026 Летен - Втор Колоквиум": what follows the year.
-    kinds = {
-        exam.session.partition(" ")[2]
-        for exam in exams
-        # By the session's days: an exam by arrangement has none of its own.
-        if latest.get(exam.session, "") >= since
-    }
     days: dict[str, tuple[str, str]] = {}
     for item in coming_unpublished(today) if kinds else []:
         if (
@@ -258,18 +274,23 @@ def _coming_sessions(
     latest = _latest_dates(schedule)
     known = {*latest, *(item.session for item in coming_unpublished(today))}
     words = _known_words(known, asked)
+    kinds = _recent_kinds(exams, latest, today)
+    semester = _midterm_semester(kinds)
     date_from, date_to = days
     # Other days than a schedule's say nothing about it.
     in_days = [
         name
         for name, last in latest.items()
         if _names_session(name, words)
+        # A summer course is not missing from the winter midterms: a row with
+        # their days would be taken for its own.
+        and (semester is None or "Колоквиум" not in name or f" {semester} - " in name)
         and (date_from is None or date_from.isoformat() <= last)
         and (date_to is None or date_to.isoformat() >= today)
     ]
     rows = [
         *_absent(schedule, exams, in_days, today),
-        *_unpublished(exams, latest, words, today),
+        *_unpublished(kinds, latest, words, today),
     ]
     return sorted(rows, key=lambda row: row.starts)
 
@@ -324,6 +345,11 @@ def list_exams(
         )
         if course_id is not None
         else []
+    )
+    semester = (
+        _midterm_semester(_recent_kinds(exams, latest, this_day))
+        if course_id is not None
+        else None
     )
     missing: str | None = None
     held_in: list[str] | None = None
@@ -389,6 +415,7 @@ def list_exams(
         truncated=page.truncated,
         note=" ".join(n for n in (session_note, held_note, page.note) if n) or None,
         items=page.items,
+        midterms=_MIDTERMS[semester] if semester else None,
         coming=coming or None,
         course=matched,
         error=missing,

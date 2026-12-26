@@ -429,3 +429,29 @@ def test_the_coming_sessions_keep_to_the_asked_one(
     monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: sessions)
     page = list_exams(course="ДМ", session="januari", today=date(2026, 12, 1))
     assert [row.session for row in page.coming or []] == ["2026/2027 Јануари"]
+
+
+@pytest.mark.parametrize(
+    ("held", "midterms", "coming"),
+    [
+        ("2025/2026 Летен - Втор Колоквиум", "летниот", []),
+        ("2025/2026 Зимски - Втор Колоквиум", "зимскиот", ["2026/2027"]),
+        ("2025/2026 Јуни", None, ["2026/2027"]),
+    ],
+)
+def test_a_course_is_missing_only_from_midterms_of_its_semester(
+    monkeypatch: pytest.MonkeyPatch,
+    calls: list[dict],
+    held: str,
+    midterms: str | None,
+    coming: list[str],
+) -> None:
+    rows = [
+        _row(held, "ДМ", "2026-06-03", "08:00", ("Дискретна математика",)),
+        _row("2026/2027 Зимски - Втор Колоквиум", "Калкулус 2", "2027-01-11", "08:00"),
+    ]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+    page = list_exams(course="ДМ", today=date(2026, 12, 1))
+    assert [row.session[:9] for row in page.coming or []] == coming
+    assert (midterms or "") in (page.midterms or "")
+    assert (page.midterms is None) == (midterms is None)

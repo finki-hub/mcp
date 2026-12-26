@@ -70,6 +70,11 @@ class Exam(PrunedModel):
 
 
 class ExamPage(ListPage[Exam]):
+    midterms: str | None = Field(
+        None,
+        description="Во кој семестар се колоквиумите по предметот од `course`",
+        examples=["само во летниот семестар (летните колоквиумски недели)"],
+    )
     coming: list[ComingExamSession] | None = Field(
         None,
         description=(
