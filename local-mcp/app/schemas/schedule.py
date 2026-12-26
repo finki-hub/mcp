@@ -57,7 +57,7 @@ class Schedule(PrunedModel):
     )
     classes_until: str | None = Field(
         None,
-        description="Последен ден со настава во распоредот (YYYY-MM-DD)",
+        description="Последен ден со настава според распоредот (YYYY-MM-DD); по него часовите не се одржуваат",
         examples=["2027-01-12"],
     )
     days_without_classes: list[str] | None = Field(

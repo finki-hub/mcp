@@ -66,11 +66,15 @@ def _days(starts: str, ends: str) -> list[date]:
 def _holiday(name: str, starts: str, ends: str) -> str | None:
     if not name.casefold().startswith(_DAY_OFF):
         return None
-    days = _days(starts, ends)
-    # A holiday on a Sunday is a non-working Monday, sometimes listed alone.
-    if days[0].weekday() == 0:
-        days.insert(0, days[0] - timedelta(days=1))
-    names = [_HOLIDAYS[key] for day in days if (key := f"{day:%m-%d}") in _HOLIDAYS]
+    names: list[str] = []
+    for day in _days(starts, ends):
+        # A holiday on a Sunday makes the Monday after it non-working.
+        before = day - timedelta(days=1) if day.weekday() == 0 else day
+        found = _HOLIDAYS.get(f"{day:%m-%d}") or _HOLIDAYS.get(f"{before:%m-%d}")
+        if found is None and day.weekday() < _SATURDAY:
+            return None
+        if found is not None and found not in names:
+            names.append(found)
     return ", ".join(names) or None
 
 
@@ -177,8 +181,8 @@ class ClassDays(NamedTuple):
     without: list[str]
 
 
-def class_days(first: date, last: date) -> ClassDays | None:
-    """The last day of classes in a period, and its weekdays without any before it.
+def class_days(first: date, last: date, today: date) -> ClassDays | None:
+    """The last day of classes in a period, and the coming weekdays without any.
 
     None when the calendar has no classes then or cannot be read.
     """
@@ -201,7 +205,9 @@ def class_days(first: date, last: date) -> ClassDays | None:
             held.update(_days(row["starts"], row["ends"]))
         elif name.startswith(_DAY_OFF):
             off.update(_days(row["starts"], row["ends"]))
-    held = {day for day in held - off if first <= day <= last}
+    held = {
+        day for day in held - off if first <= day <= last and day.weekday() < _SATURDAY
+    }
     if not held:
         return None
     end = max(held)
@@ -209,7 +215,7 @@ def class_days(first: date, last: date) -> ClassDays | None:
         end.isoformat(),
         [
             day.isoformat()
-            for day in _days(first.isoformat(), end.isoformat())
+            for day in _days(max(first, today).isoformat(), end.isoformat())
             if day not in held and day.weekday() < _SATURDAY
         ],
     )

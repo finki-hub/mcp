@@ -104,11 +104,12 @@ def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -
         {"cycle": cycle, "name": name, "starts": starts, "ends": ends}
         for cycle, name, starts, ends in (
             ("first", "Настава", "2026-11-23", "2027-01-12"),
-            ("first", "Неработен ден", "2027-01-07", "2027-01-07"),
+            ("first", "Неработни денови", "2027-01-06", "2027-01-07"),
             ("first", "Неработни денови", "2027-01-11", "2027-01-13"),
             ("first", "Неработен ден", "2027-01-19", "2027-01-19"),
-            ("first", "Неработни денови", "2027-05-24", "2027-05-25"),
+            ("first", "Неработен ден", "2027-05-24", "2027-05-24"),
             ("first", "Неработен ден", "2026-10-12", "2026-10-12"),
+            ("first", "Неработни денови", "2027-04-30", "2027-05-03"),
             ("second", "Неработен ден", "2027-01-08", "2027-01-08"),
         )
     ]
@@ -121,14 +122,17 @@ def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -
     christmas = academic_calendar(cycle=None, query="Божиќ", today=_TODAY).events
 
     assert [e.days_without_classes for e in classes] == [
-        ["2027-01-07", "2027-01-11", "2027-01-12"]
+        ["2027-01-06", "2027-01-07", "2027-01-11", "2027-01-12"]
     ]
-    assert [(e.starts, e.holiday) for e in christmas] == [("2027-01-07", "Божиќ")]
+    assert [(e.starts, e.holiday) for e in christmas] == [
+        ("2027-01-06", "Бадник, Божиќ")
+    ]
     assert {e.starts: e.holiday for e in holidays if e.cycle == "first"} == {
         "2026-10-12": "Ден на народното востание",
-        "2027-01-07": "Божиќ",
+        "2027-01-06": "Бадник, Божиќ",
         "2027-01-11": None,
         "2027-01-19": "Богојавление (Водици)",
+        "2027-04-30": None,
         "2027-05-24": "Св. Кирил и Методиј",
     }
 
@@ -147,12 +151,14 @@ def test_the_days_of_a_timetable_without_classes(
     ]
     monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
 
-    days = class_days(date(2026, 11, 18), date(2027, 1, 15))
+    days = class_days(date(2026, 10, 10), date(2027, 1, 15), date(2026, 11, 18))
 
     assert days is not None
     assert days.last == "2027-01-12"
     assert days.without == ["2026-11-18", "2026-11-19", "2026-11-20", "2027-01-07"]
-    assert class_days(date(2027, 1, 13), date(2027, 1, 15)) is None
+    over = class_days(date(2026, 10, 10), date(2027, 1, 15), date(2027, 1, 13))
+    assert over == ("2027-01-12", [])
+    assert class_days(date(2027, 2, 15), date(2027, 5, 28), date(2027, 1, 5)) is None
 
 
 def test_explains_an_empty_answer(monkeypatch: pytest.MonkeyPatch) -> None:

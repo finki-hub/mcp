@@ -214,10 +214,16 @@ def test_a_course_of_the_other_semester_says_when_it_is_held(
         return _items(collection, params)
 
     monkeypatch.setattr(schedule, "get_directus_items", items)
-    result = schedule_of(course="Криптографија")
+    monkeypatch.setattr(calendar, "get_directus_items", lambda *_: [])
+    notes = []
+    for days in ("(10/10/2026 - 15/1/2027)", "(15/2/2027 - 28/5/2027)"):
+        timetable = {"id": 1, "title": f"raspored {days}"}
+        monkeypatch.setattr(schedule, "current_timetable", lambda t=timetable: t)
+        result = schedule_of(course="Криптографија")
+        assert result.entries == []
+        notes.append(result.note)
 
-    assert result.entries == []
-    assert result.note == "„Криптографија“ се слуша во летен семестар."
+    assert notes == ["„Криптографија“ се слуша во летен семестар.", None]
 
 
 def test_the_rest_of_a_timetable_names_the_days_without_classes(
