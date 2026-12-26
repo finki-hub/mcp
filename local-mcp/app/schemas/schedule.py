@@ -55,6 +55,24 @@ class Schedule(PrunedModel):
         None,
         description="Термини, подредени по ден и време",
     )
+    classes_until: str | None = Field(
+        None,
+        description="Последен ден со настава според распоредот (YYYY-MM-DD); по него часовите не се одржуваат",
+        examples=["2027-01-12"],
+    )
+    days_without_classes: list[str] | None = Field(
+        None,
+        description=(
+            "Претстојни денови (YYYY-MM-DD) кога часовите од распоредот не се "
+            "одржуваат: празници и колоквиумска недела без настава"
+        ),
+        examples=[["2027-01-01", "2027-01-06", "2027-01-07"]],
+    )
+    note: str | None = Field(
+        None,
+        description="Зошто нема термини",
+        examples=["„Компјутерски мрежи“ се слуша во летен семестар."],
+    )
     error: str | None = Field(
         None,
         description="Порака за грешка, на пр. кога филтерот не е пронајден",

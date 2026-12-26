@@ -1,8 +1,11 @@
 import re
 from datetime import date
 
+import httpx
+
 from app.schemas.schedule import Schedule, ScheduleEntry
 from app.schemas.timetable import TimetableDay
+from app.tools.calendar import ClassDays, class_days
 from app.tools.directus_lookup import (
     Found,
     find_course,
@@ -10,6 +13,7 @@ from app.tools.directus_lookup import (
     find_staff,
     room_label,
 )
+from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
 from app.utils.query_matcher import transliterate_and_normalize
 
@@ -26,8 +30,10 @@ _DAYS = {
 }
 
 _WHOLE_DAY = ("00:00", "24:00")
-# The last day of a timetable, as its title ends: (10/10/2026 - 15/1/2027).
+# The days of a timetable, as its title ends: (10/10/2026 - 15/1/2027).
+_FIRST_DAY_RE = re.compile(r"\((\d+)/(\d+)/(\d{4})\s*-[^()]*\)\s*$")
 _LAST_DAY_RE = re.compile(r"-\s*(\d+)/(\d+)/(\d{4})\)\s*$")
+_WINTER_MONTHS = range(8, 13)
 
 _SLOT_FIELDS = (
     "subject",
@@ -164,8 +170,8 @@ def room_key(room: dict) -> tuple[str, str]:
     return (room.get("name") or "").strip(), (room.get("location") or "").strip()
 
 
-def _last_day(timetable: dict) -> date | None:
-    found = _LAST_DAY_RE.search(timetable.get("title") or "")
+def _title_day(timetable: dict, pattern: re.Pattern[str]) -> date | None:
+    found = pattern.search(timetable.get("title") or "")
     if found is None:
         return None
     day, month, year = map(int, found.groups())
@@ -173,6 +179,15 @@ def _last_day(timetable: dict) -> date | None:
         return date(year, month, day)
     except ValueError:
         return None
+
+
+def coming_class_days(timetable: dict, today: str | None = None) -> ClassDays | None:
+    """The last day of a timetable's classes and the coming days without any."""
+    first = _title_day(timetable, _FIRST_DAY_RE)
+    last = _title_day(timetable, _LAST_DAY_RE)
+    if first is None or last is None:
+        return None
+    return class_days(first, last, date.fromisoformat(today or skopje_today()))
 
 
 def timetable_of(day: date) -> dict | None:
@@ -188,7 +203,7 @@ def timetable_of(day: date) -> dict | None:
     )
     for timetable in timetables:
         if (timetable.get("date_from") or "") <= day.isoformat():
-            last = _last_day(timetable)
+            last = _title_day(timetable, _LAST_DAY_RE)
             return timetable if last is None or day <= last else None
     return None
 
@@ -217,6 +232,30 @@ def _failed(found: Found) -> Schedule:
     return Schedule(error=found.error, suggestions=found.suggestions)
 
 
+def _semester_note(timetable: dict, course_id: int, name: str) -> str | None:
+    """That a course is only held in the other semester than a timetable's."""
+    first = _title_day(timetable, _FIRST_DAY_RE)
+    if first is None:
+        return None
+    try:
+        curricula = get_directus_items(
+            "course_curricula",
+            {"fields": "entry.semester", "filter[course][_eq]": course_id, "limit": -1},
+        )
+    except httpx.HTTPError, ValueError:
+        return None
+    semesters = {
+        int(entry["semester"]) % 2
+        for row in curricula
+        if isinstance(entry := row.get("entry"), dict) and entry.get("semester")
+    }
+    winter = first.month in _WINTER_MONTHS
+    if semesters != {0 if winter else 1}:
+        return None
+    term = "летен" if winter else "зимски"
+    return f"„{name}“ се слуша во {term} семестар."
+
+
 def _slot_wanted(
     slot: dict,
     wanted: dict[str, int],
@@ -243,6 +282,7 @@ def schedule(
     room: str | None = None,
     group: str | None = None,
     day: TimetableDay | None = None,
+    today: str | None = None,
 ) -> Schedule:
     staff, course, room, group = (
         value.strip() if value and value.strip() else None
@@ -272,13 +312,18 @@ def schedule(
     if timetable is None:
         return Schedule(error="Нема главен распоред.")
 
-    slots = [
-        slot
-        for slot in timetable_slots(timetable["id"])
-        if _slot_wanted(slot, wanted, group, day)
-    ]
+    all_slots = timetable_slots(timetable["id"])
+    slots = [slot for slot in all_slots if _slot_wanted(slot, wanted, group, day)]
+    days = coming_class_days(timetable, today) if slots else None
     return Schedule(
         timetable=timetable["title"],
         matched=matched or None,
         entries=sorted_entries(slots),
+        classes_until=days.last if days else None,
+        days_without_classes=(days.without or None) if days else None,
+        note=(
+            _semester_note(timetable, wanted["course"], matched["course"])
+            if course and not any(wanted["course"] in course_ids(s) for s in all_slots)
+            else None
+        ),
     )

@@ -125,6 +125,19 @@ class StaffDetails(PrunedModel):
         None,
         description="Предмети што ги држи во најновиот главен распоред (со `teaching`)",
     )
+    classes_until: str | None = Field(
+        None,
+        description="Последен ден со настава според распоредот (YYYY-MM-DD); по него часовите не се одржуваат",
+        examples=["2027-01-12"],
+    )
+    days_without_classes: list[str] | None = Field(
+        None,
+        description=(
+            "Претстојни денови (YYYY-MM-DD) кога часовите од распоредот не се "
+            "одржуваат: празници и колоквиумска недела без настава"
+        ),
+        examples=[["2027-01-01", "2027-01-06", "2027-01-07"]],
+    )
     schedule: list[ScheduleEntry] | None = Field(
         None,
         description="Термини во најновиот главен распоред (со `schedule`)",

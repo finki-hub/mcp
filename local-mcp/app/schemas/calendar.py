@@ -42,6 +42,19 @@ class CalendarEvent(PrunedModel):
         description="Во однос на денес: past (поминат), ongoing (во тек) или upcoming (претстои)",
         examples=["upcoming"],
     )
+    holiday: str | None = Field(
+        None,
+        description="Празникот на неработните денови; празно кога не е познат",
+        examples=["Божиќ"],
+    )
+    days_without_classes: list[str] | None = Field(
+        None,
+        description=(
+            "Само за настава: неработните денови во периодот (YYYY-MM-DD), кога "
+            "нема настава"
+        ),
+        examples=[["2027-01-01", "2027-01-06", "2027-01-07"]],
+    )
     session: str | None = Field(
         None,
         description="Ознака на испитната сесија или колоквиумската недела, само за нив",

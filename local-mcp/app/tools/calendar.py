@@ -1,5 +1,5 @@
-from datetime import date
-from typing import Final
+from datetime import date, timedelta
+from typing import Final, NamedTuple
 
 import httpx
 
@@ -24,6 +24,23 @@ _SESSION_ADJECTIVES: Final = {
     "Јуни": "јунска",
     "Септември": "септемвриска",
 }
+# Those always on the same day; the calendar only says that a day is non-working.
+_HOLIDAYS: Final = {
+    "01-01": "Нова година",
+    "01-06": "Бадник",
+    "01-07": "Божиќ",
+    "01-19": "Богојавление (Водици)",
+    "05-01": "Ден на трудот",
+    "05-24": "Св. Кирил и Методиј",
+    "08-02": "Илинден, Ден на Републиката",
+    "09-08": "Ден на независноста",
+    "10-11": "Ден на народното востание",
+    "10-23": "Ден на македонската револуционерна борба",
+    "12-08": "Св. Климент Охридски",
+}
+_DAY_OFF: Final = "неработ"
+_CLASSES: Final = "настава"
+_SATURDAY: Final = 5
 # Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
 # still tells the few words of the calendar apart. Shorter words are prepositions.
 _STEM_LENGTH: Final = 3
@@ -39,6 +56,39 @@ def _status(starts: str, ends: str, today: str) -> EventStatus:
     if starts > today:
         return EventStatus.UPCOMING
     return EventStatus.ONGOING
+
+
+def _days(starts: str, ends: str) -> list[date]:
+    first, last = date.fromisoformat(starts), date.fromisoformat(ends)
+    return [first + timedelta(days=n) for n in range((last - first).days + 1)]
+
+
+def _holiday(name: str, starts: str, ends: str) -> str | None:
+    if not name.casefold().startswith(_DAY_OFF):
+        return None
+    names: list[str] = []
+    for day in _days(starts, ends):
+        # A holiday on a Sunday makes the Monday after it non-working.
+        before = day - timedelta(days=1) if day.weekday() == 0 else day
+        found = _HOLIDAYS.get(f"{day:%m-%d}") or _HOLIDAYS.get(f"{before:%m-%d}")
+        if found is None and day.weekday() < _SATURDAY:
+            return None
+        if found is not None and found not in names:
+            names.append(found)
+    return ", ".join(names) or None
+
+
+def _with_days_off(event: CalendarEvent, known: list[CalendarEvent]) -> CalendarEvent:
+    """A period of classes with the non-working days in it, listed apart from it."""
+    if not event.name.casefold().startswith(_CLASSES):
+        return event
+    days = {
+        day.isoformat()
+        for off in known
+        if off.cycle == event.cycle and off.name.casefold().startswith(_DAY_OFF)
+        for day in _days(max(off.starts, event.starts), min(off.ends, event.ends))
+    }
+    return event.model_copy(update={"days_without_classes": sorted(days) or None})
 
 
 def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
@@ -95,7 +145,7 @@ def _search_words(event: CalendarEvent) -> list[str]:
     if event.name.casefold().startswith("настава"):
         summer = int(event.starts[5:7]) in _SUMMER_MONTHS
         extra = "летен семестар" if summer else "зимски семестар"
-    return normalized_words(f"{event.name} {session} {extra}")
+    return normalized_words(f"{event.name} {event.holiday or ''} {session} {extra}")
 
 
 def _matches(event: CalendarEvent, query: str) -> bool:
@@ -123,6 +173,51 @@ def _empty_note(events: list[CalendarEvent]) -> str:
         f"Нема настани во периодот. Календарот има податоци од {first} до {last}. "
         "Провери ја годината: испитните сесии на една академска година се во "
         "втората календарска година (септемвриската сесија 2025/26 е во 2026)."
+    )
+
+
+class ClassDays(NamedTuple):
+    last: str
+    without: list[str]
+
+
+def class_days(first: date, last: date, today: date) -> ClassDays | None:
+    """The last day of classes in a period, and the coming weekdays without any.
+
+    None when the calendar has no classes then or cannot be read.
+    """
+    try:
+        rows = get_directus_items(
+            "academic_calendar",
+            {
+                "fields": "name,starts,ends",
+                "filter[cycle][_eq]": CalendarCycle.FIRST.value,
+                "limit": -1,
+            },
+        )
+    except httpx.HTTPError, ValueError:
+        return None
+    held: set[date] = set()
+    off: set[date] = set()
+    for row in rows:
+        name = row["name"].casefold()
+        if name.startswith(_CLASSES):
+            held.update(_days(row["starts"], row["ends"]))
+        elif name.startswith(_DAY_OFF):
+            off.update(_days(row["starts"], row["ends"]))
+    held = {
+        day for day in held - off if first <= day <= last and day.weekday() < _SATURDAY
+    }
+    if not held:
+        return None
+    end = max(held)
+    return ClassDays(
+        end.isoformat(),
+        [
+            day.isoformat()
+            for day in _days(max(first, today).isoformat(), end.isoformat())
+            if day not in held and day.weekday() < _SATURDAY
+        ],
     )
 
 
@@ -160,6 +255,7 @@ def academic_calendar(
             starts=row["starts"],
             ends=row["ends"],
             status=_status(row["starts"], row["ends"], day),
+            holiday=_holiday(row["name"], row["starts"], row["ends"]),
         )
         for row in get_directus_items("academic_calendar", params)
     ]
@@ -181,5 +277,8 @@ def academic_calendar(
             "периодот: провери дали бараниот е меѓу нив."
         )
     return AcademicCalendar(
-        today=day, source=CALENDAR_PAGE, note=note, events=_with_sessions(events)
+        today=day,
+        source=CALENDAR_PAGE,
+        note=note,
+        events=_with_sessions([_with_days_off(event, known) for event in events]),
     )
