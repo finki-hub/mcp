@@ -78,17 +78,66 @@ def _holiday(name: str, starts: str, ends: str) -> str | None:
     return ", ".join(names) or None
 
 
-def _with_days_off(event: CalendarEvent, known: list[CalendarEvent]) -> CalendarEvent:
-    """A period of classes with the non-working days in it, listed apart from it."""
-    if not event.name.casefold().startswith(_CLASSES):
-        return event
-    days = {
-        day.isoformat()
-        for off in known
-        if off.cycle == event.cycle and off.name.casefold().startswith(_DAY_OFF)
-        for day in _days(max(off.starts, event.starts), min(off.ends, event.ends))
+def _days_off(cycle: CalendarCycle, known: list[CalendarEvent]) -> set[date]:
+    return {
+        day
+        for event in known
+        if event.cycle == cycle and event.name.casefold().startswith(_DAY_OFF)
+        for day in _days(event.starts, event.ends)
     }
-    return event.model_copy(update={"days_without_classes": sorted(days) or None})
+
+
+def _named_day(day: date) -> str:
+    """„2027-01-07 (Божиќ)“, or only the day when its holiday is not known."""
+    iso = day.isoformat()
+    holiday = _holiday(_DAY_OFF, iso, iso)
+    return f"{iso} ({holiday})" if holiday else iso
+
+
+def _next_class_day(day: date, classes: CalendarEvent, off: set[date]) -> str | None:
+    """The first weekday of a period of classes after a day, holidays left out."""
+    return next(
+        (
+            later.isoformat()
+            for later in _days(day.isoformat(), classes.ends)[1:]
+            if later.weekday() < _SATURDAY and later not in off
+        ),
+        None,
+    )
+
+
+def _with_class_days(event: CalendarEvent, known: list[CalendarEvent]) -> CalendarEvent:
+    """When there are no classes and when they resume, which are listed apart.
+
+    On both the period of classes and its non-working days, since a query may
+    leave only one of them.
+    """
+    name = event.name.casefold()
+    off = _days_off(event.cycle, known)
+    if name.startswith(_CLASSES):
+        days = sorted(off.intersection(_days(event.starts, event.ends)))
+        resume = {
+            _named_day(day): later
+            for day in days
+            if (later := _next_class_day(day, event, off))
+        }
+        return event.model_copy(
+            update={
+                "days_without_classes": [day.isoformat() for day in days] or None,
+                "classes_resume": resume or None,
+            }
+        )
+    if name.startswith(_DAY_OFF):
+        last = date.fromisoformat(event.ends)
+        for other in known:
+            if (
+                other.cycle == event.cycle
+                and other.name.casefold().startswith(_CLASSES)
+                and other.starts <= event.ends <= other.ends
+            ):
+                later = _next_class_day(last, other, off)
+                return event.model_copy(update={"next_class_day": later})
+    return event
 
 
 def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
@@ -283,5 +332,5 @@ def academic_calendar(
         today=day,
         source=CALENDAR_PAGE,
         note=note,
-        events=_with_sessions([_with_days_off(event, known) for event in events]),
+        events=_with_sessions([_with_class_days(event, known) for event in events]),
     )

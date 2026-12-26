@@ -290,3 +290,37 @@ def test_teaching_in_september_opens_the_next_academic_year(
     monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: [row])
     assert academic_calendar(academic_year="2027/2028", today=_TODAY).events
     assert not academic_calendar(academic_year="2026/2027", today=_TODAY).events
+
+
+def test_a_day_off_names_the_first_day_of_classes_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [
+        {"cycle": cycle, "name": name, "starts": starts, "ends": ends}
+        for cycle, name, starts, ends in (
+            ("first", "Настава", "2026-11-23", "2027-01-12"),
+            ("first", "Неработен ден", "2027-01-01", "2027-01-01"),
+            ("first", "Неработен ден", "2027-01-06", "2027-01-06"),
+            ("first", "Неработен ден", "2027-01-07", "2027-01-07"),
+            ("first", "Неработен ден", "2027-01-12", "2027-01-12"),
+            ("first", "Неработен ден", "2027-01-19", "2027-01-19"),
+            ("second", "Неработен ден", "2027-01-08", "2027-01-08"),
+        )
+    ]
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
+
+    events = academic_calendar(cycle=None, today="2026-12-26").events
+
+    assert {e.starts: e.next_class_day for e in events if e.cycle == "first"} == {
+        "2026-11-23": None,
+        "2027-01-01": "2027-01-04",
+        "2027-01-06": "2027-01-08",
+        "2027-01-07": "2027-01-08",
+        "2027-01-12": None,
+        "2027-01-19": None,
+    }
+    assert events[0].classes_resume == {
+        "2027-01-01 (Нова година)": "2027-01-04",
+        "2027-01-06 (Бадник)": "2027-01-08",
+        "2027-01-07 (Божиќ)": "2027-01-08",
+    }
