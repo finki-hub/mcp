@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
@@ -48,6 +48,13 @@ _lock = threading.Lock()
 MAX_PARALLEL_READS: Final = 2
 # Its queue is served in order, so one lookup does not wait for all of a long list.
 _reads = ThreadPoolExecutor(MAX_PARALLEL_READS, "consultations")
+# Refreshes saved pages one by one, so they never fill the queue above.
+_refresher = ThreadPoolExecutor(1, "consultations-refresh")
+# How old a saved page may be to answer about many people without a wait.
+_RECENT: Final = timedelta(hours=24)
+# The same for a page with a slot today, when a cancelled one matters most.
+_RECENT_TODAY: Final = timedelta(hours=1)
+_refreshing: set[str] = set()
 _reading: dict[str, Future[StaffConsultations]] = {}
 # After this many failed connections in a row the site counts as down, and no
 # page is asked for until the retry delay passes.
@@ -233,7 +240,7 @@ def _read_saved(user: str) -> tuple[datetime, list[ConsultationSlot]] | None:
         return datetime.fromisoformat(saved["fetched_at"]), [
             ConsultationSlot.model_validate(slot) for slot in saved["slots"]
         ]
-    except OSError, ValueError, KeyError:
+    except OSError, ValueError, KeyError, TypeError:
         logger.warning("Could not read the saved consultations of %s", user)
         return None
 
@@ -275,6 +282,65 @@ def get_consultations(url: str | None) -> StaffConsultations | None:
         if reading is None:
             reading = _reading[user] = _reads.submit(_read_once, user, page)
     return reading.result()
+
+
+def recent_consultations(url: str | None) -> StaffConsultations | None:
+    """The slots read in the last day, without a wait, or None if there are none.
+
+    `updated_at` is set when they are due for `refresh_later`.
+    """
+    user = page_user(url)
+    if user is None:
+        return None
+    page = _page_url(user)
+    cached = _cached(user)
+    if cached is not None and time.monotonic() < cached.expires:
+        return _result(page, cached)
+    last = (
+        (cached.fetched_at, cached.slots) if cached is not None else _read_saved(user)
+    )
+    if last is None:
+        return None
+    fetched_at, slots = last
+    if not _is_recent(fetched_at, slots, datetime.now(SKOPJE)):
+        return None
+    return _result(page, _Entry(0, fetched_at, slots, stale=True))
+
+
+def _is_recent(
+    fetched_at: datetime, slots: list[ConsultationSlot], now: datetime
+) -> bool:
+    today = now.date().isoformat()
+    has_today = any(slot.date == today for slot in slots)
+    if now - fetched_at > (_RECENT_TODAY if has_today else _RECENT):
+        return False
+    # A page shows only the next slots, so once one has ended there may be a new one.
+    return not any(fetched_at < _end(slot) <= now for slot in slots)
+
+
+def _end(slot: ConsultationSlot) -> datetime:
+    hours, minutes = map(int, slot.end.split(":"))
+    day = datetime.fromisoformat(slot.date).replace(tzinfo=SKOPJE)
+    return day + timedelta(hours=hours, minutes=minutes)
+
+
+def refresh_later(urls: list[str]) -> None:
+    for url in urls:
+        with _lock:
+            if url in _refreshing:
+                continue
+            _refreshing.add(url)
+        _refresher.submit(_refresh, url)
+
+
+def _refresh(url: str) -> None:
+    try:
+        get_consultations(url)
+    except Exception:
+        logger.exception("Could not refresh %s", url)
+    finally:
+        with _lock:
+            _refreshing.discard(url)
 
 
 def _read_once(user: str, page: str) -> StaffConsultations:
