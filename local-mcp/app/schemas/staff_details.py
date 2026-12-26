@@ -6,6 +6,7 @@ from app.schemas.base import PrunedModel
 from app.schemas.consultation import StaffConsultations
 from app.schemas.schedule import ScheduleEntry
 from app.schemas.staff import StaffProfile
+from app.schemas.timetable import TimetableDay
 
 
 class StaffInclude(StrEnum):
@@ -129,6 +130,14 @@ class StaffDetails(PrunedModel):
         None,
         description="Последен ден со настава според распоредот (YYYY-MM-DD); по него часовите не се одржуваат",
         examples=["2027-01-12"],
+    )
+    last_dates: dict[TimetableDay, str] | None = Field(
+        None,
+        description=(
+            "Последниот датум (YYYY-MM-DD) на кој има настава за секој ден во "
+            "неделата, односно датумот на последниот час во тој ден"
+        ),
+        examples=[{"Вторник": "2027-01-12", "Петок": "2027-01-08"}],
     )
     days_without_classes: list[str] | None = Field(
         None,

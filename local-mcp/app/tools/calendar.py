@@ -179,6 +179,8 @@ def _empty_note(events: list[CalendarEvent]) -> str:
 class ClassDays(NamedTuple):
     last: str
     without: list[str]
+    # By weekday, from Monday (0).
+    last_by_weekday: dict[int, str]
 
 
 def class_days(first: date, last: date, today: date) -> ClassDays | None:
@@ -218,6 +220,7 @@ def class_days(first: date, last: date, today: date) -> ClassDays | None:
             for day in _days(max(first, today).isoformat(), end.isoformat())
             if day not in held and day.weekday() < _SATURDAY
         ],
+        {day.weekday(): day.isoformat() for day in sorted(held)},
     )
 
 

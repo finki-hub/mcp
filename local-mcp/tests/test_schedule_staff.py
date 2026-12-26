@@ -242,6 +242,13 @@ def test_the_rest_of_a_timetable_names_the_days_without_classes(
     assert result.entries
     assert result.classes_until == "2027-01-12"
     assert result.days_without_classes == ["2027-01-07"]
+    assert result.last_dates == {
+        "Понеделник": "2027-01-11",
+        "Вторник": "2027-01-12",
+        "Среда": "2027-01-06",
+        "Четврток": "2026-12-31",
+        "Петок": "2027-01-08",
+    }
 
 
 def test_filters_combine_with_and() -> None:
