@@ -3,6 +3,8 @@ from datetime import date, datetime, time
 from typing import Final, NamedTuple
 from zoneinfo import ZoneInfo
 
+import httpx
+
 from app.tools.schedule import class_times, room_key
 from app.utils.http_client import get_directus_items
 from app.utils.mrbs_client import (
@@ -40,16 +42,22 @@ class FreeRooms(NamedTuple):
 
 
 def _is_day_off(day: date) -> bool:
-    """Whether the academic calendar has a day as a non-working one."""
-    events = get_directus_items(
-        "academic_calendar",
-        {
-            "fields": "cycle,name,starts,ends",
-            "sort": "starts,ends,sort",
-            "limit": -1,
-            "filter[cycle][_eq]": "first",
-        },
-    )
+    """Whether the academic calendar has a day as a non-working one.
+
+    Without the calendar a day counts as a working one, with its classes.
+    """
+    try:
+        events = get_directus_items(
+            "academic_calendar",
+            {
+                "fields": "cycle,name,starts,ends",
+                "sort": "starts,ends,sort",
+                "limit": -1,
+                "filter[cycle][_eq]": "first",
+            },
+        )
+    except httpx.HTTPError, ValueError:
+        return False
     return any(
         event["name"].casefold().startswith("неработ")
         and event["starts"] <= day.isoformat() <= event["ends"]
@@ -63,9 +71,11 @@ def _window(day: date, starts: time | None, ends: time | None, now: datetime) ->
     Today starts now: a room that was free this morning is of no use.
     """
     begins = starts.strftime("%H:%M") if starts else _OPENS
-    if starts is None and day == now.date():
-        begins = max(begins, now.strftime("%H:%M"))
     stops = ends.strftime("%H:%M") if ends else _CLOSES
+    clock = now.strftime("%H:%M")
+    # An asked end that has passed asks about earlier today.
+    if starts is None and day == now.date() and (ends is None or clock < stops):
+        begins = max(begins, clock)
     if begins < stops:
         return begins, stops
     return (begins, "24:00") if ends is None else ("00:00", stops)
@@ -126,7 +136,8 @@ def _free_periods(
     return [
         (begins, stops)
         for begins, stops in gaps
-        if _minutes(stops) - _minutes(begins) >= _MIN_PERIOD_MINUTES
+        if (begins, stops) == window
+        or _minutes(stops) - _minutes(begins) >= _MIN_PERIOD_MINUTES
     ]
 
 
@@ -215,7 +226,9 @@ def find_free_rooms(
         )
 
     when = f"{_WEEKDAYS[day.weekday()]}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
-    if classes is None:
+    if day_off:
+        intro = f"Проверени се резервациите за {when}. Тој ден нема настава."
+    elif classes is None:
         intro = (
             f"Проверени се резервациите за {when}. За тој ден нема распоред на "
             "часови, па часовите не се проверени."

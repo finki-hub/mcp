@@ -132,14 +132,39 @@ def test_a_day_off_has_no_classes_and_the_building_may_be_closed() -> None:
     assert "затворена" not in (list_rooms(free_on=_MONDAY).note or "")
 
 
-def test_today_starts_now() -> None:
-    def periods(day: date) -> list[str]:
-        now = datetime(2026, 12, 14, 16, 10, tzinfo=ZoneInfo("Europe/Skopje"))
-        found = find_free_rooms([_ROOMS[1]], day, None, None, named=False, now=now)
-        return [starts for _, free in found.rooms for starts, _ in free]
+@pytest.mark.parametrize(
+    ("day", "clock", "ends", "free"),
+    [
+        (_MONDAY, time(16, 10), None, [("16:10", "20:00")]),
+        (_MONDAY, time(19, 45), None, [("19:45", "20:00")]),
+        (_MONDAY, time(21, 0), None, [("21:00", "24:00")]),
+        (_MONDAY, time(16, 10), time(18), [("16:10", "18:00")]),
+        (_MONDAY, time(16, 10), time(9), [("08:00", "09:00")]),
+        (_MONDAY + timedelta(1), time(16, 10), time(9), [("08:00", "09:00")]),
+        (
+            _MONDAY + timedelta(1),
+            time(16, 10),
+            None,
+            [("08:00", "09:30"), ("15:30", "20:00")],
+        ),
+    ],
+)
+def test_today_starts_now(
+    day: date, clock: time, ends: time | None, free: list[tuple[str, str]]
+) -> None:
+    now = datetime.combine(_MONDAY, clock, ZoneInfo("Europe/Skopje"))
+    found = find_free_rooms([_ROOMS[1]], day, None, ends, named=True, now=now)
+    assert [periods for _, periods in found.rooms] == [free]
 
-    assert periods(_MONDAY) == ["16:10"]
-    assert periods(_MONDAY + timedelta(1)) == ["08:00", "15:30"]
+
+def test_without_the_calendar_classes_still_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_args: object) -> None:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(free_rooms, "get_directus_items", fail)
+    assert "203" not in _free(time(17), time(18))
 
 
 def test_the_note_says_when_no_timetable_was_checked() -> None:
