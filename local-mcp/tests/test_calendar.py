@@ -132,3 +132,98 @@ def test_unread_schedules_are_not_taken_for_unpublished_ones(
     result = academic_calendar(query="сесија", today=_TODAY)
 
     assert [(e.session, e.schedule_url) for e in result.events] == [(None, None)]
+
+
+_YEARS: list[dict[str, str]] = [
+    {"cycle": "first", "name": name, "starts": starts, "ends": ends}
+    for name, starts, ends in (
+        ("Настава", "2026-02-16", "2026-05-25"),
+        ("Неработни денови", "2026-04-10", "2026-04-13"),
+        ("Неработен ден", "2026-05-01", "2026-05-01"),
+        ("Јунска испитна сесија", "2026-06-05", "2026-07-04"),
+        ("Септемвриска испитна сесија", "2026-08-24", "2026-09-25"),
+        ("Упис на зимски семестар", "2026-09-14", "2026-09-25"),
+        ("Настава", "2026-10-01", "2026-11-13"),
+        ("Втора испитна сесија", "2027-06-02", "2027-07-02"),
+        ("Трета испитна сесија", "2027-08-23", "2027-09-24"),
+    )
+]
+
+
+@pytest.fixture
+def _two_years(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: _YEARS)
+
+
+@pytest.mark.usefixtures("_two_years")
+@pytest.mark.parametrize(
+    ("query", "year", "starts"),
+    [
+        ("септемвриска сесија", "2025/2026", "2026-08-24"),
+        ("Септемвриската испитна сесија 2026/27", "2026/2027", "2027-08-23"),
+        ("Јунска испитна сесија", "2026/2027", "2027-06-02"),
+        ("junska sesija", "2025/2026", "2026-06-05"),
+        ("упис", "2026/2027", "2026-09-14"),
+        ("сесија во јуни", "2026/2027", "2027-06-02"),
+        ("летниот семестар", "2025/2026", "2026-02-16"),
+        ("настава зимски семестар", "2026/2027", "2026-10-01"),
+    ],
+)
+def test_finds_an_event_of_an_academic_year(query: str, year: str, starts: str) -> None:
+    result = academic_calendar(query=query, academic_year=year, today=_TODAY)
+    assert [e.starts for e in result.events] == [starts]
+    assert result.note is None
+
+
+@pytest.mark.usefixtures("_two_years")
+def test_a_session_is_found_by_its_month_when_the_calendar_numbers_it() -> None:
+    result = academic_calendar(query="јунска сесија", today=_TODAY)
+    assert [e.starts for e in result.events] == ["2027-06-02"]
+
+
+@pytest.mark.usefixtures("_two_years")
+def test_a_query_that_names_no_event_gives_the_whole_period() -> None:
+    result = academic_calendar(
+        date_from=date(2026, 2, 1),
+        date_to=date(2026, 3, 31),
+        query="почеток на летниот семестар",
+        today=_TODAY,
+    )
+    assert [e.starts for e in result.events] == ["2026-02-16"]
+    assert result.note is not None
+
+
+@pytest.mark.usefixtures("_two_years")
+def test_a_period_outside_the_calendar_says_what_it_covers() -> None:
+    result = academic_calendar(
+        date_from=date(2025, 8, 1), date_to=date(2025, 9, 30), today=_TODAY
+    )
+    assert result.events == []
+    assert result.note is not None
+    assert "2026-02-16" in result.note
+    assert "2027-09-24" in result.note
+
+
+@pytest.mark.usefixtures("_two_years")
+@pytest.mark.parametrize(
+    ("query", "count"),
+    [("неработни денови", 2), ("неработен ден", 2), ("испитни сесии", 2)],
+)
+def test_singular_and_plural_find_the_same_events(query: str, count: int) -> None:
+    result = academic_calendar(query=query, academic_year="2025/2026", today=_TODAY)
+    assert len(result.events) == count
+    assert result.note is None
+
+
+def test_teaching_in_september_opens_the_next_academic_year(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    row = {
+        "cycle": "first",
+        "name": "Настава",
+        "starts": "2027-09-20",
+        "ends": "2027-12-20",
+    }
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: [row])
+    assert academic_calendar(academic_year="2027/2028", today=_TODAY).events
+    assert not academic_calendar(academic_year="2026/2027", today=_TODAY).events
