@@ -150,13 +150,14 @@ def test_all_callers_together_read_a_few_pages_at_a_time(
     lock = threading.Lock()
     reading: set[str] = set()
     most = 0
+    together = threading.Barrier(client.MAX_PARALLEL_READS)
 
     def slow(user: str) -> list[client.ConsultationSlot]:
         nonlocal most
         with lock:
             reading.add(user)
             most = max(most, len(reading))
-        time.sleep(0.02)
+        together.wait(5)
         with lock:
             reading.remove(user)
         return []
@@ -189,11 +190,21 @@ def test_callers_of_the_same_page_share_one_read(
         assert release.wait(5)
         raise httpx.ReadTimeout("slow")
 
+    looked = threading.Semaphore(0)
+    cached = client._cached  # noqa: SLF001
+
+    def look(user: str) -> client._Entry | None:
+        looked.release()
+        return cached(user)
+
     monkeypatch.setattr(client, "_fetch", held)
+    monkeypatch.setattr(client, "_cached", look)
     with ThreadPoolExecutor(3) as pool:
         first = pool.submit(client.get_consultations, _PAGE)
         assert started.wait(5)
         others = [pool.submit(client.get_consultations, _PAGE) for _ in range(2)]
+        # Once by each caller, and once by the read itself.
+        assert all(looked.acquire(timeout=5) for _ in range(4))
         time.sleep(0.05)
         release.set()
         results = [caller.result(5) for caller in (first, *others)]

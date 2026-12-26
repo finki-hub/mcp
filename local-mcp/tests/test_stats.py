@@ -1,4 +1,5 @@
 import anyio
+import httpx
 import pytest
 from mcp.types import CallToolResult
 
@@ -138,6 +139,17 @@ def test_top_courses_skip_a_year_whose_summer_semester_has_not_started(
     assert current.scope == "2026/2027"
     assert current.note is not None
     assert "2026/2027" in current.note
+
+
+def test_top_courses_work_without_the_course_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def down() -> str:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(stats_tools, "latest_full_participants_year", down)
+
+    assert stats(StatsMetric.TOP_COURSES, academic_year="2025/2026").rows
 
 
 def test_theses_per_year_newest_first_with_kinds() -> None:

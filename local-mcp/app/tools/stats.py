@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from collections.abc import Iterable
 
@@ -8,6 +9,8 @@ from app.tools.directus_lookup import find_staff
 from app.tools.schedule import current_timetable
 from app.utils.http_client import get_directus_items
 from app.utils.theses import is_defended_master
+
+logger = logging.getLogger(__name__)
 
 # Bounded statistics over Directus, each one aggregate query grouped by
 # course, staff member or year: the model gets ranked rows, never the raw
@@ -166,6 +169,15 @@ def _enrolled_years() -> list[str]:
     )
 
 
+def _full_year() -> str | None:
+    try:
+        return latest_full_participants_year()
+    except Exception:
+        # The enrollments can still be ranked without the course catalog.
+        logger.exception("Could not read the last full academic year")
+        return None
+
+
 def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> Stats:
     years = _enrolled_years()
     if not years:
@@ -176,7 +188,7 @@ def _top_courses(academic_year: str | None, limit: int, *, ascending: bool) -> S
             error=f"Нема запишани за академската година {academic_year}.",
             suggestions=years[:5],
         )
-    full = latest_full_participants_year()
+    full = _full_year()
     year = academic_year or (full if full in years else years[0])
     rows = get_directus_items(
         "course_enrollments",

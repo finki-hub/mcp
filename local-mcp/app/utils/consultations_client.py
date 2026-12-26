@@ -78,6 +78,10 @@ class _ResponseTooLargeError(Exception):
     pass
 
 
+class _SiteDownError(Exception):
+    pass
+
+
 def page_user(url: str | None) -> str | None:
     """The username of a consultations page link, or None for any other link."""
     if not url:
@@ -161,8 +165,7 @@ def _fetch(user: str) -> list[ConsultationSlot]:
 def _fetch_unless_down(user: str) -> list[ConsultationSlot]:
     with _lock:
         if time.monotonic() < _site.down_until:
-            message = "The consultations site is down"
-            raise httpx.ConnectError(message)
+            raise _SiteDownError
     try:
         slots = _fetch_patiently(user)
     except httpx.TransportError:
@@ -172,11 +175,16 @@ def _fetch_unless_down(user: str) -> list[ConsultationSlot]:
                 _site.down_until = time.monotonic() + _RETRY_DELAY
         raise
     except httpx.HTTPError, _ResponseTooLargeError:
-        # The site answered, so it is up.
-        _site.failures = 0
+        _site_answered()
         raise
-    _site.failures = 0
+    _site_answered()
     return slots
+
+
+def _site_answered() -> None:
+    with _lock:
+        _site.failures = 0
+        _site.down_until = 0.0
 
 
 def _fetch_patiently(user: str) -> list[ConsultationSlot]:
@@ -286,7 +294,11 @@ def _read(user: str, page: str) -> StaffConsultations:
 
     try:
         slots = _fetch_unless_down(user)
+    except _SiteDownError:
+        # Not asked for, so the page is tried again as soon as the site is.
+        retry_delay = 0
     except httpx.HTTPError, _ResponseTooLargeError:
+        retry_delay = _RETRY_DELAY
         logger.warning("Could not read the consultations of %s", user, exc_info=True)
     else:
         entry = _Entry(now + _TTL, datetime.now(UTC), slots, stale=False)
@@ -303,7 +315,7 @@ def _read(user: str, page: str) -> StaffConsultations:
             url=page,
             error="Страницата за консултации моментално не е достапна.",
         )
-    entry = _Entry(now + _RETRY_DELAY, *last, stale=True)
+    entry = _Entry(now + retry_delay, *last, stale=True)
     with _lock:
         _cache[user] = entry
     return _result(page, entry)
