@@ -24,6 +24,8 @@ _OPENS: Final = "08:00"
 _CLOSES: Final = "20:00"
 # A shorter break between two classes is not worth offering.
 _MIN_PERIOD_MINUTES: Final = 30
+# So few rooms are asked about one by one, even when by type and building.
+_MAX_EXPLAINED: Final = 10
 _SATURDAY: Final = 5
 _WEEKDAYS: Final = (
     "понеделник",
@@ -202,9 +204,10 @@ def find_free_rooms(
 ) -> FreeRooms:
     """The rooms free on a day, with their free periods.
 
-    With hours, only the rooms free all through them. `named` rooms were asked
-    for by name, so the note also says why one of them is missing.
+    With hours, only the rooms free all through them. For `named` rooms, asked
+    for by name, and for a few, the note also says why one of them is missing.
     """
+    named = named or len(records) <= _MAX_EXPLAINED
     whole_day = starts is None and ends is None
     window = _window(day, starts, ends, now or datetime.now(_SKOPJE))
     links = [mrbs_room(record.get("mrbs")) for record in records]
@@ -240,5 +243,11 @@ def find_free_rooms(
         if day_off or day.weekday() >= _SATURDAY
         else []
     )
-    notes = [intro, *closed, *checked.notes(named=named)]
+    # An empty list alone was once read as "it is free".
+    none = (
+        ["Од проверените простории ниту една не е слободна."]
+        if checked.taken and not checked.free
+        else []
+    )
+    notes = [intro, *closed, *none, *checked.notes(named=named)]
     return FreeRooms(checked.free, " ".join(notes))
