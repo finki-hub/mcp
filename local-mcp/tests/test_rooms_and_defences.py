@@ -136,7 +136,7 @@ _THESES = {
         {"id": 4, "title": "Примената на вештачката интелигенција", "year": 2025},
         {"id": 5, "title": "Вериги на снабдување", "year": 2025},
         {"id": 11, "title": "Игра во C++ за центар", "year": 2025},
-        {"id": 12, "title": "Cloud заштита за игри", "year": 2025},
+        {"id": 12, "title": "Cloud заштита за новиот тип игри", "year": 2025},
     ],
     "master_theses": [
         {"id": 6, "title": "Б", "year": 2026, "presented": "2026-12-29"},
@@ -173,8 +173,9 @@ def _theses(monkeypatch: pytest.MonkeyPatch) -> None:
         ("C++", 1),
         ("C#", 0),
         (".NET", 0),
-        ("за игра", 0),
-        ("заштита за игри", 1),
+        ("IoT", 0),
+        ("заштита за", 1),
+        ("тит", 0),
     ],
 )
 def test_a_topic_is_found_however_its_title_writes_it(query: str, count: int) -> None:

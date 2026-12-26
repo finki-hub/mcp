@@ -191,13 +191,15 @@ def _title_matcher(query: str | None) -> Callable[[str], bool]:
     needle = transliterate_and_normalize(query)
     asked = [] if _SYMBOL_RE.search(query) else normalized_words(query)
     runs = [[_stem(word) for word in asked]] if asked else []
+    # "IoT" is also how "новиот" ends.
+    whole_words = any(len(word) <= _MAX_WHOLE_LENGTH for word in asked)
     for topic in _TOPICS:
         names = [normalized_words(name) for name in topic]
         if any(len(name) == len(asked) and _starts_run(asked, name) for name in names):
             runs.extend(names)
 
     def matches(title: str) -> bool:
-        if needle in transliterate_and_normalize(title):
+        if not whole_words and needle in transliterate_and_normalize(title):
             return True
         words = normalized_words(title)
         return any(_starts_run(words, run) for run in runs)

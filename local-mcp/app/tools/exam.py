@@ -138,17 +138,20 @@ def _session_note(
     outside = sorted(day for day in days if not day.startswith(f"{date_from:%Y-%m}"))
     if not outside:
         return None
-    unplaced = any(exam.note and exam.date in outside for exam in held)
-    unsure = f" {_UNPLACED_NOTE}." if unplaced else ""
+    unplaced = {exam.date for exam in held if exam.note}
+    named = ", ".join(
+        f"{day} (денот може да се промени)" if day in unplaced else day
+        for day in outside
+    )
     if len(outside) < len(days):
         return (
             f"Во испитната сесија „{session}“ предметот има испит и на "
-            f"{', '.join(outside)}, надвор од овој месец. Кажи го и него.{unsure}"
+            f"{named}, надвор од овој месец. Кажи го и него."
         )
     return (
         f"Испитот во испитната сесија „{session}“ не е во овој месец, туку на "
-        f"{', '.join(outside)}. Кажи го и него; термините овде, ако ги има, се од "
-        f"друга сесија.{unsure}"
+        f"{named}. Кажи го и него; термините овде, ако ги има, се од "
+        f"друга сесија."
     )
 
 
