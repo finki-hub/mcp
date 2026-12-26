@@ -202,6 +202,7 @@ def _arranged(
         exam
         for exam in exams
         if exam.by_arrangement
+        and exam.date is None
         and (session := held.get(exam.session))
         and (first is None or max(session) >= first)
         and (last is None or min(session) <= last)

@@ -459,9 +459,15 @@ def test_a_course_is_missing_only_from_midterms_of_its_semester(
 
 def test_a_courses_coming_exams_include_those_by_arrangement(calls: list[dict]) -> None:
     # The midterm by arrangement is in the session of 14 to 16 November.
-    def coming(course: str | None, **days: date) -> list[str]:
+    def coming(
+        course: str | None, date_from: date | None = None, date_to: date | None = None
+    ) -> list[str]:
         page = list_exams(
-            course=course, upcoming=True, today=date(2026, 11, 10), **days
+            course=course,
+            upcoming=True,
+            today=date(2026, 11, 10),
+            date_from=date_from,
+            date_to=date_to,
         )
         return [e.session for e in page.items if e.by_arrangement]
 

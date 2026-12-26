@@ -255,14 +255,20 @@ def make_app(settings: Settings) -> MCPServer:
         date_from: Annotated[
             date | None,
             Field(
-                description="Прв ден (YYYY-MM-DD), вклучително.",
+                description=(
+                    "Прв ден (YYYY-MM-DD), вклучително; тие по договор само со "
+                    "`course`."
+                ),
                 examples=["2027-01-16"],
             ),
         ] = None,
         date_to: Annotated[
             date | None,
             Field(
-                description="Последен ден (YYYY-MM-DD), вклучително.",
+                description=(
+                    "Последен ден (YYYY-MM-DD), вклучително; тие по договор само со "
+                    "`course`."
+                ),
                 examples=["2027-01-16"],
             ),
         ] = None,
