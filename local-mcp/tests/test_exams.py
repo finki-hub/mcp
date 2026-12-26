@@ -273,3 +273,18 @@ def test_the_session_note_keeps_to_the_other_filters(
     assert (other.note, past.note) == (None, None)
     assert ([e.date for e in other.items], past.items) == (["2026-01-12"], [])
     assert "2026-02-03" in (coming.note or "")
+
+
+def test_an_exam_later_in_the_month_stays_out_of_the_asked_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    name = "Дискретна математика"
+    rows = [_row(_JANUARY, name, "2026-01-25", "08:00", (name,))]
+    monkeypatch.setattr(
+        exam_tools, "get_directus_items", lambda *_args, **_kwargs: rows
+    )
+    page = list_exams(
+        course=name, date_from=date(2026, 1, 1), date_to=date(2026, 1, 21)
+    )
+
+    assert (page.items, page.note) == ([], None)

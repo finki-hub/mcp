@@ -138,7 +138,7 @@ def _session_exams_outside(
         for exam in exams
         if exam.session == session
         and exam.date
-        and not date_from.isoformat() <= exam.date <= date_to.isoformat()
+        and not exam.date.startswith(date_from.strftime("%Y-%m"))
     ]
 
 
