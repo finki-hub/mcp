@@ -47,6 +47,10 @@ _MIDTERMS: Final = {
     6: "Летен - Втор Колоквиум",
 }
 _FIRST_MONTH: Final = 10
+# Without it a model makes up the link after those of the other sessions.
+UNPUBLISHED_NOTE: Final = (
+    "Распоредот за оваа сесија уште не е објавен. Кажи го тоа и не давај линк."
+)
 _STEM_LENGTH: Final = 5
 
 
@@ -84,6 +88,7 @@ def _coming(links: dict[str, str], today: str) -> list[ComingExamSession]:
             starts=event["starts"],
             ends=event["ends"],
             download_url=links.get(name),
+            note=None if name in links else UNPUBLISHED_NOTE,
         )
         for event in events
         if event["ends"] >= today
