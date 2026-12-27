@@ -249,7 +249,8 @@ def _wish_note(name: str, held: list[dict], suits: Callable[[dict], bool]) -> st
     ]
     if not against:
         return f"„{name}“ нема група чии часови сите ги исполнуваат желбите."
-    return f"„{name}“ има {' и '.join(against)}."
+    rest = ", а другите часови одговараат" if len(against) < len(kinds) else ""
+    return f"„{name}“ има {' и '.join(against)}{rest}."
 
 
 def _times(slots: list[dict]) -> list[str]:
@@ -317,7 +318,7 @@ def plan_timetable(
         unavailable=[names[one] for one, found in options.items() if not found] or None,
     )
     if result.unavailable:
-        result.note = " ".join(
+        result.note = "Нема план. " + " ".join(
             _wish_note(names[one], held[one], suits)
             for one, found in options.items()
             if not found
