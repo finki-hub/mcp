@@ -87,7 +87,7 @@ def list_consultations(
     pages = _read_pages([record["consultations"] for record in staff])
     result.note = _saved_note(pages)
 
-    without, unknown, unavailable = [], [], []
+    ended, without, unknown, unavailable = [], [], [], []
     for record, page in zip(staff, pages, strict=True):
         name = record.get("name", "")
         if page is None or page.error:
@@ -100,7 +100,9 @@ def list_consultations(
         )
         coming = [slot for slot in within if f"{slot.date} {slot.end}" > ended_by]
         if within and not coming:
-            # Done for the period: neither coming nor without consultations.
+            # A full page may hide a later slot in the period.
+            hidden = len(listed) >= VISIBLE_SLOTS and listed[-1] in within
+            (unknown if hidden and end > today else ended).append(name)
             continue
         if coming:
             result.staff.append(
@@ -127,6 +129,7 @@ def list_consultations(
     result.staff.sort(
         key=lambda entry: (entry.slots[0].date, entry.slots[0].start, entry.staff)
     )
+    result.ended = sorted(ended) or None
     result.without_slots = sorted(without) or None
     result.unknown = sorted(unknown) or None
     result.unavailable = sorted(unavailable) or None

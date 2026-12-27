@@ -103,8 +103,22 @@ def test_leaves_out_slots_that_have_ended(monkeypatch: pytest.MonkeyPatch) -> No
     assert [
         (entry.staff, [slot.start for slot in entry.slots]) for entry in result.staff
     ] == [("Борис", ["11:30"])]
-    # Горан's only slot of the day is over, which is not the same as having none.
+    assert result.ended == ["Горан"]
     assert result.without_slots == ["Ана", "Вера"]
+
+
+def test_a_full_page_of_ended_slots_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        tools, "_now", lambda: datetime(2026, 12, 23, 12, tzinfo=tools.SKOPJE)
+    )
+    today = StaffConsultations(
+        url=_PAGE + "goce",
+        slots=[_slot("2026-12-23", start) for start in ("08:00", "09:00", "10:00")],
+    )
+    monkeypatch.setattr(tools, "get_consultations", lambda _url: today)
+
+    assert "Горан" in (tools.list_consultations().unknown or [])
+    assert "Горан" in (tools.list_consultations(date_to=date(2026, 12, 23)).ended or [])
 
 
 def test_a_full_page_before_the_period_is_unknown() -> None:
