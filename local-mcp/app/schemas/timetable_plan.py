@@ -17,7 +17,9 @@ class TimetablePlans(PrunedModel):
         description="Распоредот од кој се термините (најновиот главен распоред)",
         examples=["raspored-zimski-2026-27-W (10/10/2026 - 15/1/2027)"],
     )
-    courses: list[str] | None = Field(None, description="Предметите во плановите")
+    courses: list[str] | None = Field(
+        None, description="Предметите што ги има во распоредот"
+    )
     plans: list[TimetablePlan] | None = Field(
         None,
         description=(

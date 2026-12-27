@@ -166,11 +166,19 @@ def test_a_class_two_courses_share_is_no_clash(
 
 
 def test_plans_the_rest_without_a_course_of_the_other_semester() -> None:
-    result = plan_timetable(["Дизајн", "Бази"])
+    result = plan_timetable(["Дизајн", "Алгебра", "Бази"])
 
     assert result.not_held == ["„Дизајн“ се слуша во летен семестар."]
-    assert result.courses == ["Бази"]
+    assert result.courses == ["Алгебра", "Бази"]
     assert result.plans
+
+
+def test_has_no_plan_when_one_of_several_courses_is_left() -> None:
+    result = plan_timetable(["Дизајн", "Бази"])
+
+    assert result.not_held
+    assert result.courses == ["Бази"]
+    assert result.plans is None
 
 
 def test_reports_an_unknown_course() -> None:
