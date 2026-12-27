@@ -438,9 +438,12 @@ def _offering(course_id: int, ask_url: str) -> list[ElectiveOffering]:
     result = query_data(
         "select distinct accreditation, semester, in_timetable, timetable_year, "  # noqa: S608
         "students, students_year, recently_held, last_classes from elective_courses "
-        f"where course_id = {int(course_id)} order by accreditation desc, semester",
+        f"where course_id = {int(course_id)} and semester is not null "
+        "order by accreditation desc, semester",
         ask_url,
     )
+    if result.error:
+        logger.warning("offering of course %s not read: %s", course_id, result.error)
     offerings = []
     for row in result.rows or []:
         entry = dict(zip(result.columns or [], row, strict=True))

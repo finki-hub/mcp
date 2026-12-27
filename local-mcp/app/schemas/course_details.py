@@ -235,8 +235,9 @@ class CourseDetails(PrunedModel):
     offering: list[ElectiveOffering] | None = Field(
         None,
         description=(
-            "За изборен предмет: дали се држел последниот пат, по акредитација и "
-            "семестар (со `curricula`)"
+            "Дали предметот се држел последниот пат, по акредитација и семестар во "
+            "кои е изборен барем во една програма; во друга може да е задолжителен, "
+            "види `programs` во `curricula` (со `curricula`)"
         ),
     )
     syllabus: CourseSyllabusText | None = Field(

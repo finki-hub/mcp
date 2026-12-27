@@ -65,3 +65,17 @@ def test_the_offering_needs_the_database_and_curricula(asked: list[str]) -> None
         get_course("крипто", [CourseInclude.TEACHING], "postgres://x").offering is None
     )
     assert asked == []
+
+
+def test_a_failed_query_leaves_the_course_without_an_offering(
+    asked: list[str], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(
+        course_details, "query_data", lambda *_: QueryResult(error="no such view")
+    )
+    course = get_course("крипто", [CourseInclude.CURRICULA], "postgres://x")
+
+    assert course.name == "Криптографија"
+    assert course.offering is None
+    assert "no such view" in caplog.text
+    assert asked == []
