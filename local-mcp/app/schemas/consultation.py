@@ -65,8 +65,7 @@ class ConsultationsByDate(PrunedModel):
         description="Вработените со термин во периодот, по првиот термин",
     )
     ended: list[str] | None = Field(
-        default=None,
-        description="Вработени чии термини во периодот веќе завршиле.",
+        None, description="Вработени чии термини во периодот веќе завршиле"
     )
     without_slots: list[str] | None = Field(
         None,

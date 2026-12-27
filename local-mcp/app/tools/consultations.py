@@ -87,7 +87,9 @@ def list_consultations(
     pages = _read_pages([record["consultations"] for record in staff])
     result.note = _saved_note(pages)
 
-    ended, without, unknown, unavailable = [], [], [], []
+    ended: list[str] = []
+    unknown: list[str] = []
+    without, unavailable = [], []
     for record, page in zip(staff, pages, strict=True):
         name = record.get("name", "")
         if page is None or page.error:
