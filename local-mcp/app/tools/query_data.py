@@ -69,6 +69,27 @@ credits need that many earned, and some names contain 'и' ('Алгоритми 
 структури'). What is left: the mandatory courses not passed, plus electives up to 240 \
 credits (180 for three years). The two-year 'Стручни студии за програмирање' take 120 \
 credits and have no prerequisites.
+- elective_courses(program_code, program, accreditation, course_id, course, \
+study_year, semester, term, credits, only_years, prerequisites, tags, in_timetable, \
+timetable_year, students, students_year, recently_held, last_classes): the electives of \
+the active bachelor programs; use it for every question about which electives there \
+are, by year, semester, term, tag, prerequisite or number of students, in any \
+combination. program_code is e.g. 'KN23', 'SIIS23', 'PIT23', 'IMB23', 'KI23', 'SEIS23', \
+'IE23', 'SSP23', or 'KN18' for accreditation 2018 (which has 'KE18' and no IE or SSP); \
+term 'winter' or 'summer'. tags is a comma-separated text of: ai, math, networking, web, \
+hardware, coding, security, databases, software, devops, mobile, filler (easy), delemangi \
+(a personal pick of the author of FINKI Hub); filter one with tags ILIKE '%databases%', but \
+ai with 'ai' = ANY(string_to_array(tags, ',')). recently_held: the course had classes or \
+students the last time its term came round; in_timetable: classes in the newest timetable \
+of that term, which is of timetable_year; students: everyone enrolled in the course in \
+students_year; last_classes: the last semester with classes, '2024/2025 летен', NULL if \
+none since 2020/2021 (some courses are held without classes). What will be held in a \
+coming semester is known only when timetable_year is that year. The rows repeat for \
+each program, so without a program SELECT DISTINCT course and the columns needed, of \
+accreditation '2023'. Select recently_held and students too, and ORDER BY recently_held DESC, \
+students DESC. E.g. easy third-year summer electives of КН: SELECT course, students, prerequisites, \
+recently_held FROM elective_courses WHERE program_code = 'KN23' AND study_year = 3 AND \
+term = 'summer' AND tags ILIKE '%filler%' ORDER BY recently_held DESC, students DESC.
 - courses(id, name, abbreviation, objectives, content): content is the course's \
 syllabus, its topics week by week, so search content and objectives with ILIKE to \
 find which courses teach a topic, language or tool; the text is Macedonian, so \
