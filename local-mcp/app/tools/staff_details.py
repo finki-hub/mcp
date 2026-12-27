@@ -13,6 +13,7 @@ from app.schemas.staff_details import (
 )
 from app.tools.directus_lookup import find_staff
 from app.tools.faculty import staff_institute, staff_roles
+from app.tools.room import cabinet_place
 from app.tools.schedule import (
     coming_class_days,
     current_timetable,
@@ -58,6 +59,7 @@ def _profile(record: dict) -> StaffProfile:
         active=bool(record.get("active")),
         email=record.get("email") or None,
         cabinet=record.get("cabinet") or None,
+        cabinet_place=cabinet_place(record.get("cabinet")),
         consultations=record.get("consultations") or None,
         courses=record.get("courses") or None,
         profile=record.get("profile") or None,

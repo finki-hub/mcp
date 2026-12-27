@@ -4,7 +4,7 @@ import pytest
 
 from app.schemas.thesis_search import ThesisKind
 from app.tools import room, thesis_search
-from app.tools.room import get_room_data
+from app.tools.room import cabinet_place, get_room_data
 from app.tools.thesis_search import find_theses
 from app.utils import theses
 
@@ -41,6 +41,25 @@ def test_a_room_names_the_active_staff_whose_cabinet_it_is() -> None:
     assert by_location == {"ТМФ": ["Ана Мадевска Богданова"], "МФ": None}
     by_type = {r.type: r.staff for r in get_room_data("СОЦД").rooms or []}
     assert by_type == {"Лабораторија": None, "Кабинет": ["Невена Ацковска"]}
+
+
+def test_a_cabinet_is_placed_by_its_building_and_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rooms = [
+        {"name": "224", "type": "Кабинет", "location": "ТМФ", "floor": 1},
+        {"name": "224", "type": "Предавална", "location": "МФ", "floor": 2},
+        {"name": "10", "type": "Кабинет", "location": "ФИНКИ", "floor": 0},
+        {"name": "26", "type": "Кабинет", "location": "ТМФ", "floor": None},
+        {"name": "117", "type": "Предавална", "location": "ТМФ", "floor": 0},
+    ]
+    monkeypatch.setattr(room, "get_rooms", lambda: rooms)
+
+    assert cabinet_place("224") == "ТМФ, кат 1"
+    assert cabinet_place("10") == "ФИНКИ, приземје"
+    assert cabinet_place("26") == "ТМФ"
+    # A lecture hall of that name is not the cabinet, and a range is no room.
+    assert [cabinet_place(name) for name in ("117", "Ф10 - Ф14", None)] == [None] * 3
 
 
 _THESES = {

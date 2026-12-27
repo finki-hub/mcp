@@ -2,7 +2,7 @@ import pytest
 
 from app.schemas.course_details import CourseInclude
 from app.schemas.staff_details import StaffInclude
-from app.tools import course_details, directus_lookup, staff_details
+from app.tools import course_details, directus_lookup, room, staff_details
 from app.tools.course_details import get_course
 from app.tools.staff_details import get_staff
 
@@ -62,6 +62,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (course_details, directus_lookup, staff_details):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(room, "get_rooms", list)
     monkeypatch.setattr(staff_details, "staff_institute", lambda _id: None)
     monkeypatch.setattr(staff_details, "staff_roles", lambda _id: [])
 

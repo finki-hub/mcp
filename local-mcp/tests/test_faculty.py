@@ -2,7 +2,7 @@ import pytest
 
 from app.schemas.leadership import LeadershipBody
 from app.schemas.staff_details import StaffInclude
-from app.tools import directus_lookup, faculty, staff_details
+from app.tools import directus_lookup, faculty, room, staff_details
 from app.tools.leadership import get_leadership
 from app.tools.staff_details import get_staff
 
@@ -89,6 +89,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (directus_lookup, faculty, staff_details):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(room, "get_rooms", list)
 
 
 def test_the_management_board_keeps_the_page_order() -> None:
