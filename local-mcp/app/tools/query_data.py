@@ -77,7 +77,7 @@ are, by year, semester, term, tag, prerequisite or number of students, in any \
 combination. program_code is e.g. 'KN23', 'SIIS23', 'PIT23', 'IMB23', 'KI23', 'SEIS23', \
 'IE23', 'SSP23', or 'KN18' for accreditation 2018 (which has 'KE18' and no IE or SSP). \
 The three-year variant has its own code with '_3' ('KN23_3'), because some courses \
-mandatory in the four-year one are electives there: use it only when the student says \
+mandatory in the four-year one, such as those of semesters 7 and 8, are electives there: use it only when the student says \
 they are in three-year studies. \
 term 'winter' or 'summer'. tags is a comma-separated text of: ai, math, networking, web, \
 hardware, coding, security, databases, software, devops, mobile, filler (easy), delemangi \
@@ -89,8 +89,8 @@ alone says whether a course was held, in timetable_year. students: everyone enro
 in the course in students_year; last_classes: the last semester with classes in the \
 timetable, '2024/2025 летен', NULL if none since 2020/2021. What will be held in a \
 coming semester is known only when timetable_year is that year. The rows repeat for \
-each program, so without a program SELECT DISTINCT course and the columns needed, of \
-accreditation '2023'. Select recently_held and students too, and ORDER BY recently_held DESC, \
+each program, so without a program SELECT DISTINCT course and the columns needed \
+WHERE program_code LIKE '%23'. Select recently_held and students too, and ORDER BY recently_held DESC, \
 students DESC. E.g. easy third-year summer electives of КН: SELECT course, students, prerequisites, \
 recently_held FROM elective_courses WHERE program_code = 'KN23' AND study_year = 3 AND \
 term = 'summer' AND tags ILIKE '%filler%' ORDER BY recently_held DESC, students DESC.
