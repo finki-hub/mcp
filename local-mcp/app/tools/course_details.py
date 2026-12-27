@@ -13,6 +13,7 @@ from app.schemas.course_details import (
     CourseRecordings,
     CourseSyllabusText,
     CourseTeacher,
+    ElectiveOffering,
 )
 from app.tools.directus_lookup import (
     course_labels_by_name,
@@ -25,6 +26,7 @@ from app.tools.prerequisites import (
     name_key,
     named_courses,
 )
+from app.tools.query_data import query_data
 from app.tools.schedule import (
     course_ids,
     current_timetable,
@@ -431,9 +433,43 @@ def _add_timetable_parts(
             )
 
 
+def _offering(course_id: int, ask_url: str) -> list[ElectiveOffering]:
+    """Whether an elective was held the last time each of its semesters came round."""
+    result = query_data(
+        "select distinct accreditation, semester, in_timetable, timetable_year, "  # noqa: S608
+        "students, students_year, recently_held, last_classes from elective_courses "
+        f"where course_id = {int(course_id)} order by accreditation desc, semester",
+        ask_url,
+    )
+    offerings = []
+    for row in result.rows or []:
+        entry = dict(zip(result.columns or [], row, strict=True))
+        students, year = entry["students"], entry["students_year"]
+        timetable_year = entry["timetable_year"]
+        # A timetable newer than the enrolments decides alone.
+        newer = timetable_year != year
+        classes = "има часови" if entry["in_timetable"] else "нема часови"
+        offerings.append(
+            ElectiveOffering(
+                accreditation=str(entry["accreditation"]),
+                semester=int(str(entry["semester"])),
+                held=bool(entry["in_timetable"] if newer else entry["recently_held"]),
+                note=(
+                    f"Во распоредот за {timetable_year} {classes}; запишани студенти "
+                    f"во {year}: {students}"
+                ),
+                last_classes=str(entry["last_classes"])
+                if entry["last_classes"]
+                else None,
+            )
+        )
+    return offerings
+
+
 def get_course(
     name: str,
     include: list[CourseInclude] | None = None,
+    ask_url: str = "",
 ) -> CourseDetails:
     found = find_course(name)
     if found.record is None:
@@ -464,6 +500,8 @@ def get_course(
     )
     _add_record_parts(details, record, wanted)
     _add_timetable_parts(details, record["id"], wanted)
+    if ask_url and CourseInclude.CURRICULA in wanted:
+        details.offering = _offering(record["id"], ask_url) or None
     if CourseInclude.RECORDINGS in wanted:
         details.recordings = _recordings(record["name"])
     return details

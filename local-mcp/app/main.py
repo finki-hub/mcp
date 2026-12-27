@@ -1639,7 +1639,9 @@ def make_app(settings: Settings) -> MCPServer:
             ),
         ] = None,
     ) -> Annotated[CallToolResult, CourseDetails]:
-        details = await anyio.to_thread.run_sync(lambda: get_course(name, include))
+        details = await anyio.to_thread.run_sync(
+            lambda: get_course(name, include, settings.ASK_DATABASE_URL)
+        )
         return compact_result(details)
 
     @mcp.tool(
