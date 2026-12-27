@@ -195,10 +195,95 @@ def test_reports_an_unknown_course() -> None:
     assert result.plans is None
 
 
-def test_the_tool_returns_compact_json() -> None:
+def test_the_tool_answers() -> None:
     async def main() -> dict:
         result = await app.call_tool("plan_timetable", {"courses": ["Бази"]})
         return json.loads(result.content[0].text)  # type: ignore[union-attr]
 
     payload = anyio.run(main)
     assert payload["plans"][0]["days"] == 1
+
+
+def _use(monkeypatch: pytest.MonkeyPatch, *slots: dict) -> None:
+    monkeypatch.setattr(timetable_plan, "timetable_slots", lambda _: list(slots))
+
+
+def test_a_joint_class_still_needs_the_lab(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use(
+        monkeypatch,
+        _slot(1, "п+ав", 1, "08:00-10:45", "А"),
+        _slot(1, "лв", 2, "08:00-09:45", "А"),
+    )
+    result = plan_timetable(["Алгебра"])
+    assert result.plans
+    assert [len(plan.entries) for plan in result.plans] == [2]
+
+
+def test_plans_no_group_with_a_class_without_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    untimed = {**_slot(1, "ав", 1, "10:00-11:45", "А"), "starts": None}
+    _use(monkeypatch, _slot(1, "п", 1, "08:00-09:45", "А"), untimed)
+    result = plan_timetable(["Алгебра"])
+    assert result.plans is None
+    assert result.unavailable == ["Алгебра"]
+
+
+def test_tells_courses_with_the_same_name_apart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    twins = [
+        {**_COURSES[0], "abbreviation": "АЛ", "degree_cycle": "first"},
+        {**_COURSES[0], "id": 9, "abbreviation": "АЛМ", "degree_cycle": "second"},
+    ]
+    monkeypatch.setattr(
+        directus_lookup, "get_directus_items", lambda *_args, **_kwargs: twins
+    )
+    second = {
+        **_slot(1, "п", 1, "09:00-10:45", "Б"),
+        "course": {"id": 9, "name": "Алгебра"},
+    }
+    _use(monkeypatch, _slot(1, "п", 1, "08:00-09:45", "А"), second)
+    result = plan_timetable(["АЛ", "АЛМ"])
+    assert result.courses
+    assert len(set(result.courses)) == 2
+    assert result.clashes
+
+
+def test_prefers_the_group_that_attends_all_its_classes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use(
+        monkeypatch,
+        _slot(1, "п", 1, "08:00-09:45", "1y-SEIS, 1г-А"),
+        _slot(1, "п", 2, "08:00-09:45", "1г-А"),
+    )
+    for group in (None, "1г-А"):
+        result = plan_timetable(["Алгебра"], group=group)
+        assert result.plans
+        assert len(result.plans[0].entries) == 2
+
+
+def test_avoids_classes_in_english_when_the_group_has_none() -> None:
+    result = plan_timetable(["Графови"], group="2г-Б")
+    assert result.plans
+    assert result.plans[0].entries[0].groups == "1г-А"
+
+
+def test_offers_the_same_week_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    both = {"courses": [{"course": {"id": 2, "name": "Бази"}}]}
+    _use(
+        monkeypatch,
+        _slot(1, "п", 1, "08:00-09:45", "А", **both),
+        _slot(1, "п", 2, "08:00-09:45", "Б", **both),
+    )
+    result = plan_timetable(["Алгебра", "Бази"])
+    assert result.plans
+    weeks = [tuple(entry.day for entry in plan.entries) for plan in result.plans]
+    assert len(weeks) == len(set(weeks)) == 3
+
+
+def test_says_when_not_all_was_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(timetable_plan, "_MAX_STEPS", 3)
+    result = plan_timetable(["Алгебра", "Бази"])
+    assert result.note

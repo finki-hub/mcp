@@ -1931,7 +1931,7 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description="Најран почеток на час (HH:MM).",
                 examples=["10:00"],
-                pattern=r"^\d{2}:\d{2}$",
+                pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
             ),
         ] = None,
         not_after: Annotated[
@@ -1939,7 +1939,7 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description="Најдоцен крај на час (HH:MM).",
                 examples=["16:00"],
-                pattern=r"^\d{2}:\d{2}$",
+                pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
             ),
         ] = None,
     ) -> Annotated[CallToolResult, TimetablePlans]:
