@@ -171,10 +171,17 @@ def _occupants(record: dict) -> list[str] | None:
 
 
 def cabinet_place(cabinet: str | None) -> str | None:
-    """The building and floor of a staff member's cabinet, when one room is it.
+    """The building and floor of a staff member's cabinet.
 
-    The same rooms `_occupants` gives staff to.
+    A range such as "Ф10 - Ф14" has one when both its ends share it.
     """
+    places = {_room_place(name) for name in (cabinet or "").split(" - ")}
+    return places.pop() if len(places) == 1 else None
+
+
+def _room_place(cabinet: str) -> str | None:
+    """The place of the one room of that name; the rooms `_occupants` gives
+    staff to."""
     name = _clean(cabinet)
     named = [room for room in get_rooms() if name and _clean(room.get("name")) == name]
     if len(named) > 1:

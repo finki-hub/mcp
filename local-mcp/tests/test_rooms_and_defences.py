@@ -52,14 +52,18 @@ def test_a_cabinet_is_placed_by_its_building_and_floor(
         {"name": "10", "type": "Кабинет", "location": "ФИНКИ", "floor": 0},
         {"name": "26", "type": "Кабинет", "location": "ТМФ", "floor": None},
         {"name": "117", "type": "Предавална", "location": "ТМФ", "floor": 0},
+        {"name": "Ф10", "type": "Кабинет", "location": "Анекс на ФЕИТ", "floor": 1},
+        {"name": "Ф14", "type": "Кабинет", "location": "Анекс на ФЕИТ", "floor": 1},
     ]
     monkeypatch.setattr(room, "get_rooms", lambda: rooms)
 
     assert cabinet_place("224") == "ТМФ, кат 1"
     assert cabinet_place("10") == "ФИНКИ, приземје"
     assert cabinet_place("26") == "ТМФ"
-    # A lecture hall of that name is not the cabinet, and a range is no room.
-    assert [cabinet_place(name) for name in ("117", "Ф10 - Ф14", None)] == [None] * 3
+    assert cabinet_place("Ф10 - Ф14") == "Анекс на ФЕИТ, кат 1"
+    # A lecture hall of that name is not the cabinet; a range in two places has
+    # none.
+    assert [cabinet_place(name) for name in ("117", "10 - Ф14", None)] == [None] * 3
 
 
 _THESES = {
