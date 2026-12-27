@@ -124,6 +124,7 @@ def test_keeps_the_wishes() -> None:
     late = plan_timetable(["Алгебра", "Бази"], not_before="12:00")
     assert late.plans is None
     assert late.unavailable == ["Алгебра", "Бази"]
+    assert late.note
 
 
 def test_prefers_the_asked_group_and_classes_in_macedonian() -> None:

@@ -282,6 +282,11 @@ def plan_timetable(
         not_held=not_held or None,
         unavailable=[names[one] for one, found in options.items() if not found] or None,
     )
+    if result.unavailable:
+        result.note = (
+            "Нема план: предметите во `unavailable` ги има во распоредот, но "
+            "не со часови што ги исполнуваат желбите."
+        )
     # One course left of several has nothing to clash with, and its plans would
     # read as its whole schedule.
     if not options or result.unavailable or (not_held and len(options) == 1):
