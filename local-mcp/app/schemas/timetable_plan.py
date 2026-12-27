@@ -1,0 +1,45 @@
+from pydantic import Field
+
+from app.schemas.base import PrunedModel
+from app.schemas.schedule import ScheduleEntry
+
+
+class TimetablePlan(PrunedModel):
+    entries: list[ScheduleEntry] = Field(
+        ..., description="Термините на планот, подредени по ден и време"
+    )
+    days: int = Field(..., description="Во колку дена има настава", examples=[3])
+
+
+class TimetablePlans(PrunedModel):
+    timetable: str | None = Field(
+        None,
+        description="Распоредот од кој се термините (најновиот главен распоред)",
+        examples=["raspored-zimski-2026-27-W (10/10/2026 - 15/1/2027)"],
+    )
+    courses: list[str] | None = Field(None, description="Предметите во плановите")
+    plans: list[TimetablePlan] | None = Field(
+        None,
+        description=(
+            "До три планови без преклопувања, најдобриот прв: со најмалку "
+            "мешање групи, потоа со најмалку денови и паузи"
+        ),
+    )
+    clashes: list[str] | None = Field(
+        None,
+        description="Предмети што се преклопуваат во секоја комбинација",
+        examples=[["Бази на податоци и Калкулус"]],
+    )
+    unavailable: list[str] | None = Field(
+        None, description="Предмети без термини што ги исполнуваат желбите"
+    )
+    not_held: list[str] | None = Field(
+        None,
+        description="Предмети што ги нема во распоредот; не се во плановите",
+        examples=[["„Оперативни системи“ се слуша во летен семестар."]],
+    )
+    note: str | None = Field(None, description="Напомена за резултатот")
+    error: str | None = Field(None, description="Порака за грешка")
+    suggestions: list[str] | None = Field(
+        None, description="Предлози кога предмет е нееднозначен или не е пронајден"
+    )

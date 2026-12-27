@@ -1,0 +1,188 @@
+import json
+
+import anyio
+import pytest
+
+from app.main import app
+from app.schemas.timetable import TimetableDay
+from app.tools import directus_lookup, schedule, timetable_plan
+from app.tools.timetable_plan import plan_timetable
+
+_NAMES = {1: "Алгебра", 2: "Бази", 3: "Вовед", 4: "Графови", 5: "Дизајн"}
+_COURSES = [
+    {"id": key, "name": name, "name_en": None, "abbreviation": None}
+    for key, name in _NAMES.items()
+]
+
+
+def _slot(
+    course: int, kind: str, day: int, hours: str, groups: str, **values: object
+) -> dict:
+    starts, ends = hours.split("-")
+    return {
+        "subject": _NAMES[course],
+        "kind": kind,
+        "day": day,
+        "starts": starts,
+        "ends": ends,
+        "groups": groups,
+        "course": {"id": course, "name": _NAMES[course]},
+        **values,
+    }
+
+
+_SLOTS = [
+    # Group A of Алгебра clashes with the only class of Бази; B does not.
+    _slot(1, "п", 1, "08:10-09:45", "1г-А"),
+    _slot(1, "ав", 2, "08:10-09:45", "1г-А"),
+    _slot(1, "п", 3, "08:10-09:45", "1г-Б"),
+    _slot(1, "ав", 1, "10:00-11:45", "1г-Б"),
+    _slot(2, "п", 1, "09:00-10:00", "2г-А"),
+    # Always over the class of Бази.
+    _slot(3, "п", 1, "09:30-11:00", "3г-А"),
+    # In English, though earlier in the list.
+    _slot(4, "п", 1, "11:00-11:45", "1y-SEIS"),
+    _slot(4, "п", 5, "15:00-16:45", "1г-А"),
+]
+
+
+@pytest.fixture(autouse=True)
+def _directus(monkeypatch: pytest.MonkeyPatch) -> None:
+    tables: dict[str, list[dict]] = {
+        "courses": _COURSES,
+        "timetables": [{"id": 1, "title": "raspored (10/10/2026 - 15/1/2027)"}],
+        "timetable_slots": _SLOTS,
+        "course_curricula": [{"entry": {"semester": 2}}],
+    }
+
+    def read(collection: str, params: object = None) -> list[dict]:
+        del params
+        return tables.get(collection, [])
+
+    monkeypatch.setattr(directus_lookup, "get_directus_items", read)
+    monkeypatch.setattr(schedule, "get_directus_items", read)
+
+
+def _hours(plan: timetable_plan.TimetablePlan) -> list[tuple[str, str | None]]:
+    return [(entry.day.value, entry.starts) for entry in plan.entries]
+
+
+def test_takes_the_group_that_does_not_clash() -> None:
+    result = plan_timetable(["Алгебра", "Бази"])
+
+    assert result.plans
+    # Group A has its lecture over the one of Бази.
+    assert _hours(result.plans[0]) == [
+        ("Понеделник", "09:00"),
+        ("Понеделник", "10:00"),
+        ("Среда", "08:10"),
+    ]
+    assert result.plans[0].days == 2
+    assert result.clashes is None
+
+
+def test_names_the_courses_that_always_clash() -> None:
+    result = plan_timetable(["Алгебра", "Бази", "Вовед"])
+
+    assert result.plans is None
+    assert result.clashes == ["Бази и Вовед"]
+
+
+def test_says_when_only_all_courses_together_do_not_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slots = [
+        _slot(1, "п", 1, "08:00-09:00", "А"),
+        _slot(1, "п", 1, "09:00-10:00", "Б"),
+        _slot(2, "п", 1, "08:00-09:00", "А"),
+        _slot(2, "п", 1, "09:00-10:00", "Б"),
+        _slot(4, "п", 1, "08:00-09:00", "А"),
+        _slot(4, "п", 1, "09:00-10:00", "Б"),
+    ]
+    monkeypatch.setattr(timetable_plan, "timetable_slots", lambda _: slots)
+
+    result = plan_timetable(["Алгебра", "Бази", "Графови"])
+
+    assert result.plans is None
+    assert result.clashes is None
+    assert result.note == "Секои два предмета се вклопуваат, но сите заедно не."
+
+
+def test_keeps_the_wishes() -> None:
+    result = plan_timetable(["Алгебра"], days_off=[TimetableDay.MONDAY])
+    assert result.plans
+    assert _hours(result.plans[0]) == [("Вторник", "08:10"), ("Среда", "08:10")]
+
+    late = plan_timetable(["Алгебра", "Бази"], not_before="12:00")
+    assert late.plans is None
+    assert late.unavailable == ["Алгебра", "Бази"]
+
+
+def test_prefers_the_asked_group_and_classes_in_macedonian() -> None:
+    result = plan_timetable(["Алгебра"], group="1г-Б")
+    assert result.plans
+    assert {entry.groups for entry in result.plans[0].entries} == {"1г-Б"}
+
+    macedonian = plan_timetable(["Графови"])
+    assert macedonian.plans
+    assert [entry.groups for entry in macedonian.plans[0].entries] == ["1г-А"]
+    english = plan_timetable(["Графови"], group="1y-SEIS")
+    assert english.plans
+    assert [entry.groups for entry in english.plans[0].entries] == ["1y-SEIS"]
+
+
+def test_attends_every_class_of_a_group(monkeypatch: pytest.MonkeyPatch) -> None:
+    slots = [
+        _slot(1, "п", 2, "18:00-19:45", "А"),
+        _slot(1, "п", 4, "18:00-19:45", "А"),
+        _slot(1, "п+ав", 4, "18:00-20:45", "Б"),
+        _slot(2, "п", 4, "19:00-19:45", "А"),
+    ]
+    monkeypatch.setattr(timetable_plan, "timetable_slots", lambda _: slots)
+
+    alone = plan_timetable(["Алгебра"])
+    assert alone.plans
+    assert [plan.days for plan in alone.plans] == [1, 2]
+    assert plan_timetable(["Алгебра", "Бази"]).clashes == ["Алгебра и Бази"]
+
+
+def test_a_class_two_courses_share_is_no_clash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shared = _slot(
+        1,
+        "п",
+        1,
+        "08:00-09:45",
+        "А",
+        courses=[{"course": {"id": 2, "name": "Бази"}}],
+    )
+    monkeypatch.setattr(timetable_plan, "timetable_slots", lambda _: [shared])
+
+    result = plan_timetable(["Алгебра", "Бази"])
+
+    assert result.plans
+    assert len(result.plans[0].entries) == 1
+
+
+def test_plans_the_rest_without_a_course_of_the_other_semester() -> None:
+    result = plan_timetable(["Дизајн", "Бази"])
+
+    assert result.not_held == ["„Дизајн“ се слуша во летен семестар."]
+    assert result.courses == ["Бази"]
+    assert result.plans
+
+
+def test_reports_an_unknown_course() -> None:
+    result = plan_timetable(["Непостоечки предмет", "Бази"])
+    assert result.error
+    assert result.plans is None
+
+
+def test_the_tool_returns_compact_json() -> None:
+    async def main() -> dict:
+        result = await app.call_tool("plan_timetable", {"courses": ["Бази"]})
+        return json.loads(result.content[0].text)  # type: ignore[union-attr]
+
+    payload = anyio.run(main)
+    assert payload["plans"][0]["days"] == 1
