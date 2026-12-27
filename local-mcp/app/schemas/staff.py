@@ -63,6 +63,11 @@ class StaffProfile(BaseModel):
         description="Канцеларија/кабинет на вработениот",
         examples=["Ф10 - Ф14"],
     )
+    cabinet_place: str | None = Field(
+        None,
+        description="Каде е кабинетот: зграда и кат",
+        examples=["ТМФ, кат 1"],
+    )
     consultations: str | None = Field(
         None,
         description="Линк до распоредот за консултации",

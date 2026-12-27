@@ -7,7 +7,7 @@ from mcp.types import CallToolResult
 from app.main import app
 from app.schemas.staff_details import StaffInclude
 from app.schemas.timetable import TimetableDay
-from app.tools import calendar, directus_lookup, faculty, schedule, staff_details
+from app.tools import calendar, directus_lookup, faculty, room, schedule, staff_details
 from app.tools.schedule import schedule as schedule_of
 from app.tools.staff_details import get_staff
 
@@ -110,6 +110,9 @@ _SLOTS = [
 ]
 
 
+_OFFICES = [{"name": "209", "type": "Кабинет", "location": "ТМФ", "floor": 1}]
+
+
 def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
     if collection == "staff":
         return [_PROFILE] if "filter[id][_eq]" in params else _STAFF
@@ -180,6 +183,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (directus_lookup, faculty, schedule, staff_details):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(room, "get_rooms", lambda: _OFFICES)
 
 
 def test_staff_schedule_is_sorted_by_day_and_time() -> None:
@@ -338,6 +342,7 @@ def test_get_staff_includes_only_what_is_asked() -> None:
 
     assert brief.staff is not None
     assert brief.staff.cabinet == "209"
+    assert brief.staff.cabinet_place == "ТМФ, кат 1"
     assert brief.staff.doctoral_mentor is True
     assert brief.staff.openalex == ["https://openalex.org/A5000000001"]
     assert brief.teaching is None

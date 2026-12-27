@@ -170,6 +170,22 @@ def _occupants(record: dict) -> list[str] | None:
     )
 
 
+def cabinet_place(cabinet: str | None) -> str | None:
+    """The building and floor of a staff member's cabinet, when one room is it.
+
+    The same rooms `_occupants` gives staff to.
+    """
+    name = _clean(cabinet)
+    named = [room for room in get_rooms() if name and _clean(room.get("name")) == name]
+    if len(named) > 1:
+        named = [room for room in named if room.get("type") == RoomType.CABINET]
+    if len(named) != 1 or named[0].get("type") == RoomType.LECTURE_HALL:
+        return None
+    floor = _clean(named[0].get("floor"))
+    level = "приземје" if floor == "0" else floor and f"кат {floor}"
+    return ", ".join(filter(None, (_clean(named[0].get("location")), level))) or None
+
+
 def _build_room(record: dict) -> Room:
     return Room(
         name=_clean(record.get("name")) or "",
