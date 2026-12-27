@@ -27,6 +27,8 @@ DEFAULT_THESIS_LIMIT = 20
 # An abstract is up to 4,000 characters, so only a short answer has them.
 _MAX_WITH_ABSTRACT = 3
 
+_WRITTEN_NOTE = "Нема такви трудови со овој вработен во комисијата. Ова се трудови што ги напишал/а."
+
 # One topic as titles write it, in either language. Each is a list of word
 # starts, as many words in a row.
 _TOPICS = (
@@ -61,7 +63,7 @@ def _dissertations() -> list[dict]:
         "doctoral_dissertations",
         {
             "fields": "id,title,student_name,mentor.id,mentor.name,mentor_name,year,"
-            "presented,abstract",
+            "presented,abstract,staff",
             "limit": -1,
         },
     )
@@ -83,7 +85,8 @@ def _theses(kind: ThesisKind) -> list[dict]:
     rows = get_directus_items(
         collection,
         {
-            "fields": f"id,title,student_index,student_name,mentor,year,status,{date}",
+            "fields": f"id,title,student_index,student_name,mentor,year,status,{date}"
+            + (",staff" if kind == ThesisKind.MASTER else ""),
             "limit": -1,
         },
     )
@@ -452,6 +455,15 @@ def find_theses(
     )
     day = today or skopje_today()
     matches = _matches(theses, staff_id, filters, mentors, today=day)
+    note: str | None = None
+    if not matches and staff_id is not None and role is None:
+        # "The dissertation of" a staff member is also the one they wrote.
+        written = {
+            each: [thesis for thesis in rows if thesis.get("staff") == staff_id]
+            for each, rows in theses.items()
+        }
+        matches = _matches(written, None, filters, today=day)
+        note = _WRITTEN_NOTE if matches else None
 
     if upcoming:
         # The soonest first. Some dissertations carry only a year as the date,
@@ -472,5 +484,6 @@ def find_theses(
         total=len(matches),
         truncated=len(matches) > limit,
         staff=staff_name,
+        note=note,
         items=items,
     )

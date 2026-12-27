@@ -1,3 +1,5 @@
+import sys
+
 import anyio
 import pytest
 from mcp.types import CallToolResult
@@ -602,3 +604,29 @@ def test_only_a_few_theses_come_with_their_abstracts(
         "Апстракт 6",
     ]
     assert abstracts(2024) == [None] * 4
+
+
+def test_a_staff_member_on_no_committee_is_found_as_the_author(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    own = {
+        "id": 9,
+        "title": "Поврзани податоци",
+        "student_name": "Ристе Стојанов",
+        "mentor": {"id": 24, "name": "Весна Димитрова"},
+        "staff": 97,
+        "year": 2017,
+    }
+    monkeypatch.setattr(sys.modules[__name__], "_DOCTORAL", [*_DOCTORAL, own])
+
+    def search(staff: str, role: ThesisRole | None = None) -> tuple[list[str], bool]:
+        found = find_theses(kind=ThesisKind.DOCTORAL, staff=staff, role=role)
+        return [thesis.title for thesis in found.items or []], bool(found.note)
+
+    assert search("Ристе Стојанов") == (["Поврзани податоци"], True)
+    # Asked as the mentor, the one they wrote is not an answer.
+    assert search("Ристе Стојанов", ThesisRole.MENTOR) == ([], False)
+    assert search("Весна Димитрова") == (
+        ["Квантно отпорна криптографија", "Поврзани податоци"],
+        False,
+    )
