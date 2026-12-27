@@ -56,6 +56,7 @@ from app.schemas.timetable import (
     TimetableLessonType,
     TimetableSummary,
 )
+from app.schemas.timetable_plan import TimetablePlans
 from app.tools.announcement import get_announcement, search_announcements
 from app.tools.anto import get_random_anto_quote
 from app.tools.calendar import academic_calendar
@@ -93,6 +94,7 @@ from app.tools.timetable import (
     list_timetable_rooms,
     list_timetables,
 )
+from app.tools.timetable_plan import MAX_COURSES, plan_timetable
 from app.utils.analytics import (
     capture_lifecycle_event,
     init_analytics,
@@ -1834,6 +1836,7 @@ def make_app(settings: Settings) -> MCPServer:
             "вработен, предмет, просторија и/или група, со можен ден. Филтрите се "
             "комбинираат со И; имињата се пронаоѓаат толерантно (и кратенки на "
             "предмети, на пр. „АПС“), а при нееднозначност враќа предлози. За "
+            "распоред за повеќе предмети користи `plan_timetable`. За "
             "постари или прво-неделни распореди користи ги `list_timetable_*`."
         ),
         annotations=ToolAnnotations(
@@ -1876,6 +1879,77 @@ def make_app(settings: Settings) -> MCPServer:
         result = await anyio.to_thread.run_sync(
             lambda: schedule(
                 staff=staff, course=course, room=room, group=group, day=day
+            ),
+        )
+        return compact_result(result)
+
+    @mcp.tool(
+        name="plan_timetable",
+        description=(
+            "Составува неделен распоред без преклопувања за дадени предмети, од "
+            "најновиот главен распоред на ФИНКИ: предавања и вежби за секој "
+            "предмет, по потреба од различни групи. Кога не може, враќа кои "
+            "предмети секогаш се преклопуваат. Користи ја и за „дали ми се "
+            "преклопуваат X и Y“. Не барај програма или група од студентот. За "
+            "сите термини на еден предмет користи `schedule`."
+        ),
+        annotations=ToolAnnotations(
+            title="Распоред без преклопувања",
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=True,
+            readOnlyHint=True,
+        ),
+    )
+    @track_tool("plan_timetable")
+    async def plan_timetable_tool(
+        courses: Annotated[
+            list[Annotated[str, Field(max_length=256)]],
+            Field(
+                description="Имиња или кратенки на предметите.",
+                examples=[["Бази на податоци", "АПС"]],
+                min_length=1,
+                max_length=MAX_COURSES,
+            ),
+        ],
+        group: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Група од распоредот што има предност, само ако студентот ја "
+                    "кажал, на пр. „3г-СИИС“."
+                ),
+                max_length=64,
+            ),
+        ] = None,
+        days_off: Annotated[
+            list[TimetableDay] | None,
+            Field(description="Денови без настава.", examples=[["Петок"]]),
+        ] = None,
+        not_before: Annotated[
+            str | None,
+            Field(
+                description="Најран почеток на час (HH:MM).",
+                examples=["10:00"],
+                pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+            ),
+        ] = None,
+        not_after: Annotated[
+            str | None,
+            Field(
+                description="Најдоцен крај на час (HH:MM).",
+                examples=["16:00"],
+                pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+            ),
+        ] = None,
+    ) -> Annotated[CallToolResult, TimetablePlans]:
+        result = await anyio.to_thread.run_sync(
+            lambda: plan_timetable(
+                courses,
+                group=group,
+                days_off=days_off,
+                not_before=not_before,
+                not_after=not_after,
             ),
         )
         return compact_result(result)

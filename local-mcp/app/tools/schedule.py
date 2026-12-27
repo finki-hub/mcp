@@ -21,7 +21,7 @@ from app.utils.query_matcher import transliterate_and_normalize
 # the course, room and staff its timetable names were matched to.
 
 # Directus numbers the days 1 (Monday) to 5 (Friday).
-_DAYS = {
+DAYS = {
     1: TimetableDay.MONDAY,
     2: TimetableDay.TUESDAY,
     3: TimetableDay.WEDNESDAY,
@@ -134,7 +134,7 @@ def to_entry(slot: dict) -> ScheduleEntry:
     return ScheduleEntry(
         course=" / ".join(names) if names else slot.get("subject") or "",
         kind=slot.get("kind") or None,
-        day=_DAYS[slot["day"]],
+        day=DAYS[slot["day"]],
         starts=slot.get("starts"),
         ends=slot.get("ends"),
         room=room_label(room) if isinstance(room, dict) else slot.get("classroom"),
@@ -145,7 +145,7 @@ def to_entry(slot: dict) -> ScheduleEntry:
 
 def sorted_entries(slots: list[dict]) -> list[ScheduleEntry]:
     # A slot without a weekday cannot be placed, so it is left out.
-    placed = [slot for slot in slots if slot.get("day") in _DAYS]
+    placed = [slot for slot in slots if slot.get("day") in DAYS]
     ordered = sorted(
         placed,
         key=lambda slot: (
@@ -157,7 +157,7 @@ def sorted_entries(slots: list[dict]) -> list[ScheduleEntry]:
     return [to_entry(slot) for slot in ordered]
 
 
-def _in_group(slot: dict, group: str) -> bool:
+def in_group(slot: dict, group: str) -> bool:
     query = transliterate_and_normalize(group)
     return any(
         transliterate_and_normalize(name).startswith(query)
@@ -192,7 +192,7 @@ def coming_class_days(timetable: dict, today: str | None = None) -> ClassDays | 
 
 def last_dates(days: ClassDays) -> dict[TimetableDay, str]:
     return {
-        _DAYS[weekday + 1]: day for weekday, day in sorted(days.last_by_weekday.items())
+        DAYS[weekday + 1]: day for weekday, day in sorted(days.last_by_weekday.items())
     }
 
 
@@ -238,7 +238,7 @@ def _failed(found: Found) -> Schedule:
     return Schedule(error=found.error, suggestions=found.suggestions)
 
 
-def _semester_note(timetable: dict, course_id: int, name: str) -> str | None:
+def semester_note(timetable: dict, course_id: int, name: str) -> str | None:
     """That a course is only held in the other semester than a timetable's."""
     first = _title_day(timetable, _FIRST_DAY_RE)
     if first is None:
@@ -276,8 +276,8 @@ def _slot_wanted(
     )
     return (
         all(checks)
-        and (group is None or _in_group(slot, group))
-        and (day is None or _DAYS.get(slot.get("day") or 0) == day)
+        and (group is None or in_group(slot, group))
+        and (day is None or DAYS.get(slot.get("day") or 0) == day)
     )
 
 
@@ -329,7 +329,7 @@ def schedule(
         last_dates=last_dates(days) if days else None,
         days_without_classes=(days.without or None) if days else None,
         note=(
-            _semester_note(timetable, wanted["course"], matched["course"])
+            semester_note(timetable, wanted["course"], matched["course"])
             if course and not any(wanted["course"] in course_ids(s) for s in all_slots)
             else None
         ),
