@@ -28,8 +28,8 @@ DEFAULT_DAYS: Final = 7
 MAX_DAYS: Final = 14
 
 
-def _today() -> date:
-    return datetime.now(SKOPJE).date()
+def _now() -> datetime:
+    return datetime.now(SKOPJE)
 
 
 def _read_pages(urls: list[str]) -> list[StaffConsultations | None]:
@@ -63,7 +63,9 @@ def list_consultations(
     date_to: date | None = None,
     position: str | None = None,
 ) -> ConsultationsByDate:
-    today = _today()
+    now = _now()
+    today = now.date()
+    ended_by = f"{today.isoformat()} {now:%H:%M}"
     start = max(date_from or today, today)
     end = date_to or start + timedelta(days=DEFAULT_DAYS - 1)
     result = ConsultationsByDate(date_from=start.isoformat(), date_to=end.isoformat())
@@ -85,7 +87,9 @@ def list_consultations(
     pages = _read_pages([record["consultations"] for record in staff])
     result.note = _saved_note(pages)
 
-    without, unknown, unavailable = [], [], []
+    ended: list[str] = []
+    unknown: list[str] = []
+    without, unavailable = [], []
     for record, page in zip(staff, pages, strict=True):
         name = record.get("name", "")
         if page is None or page.error:
@@ -96,7 +100,13 @@ def list_consultations(
             (slot for slot in listed if start <= date.fromisoformat(slot.date) <= end),
             key=lambda slot: (slot.date, slot.start),
         )
-        if within:
+        coming = [slot for slot in within if f"{slot.date} {slot.end}" > ended_by]
+        if within and not coming:
+            # A full page may hide a later slot in the period.
+            hidden = len(listed) >= VISIBLE_SLOTS and listed[-1] in within
+            (unknown if hidden and end > today else ended).append(name)
+            continue
+        if coming:
             result.staff.append(
                 StaffSlots(
                     staff=name,
@@ -108,7 +118,7 @@ def list_consultations(
                             end=slot.end,
                             location=slot.location,
                         )
-                        for slot in within
+                        for slot in coming
                     ],
                 )
             )
@@ -121,6 +131,7 @@ def list_consultations(
     result.staff.sort(
         key=lambda entry: (entry.slots[0].date, entry.slots[0].start, entry.staff)
     )
+    result.ended = sorted(ended) or None
     result.without_slots = sorted(without) or None
     result.unknown = sorted(unknown) or None
     result.unavailable = sorted(unavailable) or None
