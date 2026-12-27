@@ -29,6 +29,7 @@ _OPTIONS: dict[StatsMetric, set[str]] = {
     StatsMetric.THESES_PER_YEAR: {"year", "kind", "staff"},
     StatsMetric.TOP_MENTORS: {"year", "kind", "ascending"},
     StatsMetric.TEACHING_LOAD: {"ascending"},
+    StatsMetric.COURSES_PER_TEACHER: {"ascending"},
 }
 
 # A bachelor thesis is listed from the day it is proposed, a master's only gets
@@ -277,10 +278,11 @@ def _top_mentors(
     )
 
 
-def _teaching_load(limit: int, *, ascending: bool) -> Stats:
+def _teaching(metric: StatsMetric, limit: int, *, ascending: bool) -> Stats:
+    """Teachers in the current timetable, by weekly hours or by courses."""
     timetable = current_timetable()
     if timetable is None:
-        return Stats(metric=StatsMetric.TEACHING_LOAD, error="Нема главен распоред.")
+        return Stats(metric=metric, error="Нема главен распоред.")
     rows = get_directus_items(
         "course_teaching",
         {
@@ -292,25 +294,25 @@ def _teaching_load(limit: int, *, ascending: bool) -> Stats:
         },
     )
     names = _names("staff")
-    total, top = _ranked(
-        [
+    by_courses = metric == StatsMetric.COURSES_PER_TEACHER
+    counted: list[StatRow] = []
+    for row in rows:
+        if row.get("staff") not in names:
+            continue
+        hours = _number((row.get("sum") or {}).get("periods"))
+        courses = _number((row.get("countDistinct") or {}).get("course"))
+        counted.append(
             StatRow(
                 label=names[row["staff"]],
-                value=_number((row.get("sum") or {}).get("periods")),
-                parts={
-                    "courses": _number((row.get("countDistinct") or {}).get("course"))
-                },
+                value=courses if by_courses else hours,
+                parts={"hours": hours} if by_courses else {"courses": courses},
             )
-            for row in rows
-            if row.get("staff") in names
-        ],
-        limit,
-        ascending=ascending,
-    )
+        )
+    total, top = _ranked(counted, limit, ascending=ascending)
     return Stats(
-        metric=StatsMetric.TEACHING_LOAD,
+        metric=metric,
         scope=timetable["title"],
-        unit="неделни часови",
+        unit="предмети" if by_courses else "неделни часови",
         total=total,
         rows=top or None,
     )
@@ -347,8 +349,8 @@ def stats(
         return _top_courses(academic_year, limit, ascending=ascending)
     if metric == StatsMetric.TOP_MENTORS:
         return _top_mentors(kind, year, limit, ascending=ascending)
-    if metric == StatsMetric.TEACHING_LOAD:
-        return _teaching_load(limit, ascending=ascending)
+    if metric in (StatsMetric.TEACHING_LOAD, StatsMetric.COURSES_PER_TEACHER):
+        return _teaching(metric, limit, ascending=ascending)
 
     staff_id: int | None = None
     scope: str | None = None
