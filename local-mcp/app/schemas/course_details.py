@@ -154,6 +154,20 @@ class CourseCurriculum(PrunedModel):
     )
 
 
+class ElectiveOffering(PrunedModel):
+    accreditation: str = Field(..., description="Акредитација", examples=["2023"])
+    semester: int = Field(..., description="Семестар (1-8)", examples=[8])
+    held: bool = Field(
+        ..., description="Дали предметот се држел последниот пат кога бил на ред"
+    )
+    note: str = Field(..., description="Од што се гледа тоа")
+    last_classes: str | None = Field(
+        None,
+        description="Последниот семестар со часови, од 2020/2021 наваму",
+        examples=["2024/2025 летен"],
+    )
+
+
 class CourseSyllabusText(PrunedModel):
     objectives: str | None = Field(None, description="Цели на предметот")
     content: str | None = Field(
@@ -217,6 +231,14 @@ class CourseDetails(PrunedModel):
     curricula: list[CourseCurriculum] | None = Field(
         None,
         description="Предметот во секоја акредитација (со `curricula`)",
+    )
+    offering: list[ElectiveOffering] | None = Field(
+        None,
+        description=(
+            "Дали предметот се држел последниот пат, по акредитација и семестар во "
+            "кои е изборен барем во една програма; во друга може да е задолжителен, "
+            "види `programs` во `curricula` (со `curricula`)"
+        ),
     )
     syllabus: CourseSyllabusText | None = Field(
         None,

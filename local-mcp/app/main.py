@@ -1588,7 +1588,7 @@ def make_app(settings: Settings) -> MCPServer:
         description=(
             "Враќа предмет од FINKI Hub (Directus) по име или кратенка (на пр. „АПС“), "
             "а со `include` и: `curricula` (код, семестар, кредити, предуслови и "
-            "статус по програма во секоја акредитација), `syllabus` (цели и содржина "
+            "статус по програма во секоја акредитација, а за изборен и дали се држел последниот пат), `syllabus` (цели и содржина "
             "по недели), `equivalencies` (еквивалентни предмети низ акредитациите), "
             "`enrollments` (број на студенти по година), `teaching` (наставници од најновиот "
             "распоред во кој се држи), `schedule` (термини во тековниот распоред) и "
@@ -1639,7 +1639,9 @@ def make_app(settings: Settings) -> MCPServer:
             ),
         ] = None,
     ) -> Annotated[CallToolResult, CourseDetails]:
-        details = await anyio.to_thread.run_sync(lambda: get_course(name, include))
+        details = await anyio.to_thread.run_sync(
+            lambda: get_course(name, include, settings.ASK_DATABASE_URL)
+        )
         return compact_result(details)
 
     @mcp.tool(
