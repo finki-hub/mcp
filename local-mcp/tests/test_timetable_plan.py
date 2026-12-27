@@ -143,6 +143,7 @@ def test_attends_every_class_of_a_group(monkeypatch: pytest.MonkeyPatch) -> None
     slots = [
         _slot(1, "п", 2, "18:00-19:45", "А"),
         _slot(1, "п", 4, "18:00-19:45", "А"),
+        _slot(1, "ав", 4, "20:00-20:45", "А"),
         _slot(1, "п+ав", 4, "18:00-20:45", "Б"),
         _slot(2, "п", 4, "19:00-19:45", "А"),
     ]
@@ -213,6 +214,19 @@ def test_a_joint_class_still_needs_the_lab(monkeypatch: pytest.MonkeyPatch) -> N
         monkeypatch,
         _slot(1, "п+ав", 1, "08:00-10:45", "А"),
         _slot(1, "лв", 2, "08:00-09:45", "А"),
+    )
+    result = plan_timetable(["Алгебра"])
+    assert result.plans
+    assert [len(plan.entries) for plan in result.plans] == [2]
+
+
+def test_a_lecture_next_to_joint_classes_is_not_the_whole_course(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use(
+        monkeypatch,
+        _slot(1, "п", 1, "08:00-09:45", "А, Б"),
+        _slot(1, "п+ав", 2, "08:00-10:45", "Б"),
     )
     result = plan_timetable(["Алгебра"])
     assert result.plans

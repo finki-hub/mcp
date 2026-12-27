@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterable
-from itertools import combinations, product
+from itertools import chain, combinations, product
 from typing import NamedTuple
 
 from app.schemas.timetable import TimetableDay
@@ -56,17 +56,15 @@ class _Search:
         # The courses with the fewest options first, so clashes show early.
         self._options = sorted(options, key=len)
         self._steps = 0
+        self.cut_short = False
         self.best: list[tuple[tuple[int, ...], list[_Option]]] = []
-
-    @property
-    def cut_short(self) -> bool:
-        return self._steps >= _MAX_STEPS
 
     def run(self) -> None:
         self._extend([], 0)
 
     def _extend(self, chosen: list[_Option], time: int) -> None:
-        if self.cut_short:
+        if self._steps >= _MAX_STEPS:
+            self.cut_short = True
             return
         self._steps += 1
         cost = _cost(chosen, time)
@@ -154,7 +152,9 @@ def _asked(bundle: _Bundle, group: str | None) -> bool:
 
 
 def _placed(slot: dict) -> bool:
-    return bool(slot.get("day") in DAYS and slot.get("starts") and slot.get("ends"))
+    if slot.get("day") not in DAYS or not slot.get("starts") or not slot.get("ends"):
+        return False
+    return _minutes(slot["starts"]) < _minutes(slot["ends"])
 
 
 def _option(parts: tuple[_Bundle, ...], group: str | None) -> _Option | None:
@@ -173,14 +173,24 @@ def _option(parts: tuple[_Bundle, ...], group: str | None) -> _Option | None:
 
 def _options(slots: list[dict], group: str | None) -> list[_Option]:
     """Every way to attend a course: one group's classes of each kind."""
-    kinds: dict[str, list[_Bundle]] = {}
-    for kind in {slot.get("kind") or "": None for slot in slots}:
-        kinds[kind] = _bundles([s for s in slots if (s.get("kind") or "") == kind])
-    joint = kinds.pop(_JOINT_KIND, None)
-    ways = [list(kinds.values())] if not joint or kinds.keys() & _JOINED_KINDS else []
+    kinds: dict[str, list[dict]] = {}
+    for slot in slots:
+        kinds.setdefault(slot.get("kind") or "", []).append(slot)
+    joint = kinds.pop(_JOINT_KIND, [])
+    others = [_bundles(kinds[kind]) for kind in kinds if kind not in _JOINED_KINDS]
+    joined = [kinds[kind] for kind in kinds if kind in _JOINED_KINDS]
+    ways = []
     if joint:
-        rest = [kinds[kind] for kind in kinds if kind not in _JOINED_KINDS]
-        ways.append([joint, *rest])
+        # A group with a joint class attends its other ones too.
+        whole = [
+            bundle
+            for bundle in _bundles([*joint, *chain.from_iterable(joined)])
+            if any(slot.get("kind") == _JOINT_KIND for slot in bundle.slots)
+        ]
+        ways.append([whole, *others])
+    # Next to joint classes, a lecture alone is only a part of the course.
+    if not joint or len(joined) == len(_JOINED_KINDS):
+        ways.append([*map(_bundles, joined), *others])
     options = [
         option
         for way in ways
