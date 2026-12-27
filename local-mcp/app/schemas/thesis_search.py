@@ -72,6 +72,7 @@ class ThesisSearch(PrunedModel):
         None,
         description="Пронајдениот вработен, ако е зададен `staff`",
     )
+    note: str | None = Field(None, description="Напомена за резултатот")
     items: list[ThesisMatch] | None = Field(
         None,
         description="Трудови, најновите прво; со `upcoming` најблиската одбрана прва",
