@@ -24,6 +24,8 @@ from app.utils.theses import DEFENDED_BACHELOR, bachelor_defence_days
 # mentor, so a staff member is found on one only as its mentor.
 
 DEFAULT_THESIS_LIMIT = 20
+# An abstract is up to 4,000 characters, so only a short answer has them.
+_MAX_WITH_ABSTRACT = 3
 
 # One topic as titles write it, in either language. Each is a list of word
 # starts, as many words in a row.
@@ -59,7 +61,7 @@ def _dissertations() -> list[dict]:
         "doctoral_dissertations",
         {
             "fields": "id,title,student_name,mentor.id,mentor.name,mentor_name,year,"
-            "presented",
+            "presented,abstract",
             "limit": -1,
         },
     )
@@ -152,6 +154,7 @@ def _match(
         **_days(kind, thesis, today),
         status=thesis.get("status") or None,
         role=role,
+        abstract=thesis.get("abstract") or None,
         url=thesis_url(
             kind,
             title=thesis.get("title"),
@@ -462,9 +465,12 @@ def find_theses(
     else:
         # Newest first: by year, then by date within it.
         matches.sort(key=lambda pair: pair[0], reverse=True)
+    items = [thesis for _date, thesis in matches[:limit]]
+    if len(items) > _MAX_WITH_ABSTRACT:
+        items = [item.model_copy(update={"abstract": None}) for item in items]
     return ThesisSearch(
         total=len(matches),
         truncated=len(matches) > limit,
         staff=staff_name,
-        items=[thesis for _date, thesis in matches[:limit]],
+        items=items,
     )
