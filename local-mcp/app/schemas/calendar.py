@@ -76,7 +76,7 @@ class CalendarEvent(PrunedModel):
         examples=["https://data.finki-hub.com/exam-sessions/2025-2026-juni"],
     )
     note: str | None = Field(
-        None, description="Напомена кога распоредот на сесијата уште не е објавен"
+        None, description="Дали е објавен распоредот на сесијата, кога не е помината"
     )
 
 
