@@ -28,8 +28,8 @@ DEFAULT_DAYS: Final = 7
 MAX_DAYS: Final = 14
 
 
-def _today() -> date:
-    return datetime.now(SKOPJE).date()
+def _now() -> datetime:
+    return datetime.now(SKOPJE)
 
 
 def _read_pages(urls: list[str]) -> list[StaffConsultations | None]:
@@ -63,7 +63,9 @@ def list_consultations(
     date_to: date | None = None,
     position: str | None = None,
 ) -> ConsultationsByDate:
-    today = _today()
+    now = _now()
+    today = now.date()
+    ended_by = f"{today.isoformat()} {now:%H:%M}"
     start = max(date_from or today, today)
     end = date_to or start + timedelta(days=DEFAULT_DAYS - 1)
     result = ConsultationsByDate(date_from=start.isoformat(), date_to=end.isoformat())
@@ -96,7 +98,11 @@ def list_consultations(
             (slot for slot in listed if start <= date.fromisoformat(slot.date) <= end),
             key=lambda slot: (slot.date, slot.start),
         )
-        if within:
+        coming = [slot for slot in within if f"{slot.date} {slot.end}" > ended_by]
+        if within and not coming:
+            # Done for the period: neither coming nor without consultations.
+            continue
+        if coming:
             result.staff.append(
                 StaffSlots(
                     staff=name,
@@ -108,7 +114,7 @@ def list_consultations(
                             end=slot.end,
                             location=slot.location,
                         )
-                        for slot in within
+                        for slot in coming
                     ],
                 )
             )
