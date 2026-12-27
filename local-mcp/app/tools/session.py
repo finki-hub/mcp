@@ -47,6 +47,8 @@ _MIDTERMS: Final = {
     6: "Летен - Втор Колоквиум",
 }
 _FIRST_MONTH: Final = 10
+# Next to several unpublished sessions a link alone was read as not published too.
+PUBLISHED_NOTE: Final = "Распоредот за оваа сесија е објавен (`schedule_url`)."
 # Without it a model makes up the link after those of the other sessions.
 UNPUBLISHED_NOTE: Final = (
     "Распоредот за оваа сесија уште не е објавен. Кажи го тоа и не давај линк."

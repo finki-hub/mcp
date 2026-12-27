@@ -1,7 +1,11 @@
 import pytest
 
 from app.tools import calendar, session
-from app.tools.session import UNPUBLISHED_NOTE, list_exam_session_schedules
+from app.tools.session import (
+    PUBLISHED_NOTE,
+    UNPUBLISHED_NOTE,
+    list_exam_session_schedules,
+)
 
 
 def test_an_unpublished_schedule_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -23,4 +27,4 @@ def test_an_unpublished_schedule_says_so(monkeypatch: pytest.MonkeyPatch) -> Non
     coming = list_exam_session_schedules(today="2026-12-26").coming
     assert [item.note for item in coming] == [None, UNPUBLISHED_NOTE]
     listed = calendar.academic_calendar(today="2026-12-26").events
-    assert [event.note for event in listed] == [None, UNPUBLISHED_NOTE]
+    assert [event.note for event in listed] == [PUBLISHED_NOTE, UNPUBLISHED_NOTE]

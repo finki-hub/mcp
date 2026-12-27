@@ -9,7 +9,12 @@ from app.schemas.calendar import (
     CalendarEvent,
     EventStatus,
 )
-from app.tools.session import UNPUBLISHED_NOTE, schedule_links, session_name
+from app.tools.session import (
+    PUBLISHED_NOTE,
+    UNPUBLISHED_NOTE,
+    schedule_links,
+    session_name,
+)
 from app.utils.availability import skopje_today
 from app.utils.http_client import get_directus_items
 from app.utils.query_matcher import normalized_words
@@ -165,9 +170,11 @@ def _with_sessions(events: list[CalendarEvent]) -> list[CalendarEvent]:
                 "session": name,
                 "schedule_url": links.get(name),
                 "note": (
-                    UNPUBLISHED_NOTE
-                    if name not in links and event.status != EventStatus.PAST
-                    else None
+                    None
+                    if event.status == EventStatus.PAST
+                    else PUBLISHED_NOTE
+                    if name in links
+                    else UNPUBLISHED_NOTE
                 ),
             }
         )

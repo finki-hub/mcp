@@ -6,6 +6,7 @@ import pytest
 from app.schemas.calendar import CalendarCycle, EventStatus
 from app.tools import calendar as calendar_tools
 from app.tools.calendar import academic_calendar, class_days
+from app.tools.session import PUBLISHED_NOTE, UNPUBLISHED_NOTE
 
 _ROWS: list[dict[str, str]] = [
     {
@@ -182,6 +183,19 @@ def test_sessions_carry_their_name_and_published_schedule(calls: list[dict]) -> 
         ("Неработен ден", None, None),
         ("Прва испитна сесија", "2026/2027 Јануари", None),
     ]
+
+
+def test_coming_sessions_say_whether_their_schedule_is_published(
+    calls: list[dict],
+) -> None:
+    before = academic_calendar(date_from=date(2026, 11, 1), today="2026-11-01")
+    after = academic_calendar(date_from=date(2026, 11, 1), today="2026-11-30")
+
+    assert [e.note for e in before.events if e.session] == [
+        PUBLISHED_NOTE,
+        UNPUBLISHED_NOTE,
+    ]
+    assert [e.note for e in after.events if e.session] == [None, UNPUBLISHED_NOTE]
 
 
 def test_unread_schedules_are_not_taken_for_unpublished_ones(
