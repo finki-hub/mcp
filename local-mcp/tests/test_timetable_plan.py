@@ -6,6 +6,7 @@ import pytest
 from app.main import app
 from app.schemas.timetable import TimetableDay
 from app.tools import directus_lookup, schedule, timetable_plan
+from app.tools.calendar import ClassDays
 from app.tools.timetable_plan import plan_timetable
 
 _NAMES = {1: "Алгебра", 2: "Бази", 3: "Вовед", 4: "Графови", 5: "Дизајн"}
@@ -61,6 +62,11 @@ def _directus(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(directus_lookup, "get_directus_items", read)
     monkeypatch.setattr(schedule, "get_directus_items", read)
+    monkeypatch.setattr(
+        timetable_plan,
+        "coming_class_days",
+        lambda _: ClassDays("2027-01-12", ["2027-01-07"], {}),
+    )
 
 
 def _hours(plan: timetable_plan.TimetablePlan) -> list[tuple[str, str | None]]:
@@ -78,6 +84,8 @@ def test_takes_the_group_that_does_not_clash() -> None:
         ("Среда", "08:10"),
     ]
     assert result.plans[0].days == 2
+    assert result.classes_until == "2027-01-12"
+    assert result.days_without_classes == ["2027-01-07"]
     assert result.clashes is None
 
 

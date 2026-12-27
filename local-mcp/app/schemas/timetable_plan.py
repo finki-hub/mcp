@@ -27,6 +27,16 @@ class TimetablePlans(PrunedModel):
             "мешање групи, потоа со најмалку денови и паузи"
         ),
     )
+    classes_until: str | None = Field(
+        None,
+        description="Последен ден со настава според распоредот (YYYY-MM-DD)",
+        examples=["2027-01-12"],
+    )
+    days_without_classes: list[str] | None = Field(
+        None,
+        description="Претстојни денови (YYYY-MM-DD) без настава",
+        examples=[["2027-01-01", "2027-01-06"]],
+    )
     clashes: list[str] | None = Field(
         None,
         description="Предмети што се преклопуваат во секоја комбинација",

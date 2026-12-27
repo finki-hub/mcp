@@ -8,6 +8,7 @@ from app.schemas.timetable_plan import TimetablePlan, TimetablePlans
 from app.tools.directus_lookup import find_course
 from app.tools.schedule import (
     DAYS,
+    coming_class_days,
     course_ids,
     current_timetable,
     in_group,
@@ -235,6 +236,9 @@ def plan_timetable(
     search.run()
     if search.best:
         result.plans = [_plan(chosen) for _, chosen in search.best]
+        if days := coming_class_days(timetable):
+            result.classes_until = days.last
+            result.days_without_classes = days.without or None
         return result
     result.clashes = _always_clash(options) or None
     result.note = _failure_note(search, result.clashes or [])
