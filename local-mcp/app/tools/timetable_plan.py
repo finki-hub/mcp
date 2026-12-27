@@ -1,5 +1,5 @@
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from itertools import chain, combinations, product
 from typing import NamedTuple
 
@@ -30,6 +30,12 @@ _ENGLISH_GROUP_RE = re.compile(r"^\d+y-", re.IGNORECASE)
 # A class that is a lecture and exercises in one.
 _JOINT_KIND = "п+ав"
 _JOINED_KINDS = frozenset({"п", "ав"})
+_KIND_NAMES = {
+    "п": "предавање",
+    "ав": "аудиториски вежби",
+    "лв": "лабораториски вежби",
+    _JOINT_KIND: "предавање со вежби",
+}
 
 
 class _Bundle(NamedTuple):
@@ -231,6 +237,31 @@ def _failure_note(search: _Search, clashes: list[str]) -> str | None:
     return "Секои два предмета се вклопуваат, но сите заедно не."
 
 
+def _wish_note(name: str, held: list[dict], suits: Callable[[dict], bool]) -> str:
+    """Which classes of a course are held only against the wishes."""
+    kinds: dict[str, list[dict]] = {}
+    for slot in filter(_placed, held):
+        kinds.setdefault(slot.get("kind") or "", []).append(slot)
+    against = [
+        f"{_KIND_NAMES.get(kind, 'часови')} само во {', '.join(_times(classes))}"
+        for kind, classes in kinds.items()
+        if not any(map(suits, classes))
+    ]
+    if not against:
+        return f"„{name}“ нема група чии часови сите ги исполнуваат желбите."
+    return f"„{name}“ има {' и '.join(against)}."
+
+
+def _times(slots: list[dict]) -> list[str]:
+    ordered = sorted(slots, key=lambda slot: (slot["day"], _minutes(slot["starts"])))
+    return list(
+        dict.fromkeys(
+            f"{DAYS[slot['day']].value.lower()} {slot['starts'][:5]}-{slot['ends'][:5]}"
+            for slot in ordered
+        )
+    )
+
+
 def plan_timetable(
     courses: list[str],
     *,
@@ -263,17 +294,20 @@ def plan_timetable(
         )
 
     not_held: list[str] = []
+    held: dict[int, list[dict]] = {}
     options: dict[int, list[_Option]] = {}
     for course_id, name in names.items():
-        held = [slot for slot in slots if course_id in course_ids(slot)]
-        if not held:
+        held[course_id] = [slot for slot in slots if course_id in course_ids(slot)]
+        if not held[course_id]:
             not_held.append(
                 semester_note(timetable, course_id, name)
                 or f"„{name}“ го нема во распоредот."
             )
             continue
         options[course_id] = [
-            option for option in _options(held, group) if all(map(suits, option.slots))
+            option
+            for option in _options(held[course_id], group)
+            if all(map(suits, option.slots))
         ]
 
     result = TimetablePlans(
@@ -283,9 +317,10 @@ def plan_timetable(
         unavailable=[names[one] for one, found in options.items() if not found] or None,
     )
     if result.unavailable:
-        result.note = (
-            "Нема план: предметите во `unavailable` ги има во распоредот, но "
-            "не со часови што ги исполнуваат желбите."
+        result.note = " ".join(
+            _wish_note(names[one], held[one], suits)
+            for one, found in options.items()
+            if not found
         )
     # One course left of several has nothing to clash with, and its plans would
     # read as its whole schedule.
