@@ -579,3 +579,26 @@ def test_several_current_staff_stay_a_choice_with_the_former_mentor() -> None:
 def test_enrollments_say_which_year_is_the_last(today: str, note: str) -> None:
     enrollments = {"2025/2026": 519, "2024/2025": 472}
     assert course_details._enrollments_note(enrollments, today) == note  # noqa: SLF001
+
+
+def test_only_a_few_theses_come_with_their_abstracts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [
+        {"id": n, "title": f"Наслов {n}", "year": year, "abstract": f"Апстракт {n}"}
+        for n, year in enumerate((2024, 2024, 2024, 2024, 2025, 2025, 2025))
+    ]
+    monkeypatch.setattr(
+        thesis_search, "get_directus_items", lambda *_args, **_kwargs: rows
+    )
+
+    def abstracts(year: int) -> list[str | None]:
+        found = find_theses(kind=ThesisKind.DOCTORAL, year=year)
+        return [thesis.abstract for thesis in found.items or []]
+
+    assert sorted(filter(None, abstracts(2025))) == [
+        "Апстракт 4",
+        "Апстракт 5",
+        "Апстракт 6",
+    ]
+    assert abstracts(2024) == [None] * 4
