@@ -124,7 +124,19 @@ def test_keeps_the_wishes() -> None:
     late = plan_timetable(["Алгебра", "Бази"], not_before="12:00")
     assert late.plans is None
     assert late.unavailable == ["Алгебра", "Бази"]
-    assert late.note
+    assert late.note == (
+        "Нема план. „Алгебра“ има предавање само во понеделник 08:10-09:45, среда 08:10-09:45"
+        " и аудиториски вежби само во понеделник 10:00-11:45, вторник 08:10-09:45."
+        " „Бази“ има предавање само во понеделник 09:00-10:00."
+    )
+
+
+def test_names_only_the_class_against_the_wishes() -> None:
+    lecture = plan_timetable(["Алгебра"], not_before="10:00")
+    assert lecture.note == (
+        "Нема план. „Алгебра“ има предавање само во понеделник 08:10-09:45, "
+        "среда 08:10-09:45, а другите часови одговараат."
+    )
 
 
 def test_prefers_the_asked_group_and_classes_in_macedonian() -> None:
