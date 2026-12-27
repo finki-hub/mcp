@@ -45,7 +45,7 @@ class _Option(NamedTuple):
     slots: tuple[dict, ...]
     # The minutes of the week it takes, as bits.
     time: int
-    # In English unasked, outside the asked group, lecture and exercises apart.
+    # Outside the asked group, in English unasked, lecture and exercises apart.
     misfit: tuple[int, int, int]
 
 
@@ -167,7 +167,7 @@ def _option(parts: tuple[_Bundle, ...], group: str | None) -> _Option | None:
     others = [part for part in parts if not _asked(part, group)]
     english = sum(all(map(_ENGLISH_GROUP_RE.match, part.groups)) for part in others)
     apart = not set.intersection(*(part.groups for part in parts))
-    misfit = (english, len(others) if group else 0, int(apart))
+    misfit = (len(others) if group else 0, english, int(apart))
     return _Option(slots, _time(slots), misfit)
 
 
@@ -190,7 +190,16 @@ def _options(slots: list[dict], group: str | None) -> list[_Option]:
         ways.append([whole, *others])
     # Next to joint classes, a lecture alone is only a part of the course.
     if not joint or len(joined) == len(_JOINED_KINDS):
-        ways.append([*map(_bundles, joined), *others])
+        whole_groups = set().union(*map(_groups, joint))
+        parts = [
+            [
+                _Bundle(bundle.slots, bundle.groups - whole_groups)
+                for bundle in _bundles(classes)
+                if bundle.groups - whole_groups
+            ]
+            for classes in joined
+        ]
+        ways.append([*parts, *others])
     options = [
         option
         for way in ways

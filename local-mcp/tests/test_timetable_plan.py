@@ -301,3 +301,32 @@ def test_says_when_not_all_was_checked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(timetable_plan, "_MAX_STEPS", 3)
     result = plan_timetable(["Алгебра", "Бази"])
     assert result.note
+
+
+def test_a_group_with_a_joint_class_is_not_planned_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use(
+        monkeypatch,
+        _slot(1, "п", 1, "08:00-09:45", "А"),
+        _slot(1, "ав", 1, "10:00-11:45", "А"),
+        _slot(1, "п+ав", 5, "08:00-10:45", "А"),
+    )
+    result = plan_timetable(["Алгебра"], days_off=[TimetableDay.FRIDAY])
+    assert result.plans is None
+    assert result.unavailable == ["Алгебра"]
+
+
+def test_the_asked_group_comes_before_the_language(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use(
+        monkeypatch,
+        _slot(1, "п", 1, "08:00-09:45", "1y-SEIS"),
+        _slot(1, "п", 2, "08:00-09:45", "1г-А"),
+        _slot(1, "ав", 3, "08:00-09:45", "2y-SEIS"),
+        _slot(1, "ав", 4, "08:00-09:45", "1г-А"),
+    )
+    result = plan_timetable(["Алгебра"], group="1y-SEIS")
+    assert result.plans
+    assert result.plans[0].entries[0].groups == "1y-SEIS"

@@ -40,7 +40,7 @@ class TimetablePlans(PrunedModel):
     )
     clashes: list[str] | None = Field(
         None,
-        description="Предмети што се преклопуваат во секоја комбинација",
+        description="Парови предмети што се преклопуваат во секоја комбинација",
         examples=[["Бази на податоци и Калкулус"]],
     )
     unavailable: list[str] | None = Field(
