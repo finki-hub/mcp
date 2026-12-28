@@ -35,7 +35,8 @@ kind, groups, room, room_id, staff): every weekly class this semester; day 1 = M
 day_name lowercase ('понеделник'); starts/ends 'HH:MM' text; \
 groups e.g. '2г-КН, 2г-КИ'; kind 'предавања', 'вежби' or 'предавања и вежби'; staff is a \
 comma-separated list, so filter people through current_schedule_staff(slot_id, \
-staff_id, staff).
+staff_id, staff). A class shared by several courses has no course_id; find it by \
+subject with ILIKE.
 - staff_directory(id, name, title, position, active, email, cabinet, institute, \
 doctoral_mentor): position e.g. 'Редовен професор', 'Вонреден професор', 'Доцент', \
 'Асистент докторанд', 'Демонстратор', 'Надворешен соработник', 'Професор во пензија', \
@@ -135,8 +136,12 @@ stage a thesis is at now is theses.status, not here); thesis is theses.id of kin
 stage, a whole number (integer, not text), null if it is still there. For how long a stage takes, use the median of \
 days and say it is from the theses that entered and left that stage since 26 November \
 2026: the longest waits are not in it yet.
-- exam_schedule(session, course_id, course, date, starts, ends, rooms): exams and \
-midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text.
+- exam_schedule(session, course_id, course, title, date, starts, ends, rooms, \
+by_arrangement): exams and midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; \
+date 'YYYY-MM-DD' text. An exam shared by several courses has a row for each, so count \
+exams by session, title, date and starts. title is the name in the schedule: 'INT' \
+marks the international group, 'ССП' the students of that program. by_arrangement: \
+agreed with the teacher, so it has no date.
 - doctoral_dissertations(id, student_name, title, title_en, program, mentor, \
 mentor_name, presented, year): defended dissertations. Find mentors by mentor_name. \
 staff is the author, not the mentor.
