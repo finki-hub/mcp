@@ -35,6 +35,11 @@ _UNPLACED_NOTE: Final = (
     "Распоредот го наведува на овој ден надвор од табелата: времето и "
     "просторијата сè уште не се објавени, а и денот може да се промени"
 )
+# FINKI marks a slot of the English-taught group with "(INT)" in the title.
+_INTERNATIONAL_MARK: Final = "(INT)"
+_INTERNATIONAL_NOTE: Final = (
+    "Овој термин е само за интернационалната група (INT), која слуша на англиски"
+)
 
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
 # The months a session is called by. It runs past them: the January one ends in
@@ -78,6 +83,14 @@ def _exam(row: dict) -> Exam:
     )
     arranged = bool(row.get("by_arrangement"))
     unplaced = not arranged and bool(row.get("date")) and not row.get("starts")
+    notes = [
+        note
+        for note, applies in (
+            (_UNPLACED_NOTE, unplaced),
+            (_INTERNATIONAL_NOTE, _INTERNATIONAL_MARK in row["title"].upper()),
+        )
+        if applies
+    ]
     return Exam(
         session=row["session"]["name"],
         title=row["title"],
@@ -88,7 +101,7 @@ def _exam(row: dict) -> Exam:
         rooms=row.get("rooms"),
         matched_rooms=_matched_rooms(row),
         by_arrangement=arranged,
-        note=_UNPLACED_NOTE if unplaced else None,
+        note=". ".join(notes) or None,
     )
 
 
