@@ -491,10 +491,23 @@ def test_a_slot_of_the_international_group_is_noted(
     rows = [
         _row(_COLLOQUIUM, "Структурно програмирање", "2026-11-14", "08:00"),
         _row(_COLLOQUIUM, "Structured programming (INT)", "2026-11-14", "16:00"),
+        _row(_COLLOQUIUM, "Mathematics 2 INT", "2026-11-14", "17:00"),
     ]
     monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
 
-    regular, international = list_exams().items
+    regular, *international = list_exams().items
 
     assert regular.note is None
-    assert "интернационалната група" in (international.note or "")
+    assert len(international) == 2
+    assert all("интернационалната група" in (e.note or "") for e in international)
+
+
+def test_a_booking_of_a_room_is_not_an_exam(monkeypatch: pytest.MonkeyPatch) -> None:
+    booking = _row(_COLLOQUIUM, "Обука", "2026-11-14", "12:00")
+    rows = [booking | {"course_match": "ignored"}, *_ROWS]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+
+    page = list_exams()
+
+    assert page.total == 4
+    assert "Обука" not in {exam.title for exam in page.items}
