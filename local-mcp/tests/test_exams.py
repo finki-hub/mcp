@@ -483,3 +483,18 @@ def test_a_courses_coming_exams_include_those_by_arrangement(calls: list[dict]) 
         course="Педагогија", date_from=date(2026, 1, 1), date_to=date(2026, 1, 31)
     )
     assert [e.date for e in january.items] == ["2026-01-22"]
+
+
+def test_a_slot_of_the_international_group_is_noted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [
+        _row(_COLLOQUIUM, "Структурно програмирање", "2026-11-14", "08:00"),
+        _row(_COLLOQUIUM, "Structured programming (INT)", "2026-11-14", "16:00"),
+    ]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+
+    regular, international = list_exams().items
+
+    assert regular.note is None
+    assert "интернационалната група" in (international.note or "")
