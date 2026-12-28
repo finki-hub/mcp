@@ -104,6 +104,17 @@ def test_a_room_with_a_booking_or_a_class_in_the_period_is_not_free(
     assert list(_free(starts, ends)) == free
 
 
+def test_with_only_a_start_each_room_says_until_when_it_is_free() -> None:
+    assert _free(time(16)) == {
+        "138": ["16:00–20:00"],
+        "215": ["16:00–20:00"],
+        "203": ["16:00–17:00"],
+    }
+    # Taken at 9:30, and free too shortly before it.
+    assert _free(time(9)) == {"215": ["09:00–09:30"]}
+    assert _free(time(9, 15)) == {}
+
+
 def test_without_hours_each_room_says_when_it_is_free() -> None:
     assert _free() == {
         "138": ["15:00–20:00"],
