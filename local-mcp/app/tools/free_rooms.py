@@ -129,12 +129,17 @@ def _taken(record: dict, busy: list[Period]) -> str:
 
 
 def _free_periods(
-    busy: list[Period], window: Period, *, whole_day: bool
+    busy: list[Period], window: Period, *, starts: bool, ends: bool
 ) -> list[Period]:
-    """When a room is free: any part of a whole day, or all of the asked hours."""
+    """When a room is free: any part of a whole day, or all of the asked hours.
+
+    With only a start, from then until its next booking or class.
+    """
     gaps = _gaps(busy, *window)
-    if not whole_day:
+    if ends:
         return gaps if gaps == [window] else []
+    if starts:
+        gaps = [gap for gap in gaps if gap[0] == window[0]]
     return [
         (begins, stops)
         for begins, stops in gaps
@@ -159,11 +164,12 @@ class _Checked:
         bookings: list[Period] | None,
         window: Period,
         *,
-        whole_day: bool,
+        starts: bool,
+        ends: bool,
         readable: bool,
     ) -> None:
         busy = classes + (bookings or [])
-        periods = _free_periods(busy, window, whole_day=whole_day)
+        periods = _free_periods(busy, window, starts=starts, ends=ends)
         if bookings is not None and periods:
             self.free.append((record, periods))
         # A class alone is enough to know that a room is taken.
@@ -204,13 +210,13 @@ def find_free_rooms(
 ) -> FreeRooms:
     """The rooms free on a day, with their free periods.
 
-    With hours, only the rooms free all through them. For `named` rooms, asked
+    With hours, only the rooms free all through them; with only a start, the rooms
+    free then, each until its next booking or class. For `named` rooms, asked
     for by name, and for a few, the note also says why one of them is missing.
     """
     if not records:
         return FreeRooms([], "Нема таква просторија, па ништо не е проверено.")
     named = named or len(records) <= _MAX_EXPLAINED
-    whole_day = starts is None and ends is None
     window = _window(day, starts, ends, now or datetime.now(_SKOPJE))
     links = [mrbs_room(record.get("mrbs")) for record in records]
     booked = _bookings({link[0] for link in links if link}, day)
@@ -226,7 +232,8 @@ def find_free_rooms(
             (classes or {}).get(room_key(record), []),
             area.get(link[1]) if area and link else None,
             window,
-            whole_day=whole_day,
+            starts=starts is not None,
+            ends=ends is not None,
             readable=area is not None,
         )
 
