@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
@@ -35,8 +36,8 @@ _UNPLACED_NOTE: Final = (
     "Распоредот го наведува на овој ден надвор од табелата: времето и "
     "просторијата сè уште не се објавени, а и денот може да се промени"
 )
-# FINKI marks a slot of the English-taught group with "(INT)" in the title.
-_INTERNATIONAL_MARK: Final = "(INT)"
+# FINKI marks a slot of the English-taught group with "(INT)" or "INT".
+_INTERNATIONAL_MARK: Final = re.compile(r"\bINT\b")
 _INTERNATIONAL_NOTE: Final = (
     "Овој термин е само за интернационалната група (INT), која слуша на англиски"
 )
@@ -49,7 +50,7 @@ _SESSION_MONTHS: Final = {1: "Јануари", 6: "Јуни", 9: "Септемв
 _MIN_MONTH_DAYS: Final = 20
 _FIRST_MONTH: Final = 10
 _FIELDS: Final = (
-    "session.name,title,date,starts,ends,rooms,by_arrangement,"
+    "session.name,title,date,starts,ends,rooms,by_arrangement,course_match,"
     "courses.course.id,courses.course.name,"
     "room_links.room.name,room_links.room.location,room_links.room.floor"
 )
@@ -87,7 +88,7 @@ def _exam(row: dict) -> Exam:
         note
         for note, applies in (
             (_UNPLACED_NOTE, unplaced),
-            (_INTERNATIONAL_NOTE, _INTERNATIONAL_MARK in row["title"].upper()),
+            (_INTERNATIONAL_NOTE, bool(_INTERNATIONAL_MARK.search(row["title"]))),
         )
         if applies
     ]
@@ -371,6 +372,8 @@ def list_exams(
         {"fields": _FIELDS, "limit": -1, "sort": "id"},
         ttl=EXAMS_CACHE_TTL,
     )
+    # A name Directus ignores is a booking of a room, such as a training.
+    rows = [row for row in rows if row.get("course_match") != "ignored"]
     schedule = rows
     latest = _latest_dates(rows)
     if course_id is not None:
