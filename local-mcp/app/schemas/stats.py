@@ -10,6 +10,7 @@ class StatsMetric(StrEnum):
     THESES_PER_YEAR = "theses_per_year"
     TOP_MENTORS = "top_mentors"
     TEACHING_LOAD = "teaching_load"
+    COURSES_PER_TEACHER = "courses_per_teacher"
 
 
 class StatRow(PrunedModel):

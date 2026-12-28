@@ -1751,8 +1751,9 @@ def make_app(settings: Settings) -> MCPServer:
             "пријавување, па најновата година уште расте; колку дипломски се "
             "одбранети во некој период го дава `query_data`), "
             "`top_mentors` "
-            "(најмногу менторства на одбранети трудови, по `year` и `kind`) и `teaching_load` (неделни "
-            "часови и број на предмети по наставник во тековниот распоред)."
+            "(најмногу менторства на одбранети трудови, по `year` и `kind`), и за тековниот распоред "
+            "`teaching_load` (наставници по неделни часови) и `courses_per_teacher` "
+            "(наставници по број на предмети)."
         ),
         annotations=ToolAnnotations(
             title="Статистика: запишани, трудови, менторства, оптоварување",
@@ -1768,7 +1769,8 @@ def make_app(settings: Settings) -> MCPServer:
             StatsMetric,
             Field(
                 description=(
-                    "top_courses, theses_per_year, top_mentors или teaching_load."
+                    "top_courses, theses_per_year, top_mentors, teaching_load "
+                    "или courses_per_teacher."
                 ),
             ),
         ],

@@ -208,6 +208,16 @@ def test_teaching_load_in_the_current_timetable() -> None:
     ]
 
 
+def test_teachers_by_number_of_courses() -> None:
+    result = stats(StatsMetric.COURSES_PER_TEACHER, ascending=True)
+
+    assert result.unit == "предмети"
+    assert [(r.label, r.value, r.parts) for r in result.rows or []] == [
+        ("Весна Димитрова", 2, {"hours": 5}),
+        ("Ристе Стојанов", 3, {"hours": 12}),
+    ]
+
+
 def test_ascending_lists_the_smallest_first() -> None:
     result = stats(StatsMetric.TEACHING_LOAD, limit=1, ascending=True)
 
