@@ -136,10 +136,10 @@ stage a thesis is at now is theses.status, not here); thesis is theses.id of kin
 stage, a whole number (integer, not text), null if it is still there. For how long a stage takes, use the median of \
 days and say it is from the theses that entered and left that stage since 26 November \
 2026: the longest waits are not in it yet.
-- exam_schedule(session, course_id, course, title, date, starts, ends, rooms, \
-by_arrangement): exams and midterms; session e.g. '2026/2027 Зимски - Прв Колоквиум'; \
-date 'YYYY-MM-DD' text. An exam shared by several courses has a row for each, so count \
-exams by session, title, date and starts. title is the name in the schedule: 'INT' \
+- exam_schedule(session, course_ids, courses, title, date, starts, ends, rooms, \
+by_arrangement): one row per exam or midterm; session e.g. \
+'2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text. courses names every course \
+that shares the exam, so search it with ILIKE, or use id = ANY(course_ids). title is the name in the schedule: 'INT' \
 marks the international group, 'ССП' the students of that program. by_arrangement: \
 agreed with the teacher, so it has no date.
 - doctoral_dissertations(id, student_name, title, title_en, program, mentor, \
