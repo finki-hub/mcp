@@ -79,13 +79,26 @@ def staff_names() -> set[str]:
     return {record["name"] for record in records if record.get("name")}
 
 
+# "Bakeva" is sometimes written back into Cyrillic as „Баќева“.
+_PLAIN_LETTERS = str.maketrans("ќѓ", "кг")
+
+
 def find_staff(query: str) -> Found:
-    return _by_label(
-        query,
-        get_directus_items("staff", _STAFF_PARAMS),
-        lambda record: record["name"],
-        "вработени",
-    )
+    def look_up(name: str) -> Found:
+        return _by_label(
+            name,
+            get_directus_items("staff", _STAFF_PARAMS),
+            lambda record: record["name"],
+            "вработени",
+        )
+
+    found = look_up(query)
+    written = transliterate_and_normalize(query)
+    plain = written.translate(_PLAIN_LETTERS)
+    if found.record is not None or found.ambiguous or plain == written:
+        return found
+    retried = look_up(plain)
+    return found if retried.record is None else retried
 
 
 _CYCLE_LABELS = {"first": "прв циклус", "second": "втор циклус", "third": "трет циклус"}

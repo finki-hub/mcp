@@ -20,15 +20,6 @@ def transliterate_and_normalize(text: str) -> str:
         return text.casefold().strip()
 
 
-# Letters that look alike once Latin text drops its marks: "Bakeva" is
-# sometimes written back as „Баќева“.
-_FOLDED_LETTERS = str.maketrans("ќѓчшжљњ", "кгцсзлн")
-
-
-def _fold(text: str) -> str:
-    return text.translate(_FOLDED_LETTERS)
-
-
 _WORD_PATTERN = re.compile(r"\w+")
 
 
@@ -90,17 +81,6 @@ def resolve_query(
         }
 
     top_score = scored[0][0]
-    if top_score < fuzzy_threshold:
-        # Only when nothing fits as written, so a name never loses to one
-        # that differs from it in such a letter.
-        folded_query = _fold(norm_query)
-        folded = sorted(
-            ((fuzz.WRatio(folded_query, _fold(nc)), c) for c, nc in pairs),
-            key=lambda pair: (-pair[0], pair[1]),
-        )
-        if folded[0][0] >= fuzzy_threshold:
-            scored, top_score = folded, folded[0][0]
-
     if top_score < fuzzy_threshold:
         return {
             "status": "not_found",
