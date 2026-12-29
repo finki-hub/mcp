@@ -27,6 +27,17 @@ def normalized_words(text: str) -> list[str]:
     return _WORD_PATTERN.findall(transliterate_and_normalize(text))
 
 
+_ROOM_NUMBER_PATTERN = re.compile(r"\b\d{3}\w?\b")
+
+
+def room_number(query: str) -> str | None:
+    """The one three-digit number among a query's words, in any language:
+    "salla 215" and "215 numaralı oda" are "215". A shorter one can be a floor
+    or a part of a name ("барака 2")."""
+    numbers = _ROOM_NUMBER_PATTERN.findall(transliterate_and_normalize(query))
+    return numbers[0] if len(numbers) == 1 else None
+
+
 def match_query_to_group(
     query: str,
     candidates: list[str],

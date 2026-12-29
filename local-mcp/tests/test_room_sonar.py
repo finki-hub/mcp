@@ -93,6 +93,28 @@ def test_room_data_strips_type_word(
     assert [r.name for r in data.rooms or []] == ["12"]
 
 
+@pytest.mark.parametrize(
+    ("query", "name"),
+    [
+        ("salla 12", "12"),
+        ("room 12", "12"),
+        ("oda 12", "12"),
+        ("laboratori 12", "12"),
+        ("classroom 114", "114"),
+        ("114 numaralı oda", "114"),
+        ("барака 12", None),
+        ("room 115", None),
+        ("114 или 115", None),
+    ],
+)
+def test_a_room_is_found_with_words_of_other_languages(
+    monkeypatch: pytest.MonkeyPatch, query: str, name: str | None
+) -> None:
+    monkeypatch.setattr(room, "get_rooms", lambda: _PREFIX_ROOMS)
+    found = room.get_room_data(query).rooms or []
+    assert {r.name for r in found} == ({name} if name else set())
+
+
 def test_room_data_type_word_picks_between_same_names(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
