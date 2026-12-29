@@ -1,7 +1,7 @@
 import re
 from typing import Final
 
-from app.schemas.exam import SimilarExam
+from app.schemas.exam import Exam, SimilarExam
 from app.utils.query_matcher import normalized_words, transliterate_and_normalize
 
 MAX_SIMILAR_EXAMS: Final = 20
@@ -22,34 +22,24 @@ def _is_similar(asked: str, names: list[str]) -> bool:
 
 
 def similar_exams(
-    rows: list[dict],
+    exams: list[Exam],
     asked: str,
-    course_id: int,
+    course: str,
     former_names: dict[str, list[str]],
 ) -> list[SimilarExam] | None:
-    """The exams in `rows` of other courses the asked name may stand for."""
+    """The given exams of courses other than `course` that `asked` may stand for."""
     found: set[tuple[str, str, str, str, str]] = set()
-    for row in rows:
-        courses = [
-            link["course"]
-            for link in row.get("courses") or []
-            if isinstance(link, dict) and isinstance(link.get("course"), dict)
-        ]
-        # A shared exam is listed as the asked course's own.
-        if not row.get("date") or any(c.get("id") == course_id for c in courses):
+    for exam in exams:
+        names = exam.courses or []
+        # A shared exam is listed as the asked course's own, and a note says that
+        # the slot is not a sure one or not for everyone.
+        if exam.date is None or exam.note or course in names:
             continue
-        for course in courses:
-            name = course["name"]
-            if _is_similar(asked, [name, *former_names.get(name, [])]):
-                found.add(
-                    (
-                        row["date"],
-                        row.get("starts") or "",
-                        name,
-                        row.get("ends") or "",
-                        row["session"]["name"],
-                    )
-                )
+        found.update(
+            (exam.date, exam.starts or "", name, exam.ends or "", exam.session)
+            for name in names
+            if _is_similar(asked, [name, *former_names.get(name, [])])
+        )
     return [
         SimilarExam(
             course=name,

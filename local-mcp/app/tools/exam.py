@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from app.schemas.exam import Exam, ExamPage, ExamRoom
+from app.schemas.exam import Exam, ExamPage, ExamRoom, SimilarExam
 from app.schemas.session import ComingExamSession
 from app.tools.directus_lookup import find_course, former_course_names
 from app.tools.session import coming_unpublished
@@ -347,6 +347,31 @@ def _coming_sessions(
     return sorted(rows, key=lambda row: row.starts)
 
 
+def _similar(
+    schedule: list[dict],
+    names: tuple[str, str],
+    words: list[str],
+    days: tuple[date | None, date | None],
+    today: str,
+) -> list[SimilarExam] | None:
+    """The coming exams of similarly named courses, for the asked session and days."""
+    date_from, date_to = days
+    coming = [
+        _exam(row)
+        for row in schedule
+        if (row.get("date") or "") >= today
+        and _names_session(row["session"]["name"], words)
+    ]
+    asked_days = [
+        exam
+        for exam in coming
+        if (date_from is None or (exam.date or "") >= date_from.isoformat())
+        and (date_to is None or (exam.date or "") <= date_to.isoformat())
+    ]
+    outside = _session_exams_outside(coming, date_from, date_to)
+    return similar_exams([*asked_days, *outside], *names, former_course_names())
+
+
 def list_exams(
     *,
     course: str | None = None,
@@ -472,23 +497,15 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
-    last_day = date_to.isoformat() if date_to else None
-    first_coming = max(this_day, date_from.isoformat() if date_from else "")
     similar = (
-        similar_exams(
-            [
-                row
-                for row in schedule
-                if (row.get("date") or "") >= first_coming
-                and (last_day is None or row["date"] <= last_day)
-                and _names_session(row["session"]["name"], wanted_session)
-                and not _is_international(row["title"], _exam(row).courses or [])
-            ],
-            asked_name,
-            course_id,
-            former_course_names(),
+        _similar(
+            schedule,
+            (asked_name, matched),
+            wanted_session,
+            (date_from, date_to),
+            this_day,
         )
-        if course_id is not None
+        if matched is not None
         else None
     )
     held_note = (
