@@ -10,7 +10,7 @@ from app.tools.free_rooms import find_free_rooms
 from app.utils.http_client import get_rooms, get_staff
 from app.utils.mrbs_client import Period
 from app.utils.pagination import paginate
-from app.utils.query_matcher import transliterate_and_normalize
+from app.utils.query_matcher import room_number, transliterate_and_normalize
 from app.utils.site_links import timetable_urls
 
 _ROOM_FUZZY_THRESHOLD = 88
@@ -42,6 +42,13 @@ _TYPE_PREFIXES: dict[str, RoomType | None] = {
     "канцеларија": None,
     "просторија": None,
     "соба": None,
+    # "salla", "sala", "room", "oda", "laboratori" and "laboratory", as normalized.
+    "салла": None,
+    "сала": None,
+    "роом": None,
+    "ода": None,
+    "лабораторy": RoomType.LABORATORY,
+    "лаборатори": RoomType.LABORATORY,
 }
 _TYPE_PREFIX_RE = re.compile(
     rf"^({'|'.join(sorted(_TYPE_PREFIXES, key=len, reverse=True))})\.?[\s._-]*(?=\w)",
@@ -258,6 +265,14 @@ def _resolve_room_name(query: str, candidates: list[str]) -> _RoomResolution:
     compact_exact = [name for name in names if query_compact & _compact_variants(name)]
     if len(compact_exact) == 1:
         return _RoomResolution("matched", compact_exact[0], 100, "compact", [])
+
+    number = room_number(query)
+    if number is not None:
+        numbered = {
+            name for name in names if transliterate_and_normalize(name) == number
+        }
+        if len(numbered) == 1:
+            return _RoomResolution("matched", numbered.pop(), 100, "number", [])
 
     compact_len = min((len(value) for value in query_compact), default=0)
     if compact_len < _MIN_FUZZY_QUERY_LENGTH:

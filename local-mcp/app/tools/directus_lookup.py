@@ -10,7 +10,11 @@ from app.utils.abbreviation_matcher import (
     resolve_abbreviation,
 )
 from app.utils.http_client import get_directus_items
-from app.utils.query_matcher import resolve_query, transliterate_and_normalize
+from app.utils.query_matcher import (
+    resolve_query,
+    room_number,
+    transliterate_and_normalize,
+)
 
 # Names looked up in Directus: staff, courses and rooms, each read whole
 # (a few hundred rows) and cached for an hour.
@@ -276,4 +280,10 @@ def find_room(query: str) -> Found:
             f"Повеќе простории се викаат „{query}“; наведете ја и локацијата",
             [room_label(record) for record in exact],
         )
-    return _by_label(query, rooms, room_label, "простории")
+    found = _by_label(query, rooms, room_label, "простории")
+    number = room_number(query)
+    if found.record is None and number is not None and number != normalized:
+        numbered = find_room(number)
+        if numbered.record is not None:
+            return numbered
+    return found
