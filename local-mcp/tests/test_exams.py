@@ -83,6 +83,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     monkeypatch.setattr(exam_tools, "get_directus_items", fake_items)
     monkeypatch.setattr(exam_tools, "find_course", fake_course)
     monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: [])
+    monkeypatch.setattr(exam_tools, "former_course_names", dict)
     return seen
 
 

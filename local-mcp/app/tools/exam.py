@@ -3,10 +3,11 @@ from datetime import date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from app.schemas.exam import Exam, ExamPage, ExamRoom
+from app.schemas.exam import Exam, ExamPage, ExamRoom, SimilarExam
 from app.schemas.session import ComingExamSession
-from app.tools.directus_lookup import find_course
+from app.tools.directus_lookup import find_course, former_course_names
 from app.tools.session import coming_unpublished
+from app.tools.similar_exams import similar_exams
 from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
 from app.utils.pagination import paginate
 from app.utils.query_matcher import normalized_words
@@ -346,6 +347,31 @@ def _coming_sessions(
     return sorted(rows, key=lambda row: row.starts)
 
 
+def _similar(
+    schedule: list[dict],
+    names: tuple[str, str],
+    words: list[str],
+    days: tuple[date | None, date | None],
+    today: str,
+) -> list[SimilarExam] | None:
+    """The coming exams of similarly named courses, for the asked session and days."""
+    date_from, date_to = days
+    coming = [
+        _exam(row)
+        for row in schedule
+        if (row.get("date") or "") >= today
+        and _names_session(row["session"]["name"], words)
+    ]
+    asked_days = [
+        exam
+        for exam in coming
+        if (date_from is None or (exam.date or "") >= date_from.isoformat())
+        and (date_to is None or (exam.date or "") <= date_to.isoformat())
+    ]
+    outside = _session_exams_outside(coming, date_from, date_to)
+    return similar_exams([*asked_days, *outside], *names, former_course_names())
+
+
 def list_exams(
     *,
     course: str | None = None,
@@ -361,6 +387,7 @@ def list_exams(
         return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
     this_day = (today or datetime.now(_SKOPJE).date()).isoformat()
     matched: str | None = None
+    asked_name = ""
     course_id: int | None = None
     if course and course.strip():
         found = find_course(course.strip())
@@ -372,6 +399,7 @@ def list_exams(
                 suggestions=found.suggestions,
             )
         matched = found.record["name"]
+        asked_name = found.former_name or found.record["name"]
         course_id = found.record["id"]
 
     # The whole collection (cached), so that the sessions are ordered by all
@@ -469,6 +497,17 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
+    similar = (
+        _similar(
+            schedule,
+            (asked_name, matched),
+            wanted_session,
+            (date_from, date_to),
+            this_day,
+        )
+        if matched is not None
+        else None
+    )
     held_note = (
         _held_note(exams, held, this_day)
         if course_id is not None and not upcoming
@@ -482,6 +521,7 @@ def list_exams(
         items=page.items,
         midterms=_MIDTERMS[semester] if semester else None,
         coming=coming or None,
+        similar=similar,
         course=matched,
         error=missing,
         suggestions=held_in,

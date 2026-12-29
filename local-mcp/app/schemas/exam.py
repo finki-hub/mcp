@@ -69,7 +69,28 @@ class Exam(PrunedModel):
     )
 
 
+class SimilarExam(PrunedModel):
+    course: str = Field(..., description="Предмет", examples=["Калкулус 1"])
+    session: str = Field(
+        ...,
+        description="Испитна сесија или колоквиумска недела",
+        examples=["2026/2027 Зимски - Втор Колоквиум"],
+    )
+    date: str = Field(..., description="Датум (ГГГГ-ММ-ДД)", examples=["2027-01-16"])
+    starts: str | None = Field(None, description="Почеток (ЧЧ:ММ)", examples=["11:00"])
+    ends: str | None = Field(None, description="Крај (ЧЧ:ММ)", examples=["15:00"])
+
+
 class ExamPage(ListPage[Exam]):
+    similar: list[SimilarExam] | None = Field(
+        None,
+        description=(
+            "Идни испити по други предмети што исто така се викаат со името од "
+            "`course` (на пр. „Калкулус 1“ за „Калкулус“, „Дискретни структури 1“ "
+            "за „Дискретна математика“); ако корисникот не го кажал целото име "
+            "на предметот, наведи ги и нив кратко, со „ако мислиш на …“"
+        ),
+    )
     midterms: str | None = Field(
         None,
         description="Во кој семестар се колоквиумите по предметот од `course`",
