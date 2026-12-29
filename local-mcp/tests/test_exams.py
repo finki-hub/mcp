@@ -540,3 +540,40 @@ def test_an_old_course_is_not_missing_when_a_similar_one_has_an_exam(
     other = Found({"id": 91, "name": "Стар предмет"})
     monkeypatch.setattr(exam_tools, "find_course", lambda _query: other)
     assert list_exams(course="стар", upcoming=True, today=today).coming is not None
+
+
+def test_a_course_leaves_out_its_older_exams_and_says_so(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    course = ("Дискретна математика",)
+    older = [
+        _row("2020/2021 Јануари", course[0], "2021-01-26", "08:00", course),
+        _row("2024/2025 Јуни", course[0], "2025-06-10", "08:00", course),
+    ]
+    monkeypatch.setattr(
+        exam_tools, "get_directus_items", lambda *_a, **_k: [*_ROWS, *older]
+    )
+    ask = partial(list_exams, course="ДМ", today=date(2026, 12, 30))
+
+    page = ask()
+    assert [exam.session for exam in page.items] == [_COLLOQUIUM, _JANUARY]
+    assert "Дадени се испитите од 2025/2026 наваму" in (page.note or "")
+    assert "„2020/2021“" in (page.note or "")
+
+    assert [exam.date for exam in ask(session="2020/2021").items] == ["2021-01-26"]
+    assert [
+        exam.date
+        for exam in ask(date_from=date(2025, 6, 1), date_to=date(2025, 6, 30)).items
+    ] == ["2025-06-10"]
+
+
+def test_a_course_with_only_older_exams_keeps_them(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    course = ("Дискретна математика",)
+    row = _row("2020/2021 Јануари", course[0], "2021-01-26", "08:00", course)
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: [row])
+
+    page = list_exams(course="ДМ", today=date(2026, 12, 30))
+    assert [exam.date for exam in page.items] == ["2021-01-26"]
+    assert "наваму" not in (page.note or "")
