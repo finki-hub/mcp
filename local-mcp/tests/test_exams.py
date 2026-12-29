@@ -99,6 +99,7 @@ def test_without_filters_lists_the_newest_session_by_date_and_time(
     ]
     assert page.items[-1].by_arrangement is True
     assert page.items[1].courses is None
+    assert [e.day for e in page.items] == ["сабота", "сабота", "понеделник", None]
 
 
 def test_an_exam_with_a_day_but_no_time_says_so_and_comes_last_that_day(

@@ -11,6 +11,7 @@ from app.tools.similar_exams import similar_exams
 from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
 from app.utils.pagination import paginate
 from app.utils.query_matcher import normalized_words
+from app.utils.weekdays import weekday_name
 
 # The exams the Excel schedules of the exam sessions list, as Directus
 # imports them: one row per exam with its date, time and rooms, or held by
@@ -102,11 +103,13 @@ def _exam(row: dict) -> Exam:
         )
         if applies
     ]
+    day = row.get("date")
     return Exam(
         session=row["session"]["name"],
         title=row["title"],
         courses=courses or None,
-        date=row.get("date"),
+        date=day,
+        day=weekday_name(date.fromisoformat(day)) if day else None,
         starts=row.get("starts"),
         ends=row.get("ends"),
         rooms=row.get("rooms"),

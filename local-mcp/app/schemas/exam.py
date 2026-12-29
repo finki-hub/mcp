@@ -40,6 +40,7 @@ class Exam(PrunedModel):
         description="Датум (ГГГГ-ММ-ДД); нема за испит по договор",
         examples=["2026-11-16"],
     )
+    day: str | None = Field(None, description="Ден во неделата", examples=["сабота"])
     starts: str | None = Field(None, description="Почеток (ЧЧ:ММ)", examples=["08:00"])
     ends: str | None = Field(None, description="Крај (ЧЧ:ММ)", examples=["10:00"])
     rooms: str | None = Field(
@@ -77,6 +78,7 @@ class SimilarExam(PrunedModel):
         examples=["2026/2027 Зимски - Втор Колоквиум"],
     )
     date: str = Field(..., description="Датум (ГГГГ-ММ-ДД)", examples=["2027-01-16"])
+    day: str | None = Field(None, description="Ден во неделата", examples=["сабота"])
     starts: str | None = Field(None, description="Почеток (ЧЧ:ММ)", examples=["11:00"])
     ends: str | None = Field(None, description="Крај (ЧЧ:ММ)", examples=["15:00"])
 

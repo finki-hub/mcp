@@ -1,8 +1,10 @@
 import re
+from datetime import date
 from typing import Final
 
 from app.schemas.exam import Exam, SimilarExam
 from app.utils.query_matcher import normalized_words, transliterate_and_normalize
+from app.utils.weekdays import weekday_name
 
 MAX_SIMILAR_EXAMS: Final = 20
 
@@ -45,6 +47,7 @@ def similar_exams(
             course=name,
             session=session,
             date=day,
+            day=weekday_name(date.fromisoformat(day)),
             starts=starts or None,
             ends=ends or None,
         )
