@@ -140,7 +140,7 @@ days and say it is from the theses that entered and left that stage since 26 Nov
 by_arrangement): one row per exam or midterm; session e.g. \
 '2026/2027 Зимски - Прв Колоквиум'; date 'YYYY-MM-DD' text. courses names every course \
 that shares the exam, so search it with ILIKE, or use id = ANY(course_ids). title is the name in the schedule: 'INT' \
-marks the international group, 'ССП' the students of that program. by_arrangement: \
+or a title only in English marks the international group, 'ССП' the students of that program. by_arrangement: \
 agreed with the teacher, so it has no date.
 - doctoral_dissertations(id, student_name, title, title_en, program, mentor, \
 mentor_name, presented, year): defended dissertations. Find mentors by mentor_name. \

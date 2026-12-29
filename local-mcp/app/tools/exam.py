@@ -36,8 +36,10 @@ _UNPLACED_NOTE: Final = (
     "Распоредот го наведува на овој ден надвор од табелата: времето и "
     "просторијата сè уште не се објавени, а и денот може да се промени"
 )
-# FINKI marks a slot of the English-taught group with "(INT)" or "INT".
+# FINKI marks a slot of the English-taught group with "(INT)" or "INT", or only
+# writes its title in English ("Mathematics 1").
 _INTERNATIONAL_MARK: Final = re.compile(r"\bINT\b")
+_CYRILLIC: Final = re.compile(r"[\u0400-\u04ff]")
 _INTERNATIONAL_NOTE: Final = (
     "Овој термин е само за интернационалната група (INT), која слуша на англиски"
 )
@@ -74,6 +76,13 @@ def _matched_rooms(row: dict) -> list[ExamRoom] | None:
     ] or None
 
 
+def _is_international(title: str, courses: list[str]) -> bool:
+    if _INTERNATIONAL_MARK.search(title):
+        return True
+    # A course whose own name is in English says nothing about the group.
+    return not _CYRILLIC.search(title) and any(map(_CYRILLIC.search, courses))
+
+
 def _exam(row: dict) -> Exam:
     courses = sorted(
         {
@@ -88,7 +97,7 @@ def _exam(row: dict) -> Exam:
         note
         for note, applies in (
             (_UNPLACED_NOTE, unplaced),
-            (_INTERNATIONAL_NOTE, bool(_INTERNATIONAL_MARK.search(row["title"]))),
+            (_INTERNATIONAL_NOTE, _is_international(row["title"], courses)),
         )
         if applies
     ]
