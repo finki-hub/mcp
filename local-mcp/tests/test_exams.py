@@ -517,3 +517,25 @@ def test_a_booking_of_a_room_is_not_an_exam(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert page.total == 4
     assert "Обука" not in {exam.title for exam in page.items}
+
+
+def test_an_old_course_is_not_missing_when_a_similar_one_has_an_exam(
+    monkeypatch: pytest.MonkeyPatch, calls: list[dict]
+) -> None:
+    today = date(2026, 11, 1)
+    old = Found({"id": 90, "name": "Калкулус"})
+    monkeypatch.setattr(exam_tools, "find_course", lambda _query: old)
+
+    # A title that matched no course may still be the exam asked for.
+    unsure = list_exams(course="калкулус", upcoming=True, today=today)
+    assert calls
+    assert "Интернационални студенти" in ((unsure.coming or [])[0].note or "")
+
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: _ROWS[:-1])
+    page = list_exams(course="калкулус", upcoming=True, today=today)
+    assert [exam.course for exam in page.similar or []] == ["Калкулус 2"]
+    assert page.coming is None
+
+    other = Found({"id": 91, "name": "Стар предмет"})
+    monkeypatch.setattr(exam_tools, "find_course", lambda _query: other)
+    assert list_exams(course="стар", upcoming=True, today=today).coming is not None
