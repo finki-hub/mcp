@@ -59,4 +59,4 @@ def test_the_list_is_by_date_and_short() -> None:
     similar = similar_exams(exams, "Калкулус", "Математика 1", {}) or []
 
     assert len(similar) == MAX_SIMILAR_EXAMS
-    assert similar[0].date == "2027-01-01"
+    assert (similar[0].date, similar[0].day) == ("2027-01-01", "петок")

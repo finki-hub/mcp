@@ -15,6 +15,7 @@ from app.utils.mrbs_client import (
     get_bookings,
     mrbs_room,
 )
+from app.utils.weekdays import weekday_name
 
 # A room is free when it has neither a booking in MRBS nor a class. Both are
 # needed: the timetable lacks most lab classes, and some classes are not booked.
@@ -27,15 +28,6 @@ _MIN_PERIOD_MINUTES: Final = 30
 # So few rooms are asked about one by one, even when by type and building.
 _MAX_EXPLAINED: Final = 10
 _SATURDAY: Final = 5
-_WEEKDAYS: Final = (
-    "понеделник",
-    "вторник",
-    "среда",
-    "четврток",
-    "петок",
-    "сабота",
-    "недела",
-)
 
 
 class FreeRooms(NamedTuple):
@@ -237,7 +229,7 @@ def find_free_rooms(
             readable=area is not None,
         )
 
-    when = f"{_WEEKDAYS[day.weekday()]}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
+    when = f"{weekday_name(day)}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
     if day_off:
         intro = f"Проверени се резервациите за {when}. Тој ден нема настава."
     elif classes is None:
