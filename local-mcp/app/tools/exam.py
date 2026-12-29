@@ -5,8 +5,9 @@ from zoneinfo import ZoneInfo
 
 from app.schemas.exam import Exam, ExamPage, ExamRoom
 from app.schemas.session import ComingExamSession
-from app.tools.directus_lookup import find_course
+from app.tools.directus_lookup import find_course, former_course_names
 from app.tools.session import coming_unpublished
+from app.tools.similar_exams import similar_exams
 from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
 from app.utils.pagination import paginate
 from app.utils.query_matcher import normalized_words
@@ -361,6 +362,7 @@ def list_exams(
         return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
     this_day = (today or datetime.now(_SKOPJE).date()).isoformat()
     matched: str | None = None
+    asked_name = ""
     course_id: int | None = None
     if course and course.strip():
         found = find_course(course.strip())
@@ -372,6 +374,7 @@ def list_exams(
                 suggestions=found.suggestions,
             )
         matched = found.record["name"]
+        asked_name = found.former_name or found.record["name"]
         course_id = found.record["id"]
 
     # The whole collection (cached), so that the sessions are ordered by all
@@ -469,6 +472,25 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
+    last_day = date_to.isoformat() if date_to else None
+    first_coming = max(this_day, date_from.isoformat() if date_from else "")
+    similar = (
+        similar_exams(
+            [
+                row
+                for row in schedule
+                if (row.get("date") or "") >= first_coming
+                and (last_day is None or row["date"] <= last_day)
+                and _names_session(row["session"]["name"], wanted_session)
+                and not _is_international(row["title"], _exam(row).courses or [])
+            ],
+            asked_name,
+            course_id,
+            former_course_names(),
+        )
+        if course_id is not None
+        else None
+    )
     held_note = (
         _held_note(exams, held, this_day)
         if course_id is not None and not upcoming
@@ -482,6 +504,7 @@ def list_exams(
         items=page.items,
         midterms=_MIDTERMS[semester] if semester else None,
         coming=coming or None,
+        similar=similar,
         course=matched,
         error=missing,
         suggestions=held_in,
