@@ -30,6 +30,10 @@ _UNPUBLISHED_NOTE: Final = (
     "Распоредот уште не е објавен и линк до него нема; предметот неодамна имал "
     "испит во ваква сесија"
 )
+_OLDER_NOTE: Final = (
+    "Дадени се испитите од {year} наваму. Има и постари, од {oldest}: за нив "
+    "побарај со `session`, на пр. „{oldest}“."
+)
 # The sessions of about the last academic year show when a course has exams.
 _RECENT_DAYS: Final = 500
 # Sorts after every time of a day.
@@ -181,6 +185,20 @@ def _session_exams_outside(
         and exam.date
         and not exam.date.startswith(date_from.strftime("%Y-%m"))
     ]
+
+
+def _recent_years(exams: list[Exam], today: str) -> tuple[list[Exam], str | None]:
+    """A course's exams of this and the last academic year, and a note when it
+    has older ones. A course with only older ones keeps them all."""
+    day = date.fromisoformat(today)
+    first_year = day.year - (day.month < _FIRST_MONTH) - 1
+    recent = [exam for exam in exams if exam.session >= str(first_year)]
+    if not recent or len(recent) == len(exams):
+        return exams, None
+    oldest = min(exam.session for exam in exams).partition(" ")[0]
+    return recent, _OLDER_NOTE.format(
+        year=f"{first_year}/{first_year + 1}", oldest=oldest
+    )
 
 
 def _held_note(exams: list[Exam], held: list[str], today: str) -> str | None:
@@ -484,6 +502,10 @@ def list_exams(
         newest = max(latest, key=lambda name: (latest[name], name))
         exams = [exam for exam in exams if exam.session == newest]
 
+    older_note: str | None = None
+    if course_id is not None and not wanted_session and not by_date:
+        exams, older_note = _recent_years(exams, this_day)
+
     # Upcoming exams and those of given days by date, across sessions.
     ordered = (
         sorted(
@@ -522,7 +544,8 @@ def list_exams(
     return ExamPage(
         total=page.total,
         truncated=page.truncated,
-        note=" ".join(n for n in (session_note, held_note, page.note) if n) or None,
+        note=" ".join(n for n in (session_note, held_note, older_note, page.note) if n)
+        or None,
         items=page.items,
         midterms=_MIDTERMS[semester] if semester else None,
         coming=coming or None,
