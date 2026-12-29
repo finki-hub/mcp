@@ -492,13 +492,18 @@ def test_a_slot_of_the_international_group_is_noted(
         _row(_COLLOQUIUM, "Структурно програмирање", "2026-11-14", "08:00"),
         _row(_COLLOQUIUM, "Structured programming (INT)", "2026-11-14", "16:00"),
         _row(_COLLOQUIUM, "Mathematics 2 INT", "2026-11-14", "17:00"),
+        _row(_COLLOQUIUM, "Calculus 2", "2026-11-14", "18:00", ("Калкулус 2",)),
+        _row(_COLLOQUIUM, "Калкулус 2 / Calculus 2", "2026-11-15"),
+        _row(_COLLOQUIUM, "DevOps", "2026-11-16"),
     ]
     monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
 
-    regular, *international = list_exams().items
+    regular, *international, bilingual, english_name = list_exams().items
 
     assert regular.note is None
-    assert len(international) == 2
+    for other in (bilingual, english_name):
+        assert "интернационалната" not in (other.note or "")
+    assert len(international) == 3
     assert all("интернационалната група" in (e.note or "") for e in international)
 
 
