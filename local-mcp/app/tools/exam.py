@@ -427,11 +427,8 @@ def list_exams(
         if course_id is not None
         else []
     )
-    semester = (
-        _midterm_semester(_recent_kinds(exams, latest, this_day))
-        if course_id is not None
-        else None
-    )
+    kinds = _recent_kinds(exams, latest, this_day) if course_id is not None else set()
+    semester = _midterm_semester(kinds)
     missing: str | None = None
     held_in: list[str] | None = None
     if wanted_session:
@@ -508,6 +505,10 @@ def list_exams(
         if matched is not None
         else None
     )
+    if similar and not kinds:
+        # An old course no longer has exams: that it is missing from the schedule
+        # was read as doubt about the exams of the courses meant.
+        coming = []
     held_note = (
         _held_note(exams, held, this_day)
         if course_id is not None and not upcoming
