@@ -82,7 +82,10 @@ class ThesisSearch(PrunedModel):
     note: str | None = Field(None, description="Напомена за резултатот")
     items: list[ThesisMatch] | None = Field(
         None,
-        description="Трудови, најновите прво (прво тие со `query` во насловот); со `upcoming` најблиската одбрана прва",
+        description=(
+            "Трудови, најновите прво (прво тие со `query` во насловот); со "
+            "`upcoming` најблиската одбрана прва"
+        ),
     )
     error: str | None = Field(None, description="Порака за грешка")
     suggestions: list[str] | None = Field(None, description="Предлози")

@@ -53,6 +53,9 @@ _SYMBOL_RE = re.compile(r"[+#.]")
 _SHORT_WORD_ENDING = "(?:от|та|то|те|јс)?"
 # More than there are theses, so that each abstract is transliterated once.
 _MAX_ABSTRACTS = 8192
+# "Go", "C" or "AI", and "Node.js", "NodeJS" or "Node js".
+_SHORT_NAME_RE = re.compile(r"[A-Za-z]{1,2}")
+_JS_NAME_RE = re.compile(r"(\w+?)[. ]?js", re.IGNORECASE)
 
 _ROLES = {role.value for role in ThesisRole}
 
@@ -245,10 +248,25 @@ def _asked_runs(query: str) -> tuple[list[str], list[list[str]]]:
     return asked, runs
 
 
+def _name_pattern(query: str) -> re.Pattern[str] | None:
+    """How a text writes a name that its transliterated words do not tell."""
+    if js := _JS_NAME_RE.fullmatch(query):
+        return re.compile(rf"\b{js[1]}[. ]?js\b", re.IGNORECASE)
+    if not _SHORT_NAME_RE.fullmatch(query):
+        return None
+    # In Cyrillic "Go" is "го", and "IT" is an English "it": only capitals count.
+    names = {query.upper(), query if query[0].isupper() else query.capitalize()}
+    if len(query) > 1:
+        names.add(transliterate_and_normalize(query).upper())
+    return re.compile(rf"\b(?:{'|'.join(sorted(names))})\b(?![+#])")
+
+
 def _title_matcher(query: str | None) -> Callable[[str], bool]:
     """Whether a title has the query as written or names its topic."""
     if query is None:
         return lambda _title: True
+    if name := _name_pattern(query):
+        return lambda title: bool(name.search(title))
     needle = transliterate_and_normalize(query)
     asked, runs = _asked_runs(query)
     # "IoT" is also how "новиот" ends.
@@ -283,6 +301,8 @@ def _abstract_matcher(query: str | None) -> Callable[[str | None], bool]:
     long text has "community" far more often than "Unity"."""
     if query is None:
         return lambda _abstract: False
+    if name := _name_pattern(query):
+        return lambda abstract: bool(abstract and name.search(abstract))
     asked, runs = _asked_runs(query)
     if asked:
         names = [[_asked_word_pattern(word) for word in asked]]
