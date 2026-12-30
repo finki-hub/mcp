@@ -57,8 +57,9 @@ _TYPE_PREFIX_RE = re.compile(
 # "13 ТМФ", "лаб 13 во ТМФ" and "М3 (Анекс на МФ)" name the building too, which
 # also tells apart rooms of one name (224). Matched as the type words are.
 _BUILDING_RE = re.compile(
-    r"(?:\b(?:во|на|ин)\s+)?\(?(?:\b(анекс)(?:от)?\s+(?:на\s+)?)?"
-    r"\b(тмф|феит|мф|пф|финки)\b\)?",
+    r"(?:\b(?:во|на|од|кај|ин)\s+)?\(?(?:\bзграда(?:та)?\s+(?:на\s+)?)?"
+    r"(?:(?<![^\W\d])(анекс)(?:от)?\s+(?:на\s+)?)?"
+    r"(?<![^\W\d])(тмф|феит|мф|пф|финки|бараки(?:те)?)\b\)?",
 )
 
 _LATIN_MULTI = (
@@ -135,18 +136,23 @@ def _split_type_prefix(query: str) -> tuple[str, RoomType | None] | None:
     return normalized[match.end() :].strip(), _TYPE_PREFIXES[match.group(1)]
 
 
-def _split_building(query: str) -> tuple[str, RoomLocation] | None:
-    """The query without the building it names, and that building."""
+def _split_building(query: str) -> tuple[str, list[RoomLocation]] | None:
+    """The query without the building it names, and where that can be: students
+    also call an annex by its building ("Ф10 ФЕИТ")."""
     normalized = _manual_mk_normalize(query)
     match = _BUILDING_RE.search(normalized)
     if match is None:
         return None
     rest = f"{normalized[: match.start()]} {normalized[match.end() :]}".strip(" ,-")
+    if not rest:
+        return None
+    if match.group(2).startswith("бараки"):
+        return rest, [RoomLocation.BARRACKS]
     name = match.group(2).upper()
-    # Only МФ and ФЕИТ have one.
     annex = f"Анекс на {name}"
-    building = annex if match.group(1) and annex in RoomLocation else name
-    return (rest, RoomLocation(building)) if rest else None
+    places = [annex] if match.group(1) else [name, annex]
+    # Only МФ and ФЕИТ have an annex.
+    return rest, [RoomLocation(p) for p in places if p in RoomLocation]
 
 
 def _normalized_variants(text: str) -> set[str]:
@@ -368,19 +374,24 @@ def _resolve_in_building(
 ) -> tuple[_RoomResolution, RoomType | None, list[dict]]:
     """
     How a query resolves, and the rooms it does so among. A building in it
-    narrows the rooms, unless it has no such room: students also call an annex
-    by its building ("Ф10 ФЕИТ") or name the wrong one.
+    narrows the rooms, unless it has no such room: students mix buildings up.
+    A number in the barracks ("бараки 2") is a part of them, not a room elsewhere.
     """
     resolution, room_type = _resolve(query, rooms)
     split = _split_building(query)
     if split is None or resolution.match_type in {"exact", "compact"}:
         return resolution, room_type, rooms
-    rest, building = split
-    inside = [room for room in rooms if _clean(room.get("location")) == building]
-    for candidates in (inside, rooms):
-        found, found_type = _resolve(rest, candidates)
+    rest, places = split
+    scopes = [
+        [room for room in rooms if _clean(room.get("location")) == place]
+        for place in places
+    ]
+    if RoomLocation.BARRACKS not in places:
+        scopes.append(rooms)
+    for scope in scopes:
+        found, found_type = _resolve(rest, scope)
         if found.status in {"matched", "ambiguous"}:
-            return found, found_type, candidates
+            return found, found_type, scope
     return resolution, room_type, rooms
 
 

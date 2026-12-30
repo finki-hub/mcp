@@ -187,6 +187,9 @@ _BUILDING_ROOMS = [
     {"name": "Ф13", "type": "Кабинет", "location": "Анекс на ФЕИТ"},
     {"name": "Амфитеатар", "type": "Амфитеатар", "location": "ТМФ"},
     {"name": "Амфитеатар", "type": "Амфитеатар", "location": "МФ"},
+    {"name": "Конференциска", "type": "Сала", "location": "ТМФ"},
+    {"name": "Конференциска", "type": "Сала", "location": "Анекс на МФ"},
+    {"name": "Б2.1", "type": "Предавална", "location": "Бараки"},
 ]
 
 
@@ -204,6 +207,11 @@ _BUILDING_ROOMS = [
         ("224, ТМФ", ("224", "ТМФ")),
         ("амфитеатар на МФ", ("Амфитеатар", "МФ")),
         ("М13 (Анекс на МФ)", ("М13", "Анекс на МФ")),
+        ("13тмф", ("13", "ТМФ")),
+        ("13 од ТМФ", ("13", "ТМФ")),
+        ("13 во зградата на ТМФ", ("13", "ТМФ")),
+        ("Конференциска МФ", ("Конференциска", "Анекс на МФ")),
+        ("Б2.1 (Бараки)", ("Б2.1", "Бараки")),
         # The annex is called by its building, or the building is wrong.
         ("Ф13 ФЕИТ", ("Ф13", "Анекс на ФЕИТ")),
         ("123 ТМФ", ("123", "МФ")),
@@ -226,4 +234,5 @@ def test_a_missing_room_stays_missing_with_a_building(
     monkeypatch.setattr(room, "get_rooms", lambda: _BUILDING_ROOMS)
     assert room.get_room_data("99 ТМФ").error is not None
     assert room.get_room_data("ТМФ").error is not None
+    assert room.get_room_data("бараки 13").error is not None
     assert room.list_rooms(query="99 ТМФ").items == []
