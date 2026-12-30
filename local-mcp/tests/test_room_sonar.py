@@ -175,3 +175,55 @@ def test_list_rooms_query_falls_back_to_fuzzy_names(
     assert [r.name for r in room.list_rooms(query="gushterov").items] == ["Гуштеров"]
     assert room.list_rooms(query="Густеров", location=RoomLocation.FEIT).items == []
     assert room.list_rooms(query="непостоечка").items == []
+
+
+_BUILDING_ROOMS = [
+    {"name": "3", "type": "Лабораторија", "location": "ТМФ"},
+    {"name": "13", "type": "Лабораторија", "location": "ТМФ"},
+    {"name": "123", "type": "Предавална", "location": "МФ"},
+    {"name": "224", "type": "Предавална", "location": "МФ"},
+    {"name": "224", "type": "Кабинет", "location": "ТМФ"},
+    {"name": "М13", "type": "Кабинет", "location": "Анекс на МФ"},
+    {"name": "Ф13", "type": "Кабинет", "location": "Анекс на ФЕИТ"},
+    {"name": "Амфитеатар", "type": "Амфитеатар", "location": "ТМФ"},
+    {"name": "Амфитеатар", "type": "Амфитеатар", "location": "МФ"},
+]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("13 ТМФ", ("13", "ТМФ")),
+        ("13 (ТМФ)", ("13", "ТМФ")),
+        ("ТМФ 13", ("13", "ТМФ")),
+        ("Лабораторија 13 ТМФ", ("13", "ТМФ")),
+        ("лаб 13 во ТМФ", ("13", "ТМФ")),
+        ("lab 13 tmf", ("13", "ТМФ")),
+        ("3 ТМФ", ("3", "ТМФ")),
+        ("224 МФ", ("224", "МФ")),
+        ("224, ТМФ", ("224", "ТМФ")),
+        ("амфитеатар на МФ", ("Амфитеатар", "МФ")),
+        ("М13 (Анекс на МФ)", ("М13", "Анекс на МФ")),
+        # The annex is called by its building, or the building is wrong.
+        ("Ф13 ФЕИТ", ("Ф13", "Анекс на ФЕИТ")),
+        ("123 ТМФ", ("123", "МФ")),
+    ],
+)
+def test_a_room_is_found_with_its_building(
+    monkeypatch: pytest.MonkeyPatch, query: str, expected: tuple[str, str]
+) -> None:
+    monkeypatch.setattr(room, "get_rooms", lambda: _BUILDING_ROOMS)
+    monkeypatch.setattr(room, "get_staff", list)
+    found = room.get_room_data(query).rooms or []
+    assert [(r.name, r.location) for r in found] == [expected]
+    listed = room.list_rooms(query=query).items
+    assert [(r.name, r.location) for r in listed] == [expected]
+
+
+def test_a_missing_room_stays_missing_with_a_building(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(room, "get_rooms", lambda: _BUILDING_ROOMS)
+    assert room.get_room_data("99 ТМФ").error is not None
+    assert room.get_room_data("ТМФ").error is not None
+    assert room.list_rooms(query="99 ТМФ").items == []

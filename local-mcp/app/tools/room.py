@@ -54,6 +54,13 @@ _TYPE_PREFIX_RE = re.compile(
     rf"^({'|'.join(sorted(_TYPE_PREFIXES, key=len, reverse=True))})\.?[\s._-]*(?=\w)",
 )
 
+# "13 ТМФ", "лаб 13 во ТМФ" and "М3 (Анекс на МФ)" name the building too, which
+# also tells apart rooms of one name (224). Matched as the type words are.
+_BUILDING_RE = re.compile(
+    r"(?:\b(?:во|на|ин)\s+)?\(?(?:\b(анекс)(?:от)?\s+(?:на\s+)?)?"
+    r"\b(тмф|феит|мф|пф|финки)\b\)?",
+)
+
 _LATIN_MULTI = (
     ("dzh", "џ"),
     ("dz", "ѕ"),
@@ -126,6 +133,20 @@ def _split_type_prefix(query: str) -> tuple[str, RoomType | None] | None:
     if match is None:
         return None
     return normalized[match.end() :].strip(), _TYPE_PREFIXES[match.group(1)]
+
+
+def _split_building(query: str) -> tuple[str, RoomLocation] | None:
+    """The query without the building it names, and that building."""
+    normalized = _manual_mk_normalize(query)
+    match = _BUILDING_RE.search(normalized)
+    if match is None:
+        return None
+    rest = f"{normalized[: match.start()]} {normalized[match.end() :]}".strip(" ,-")
+    name = match.group(2).upper()
+    # Only МФ and ФЕИТ have one.
+    annex = f"Анекс на {name}"
+    building = annex if match.group(1) and annex in RoomLocation else name
+    return (rest, RoomLocation(building)) if rest else None
 
 
 def _normalized_variants(text: str) -> set[str]:
@@ -337,6 +358,32 @@ def _typed_retry(
     return resolution, None
 
 
+def _resolve(query: str, rooms: list[dict]) -> tuple[_RoomResolution, RoomType | None]:
+    names = [_clean(record.get("name")) or "" for record in rooms]
+    return _typed_retry(query, names, rooms, _resolve_room_name(query, names))
+
+
+def _resolve_in_building(
+    query: str, rooms: list[dict]
+) -> tuple[_RoomResolution, RoomType | None, list[dict]]:
+    """
+    How a query resolves, and the rooms it does so among. A building in it
+    narrows the rooms, unless it has no such room: students also call an annex
+    by its building ("Ф10 ФЕИТ") or name the wrong one.
+    """
+    resolution, room_type = _resolve(query, rooms)
+    split = _split_building(query)
+    if split is None or resolution.match_type in {"exact", "compact"}:
+        return resolution, room_type, rooms
+    rest, building = split
+    inside = [room for room in rooms if _clean(room.get("location")) == building]
+    for candidates in (inside, rooms):
+        found, found_type = _resolve(rest, candidates)
+        if found.status in {"matched", "ambiguous"}:
+            return found, found_type, candidates
+    return resolution, room_type, rooms
+
+
 def _matched_records(
     rooms: list[dict], match: str, room_type: RoomType | None
 ) -> list[dict]:
@@ -353,11 +400,7 @@ def _lookup_room(name: str) -> _Lookup:
     if not query:
         return _Lookup(None, None, "Внесете име на просторијата.", None)
 
-    rooms = get_rooms()
-    names = [_clean(record.get("name")) or "" for record in rooms]
-    resolution, room_type = _typed_retry(
-        query, names, rooms, _resolve_room_name(name, names)
-    )
+    resolution, room_type, rooms = _resolve_in_building(query, get_rooms())
 
     if resolution.status == "too_short":
         return _Lookup(
@@ -452,7 +495,7 @@ def list_rooms(
         if _name_contains(_clean(record.get("name")) or "", query_variants)
     ]
     if query and not matches:
-        matches = _fuzzy_matches(query, rooms)
+        matches = _building_matches(query, rooms) or _fuzzy_matches(query, rooms)
     free_note: str | None = None
     found: list[tuple[dict, list[Period] | None]] = [
         (record, None) for record in matches
@@ -488,6 +531,18 @@ def _free_period_problem(
     if starts is not None and ends is not None and starts >= ends:
         return "`free_from` мора да е пред `free_to`."
     return None
+
+
+def _building_matches(query: str, rooms: list[dict]) -> list[dict]:
+    """The rooms of a query that names their building ("13 ТМФ")."""
+    split = _split_building(query)
+    if split is None:
+        return []
+    resolution, _, candidates = _resolve_in_building(query, rooms)
+    names = {resolution.match, *resolution.candidates}
+    if resolution.status not in {"matched", "ambiguous"}:
+        return []
+    return [room for room in candidates if _clean(room.get("name")) in names]
 
 
 def _fuzzy_matches(query: str, rooms: list[dict]) -> list[dict]:
