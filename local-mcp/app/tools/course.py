@@ -319,6 +319,33 @@ def _evaluate_accreditation(
     ), matched
 
 
+def program_course_statuses(
+    program: StudyProgram,
+    study_year: int | None = None,
+    accreditation: AccreditationYear = AccreditationYear.Y2023,
+) -> dict[str, str]:
+    """A program's courses, of one study year if given, with their status in it.
+
+    A course is listed under its current name and that of the accreditation.
+    """
+    statuses: dict[str, str] = {}
+    for course in _course_snapshot().courses:
+        entry = course.accreditations.get(accreditation)
+        if entry is None:
+            continue
+        offered, matched = _evaluate_offering(entry.offered_in or {}, program, None)
+        if not matched or not offered:
+            continue
+        semester = _program_semester(entry, offered)
+        if study_year is not None and (
+            semester is None or (semester + 1) // 2 != study_year
+        ):
+            continue
+        for name in {course.name, entry.name or course.name}:
+            statuses[name_key(name)] = next(iter(offered.values()))
+    return statuses
+
+
 def _resolve_staff_groups(names: list[str], pool: list[str]) -> list[list[str]] | None:
     groups: list[list[str]] = []
     for name in names:

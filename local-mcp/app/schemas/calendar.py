@@ -50,8 +50,8 @@ class CalendarEvent(PrunedModel):
     days_without_classes: list[str] | None = Field(
         None,
         description=(
-            "Само за настава: неработните денови во периодот (YYYY-MM-DD), кога "
-            "нема настава"
+            "Само за настава: деновите во периодот (YYYY-MM-DD) кога нема "
+            "настава, неработни или во колоквиумска недела"
         ),
         examples=[["2027-01-01", "2027-01-06", "2027-01-07"]],
     )
@@ -64,6 +64,13 @@ class CalendarEvent(PrunedModel):
         None,
         description="Првиот ден со настава потоа (YYYY-MM-DD)",
         examples=["2027-01-08"],
+    )
+    classes: str | None = Field(
+        None,
+        description="Дали има настава во колоквиумската недела и до кога трае пред неа",
+        examples=[
+            "Во колоквиумската недела нема настава; последниот ден пред неа е 2027-01-08"
+        ],
     )
     session: str | None = Field(
         None,

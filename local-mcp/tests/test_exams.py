@@ -3,6 +3,7 @@ from functools import partial
 
 import pytest
 
+from app.schemas.course import AccreditationYear, StudyProgram
 from app.schemas.exam import ExamRoom
 from app.schemas.session import ComingExamSession
 from app.tools import exam as exam_tools
@@ -683,3 +684,88 @@ def test_a_course_with_only_older_exams_keeps_them(
     page = list_exams(course="ДМ", today=date(2026, 12, 30))
     assert [exam.date for exam in page.items] == ["2021-01-26"]
     assert "наваму" not in (page.note or "")
+
+
+def test_a_program_and_year_list_its_exams_with_their_status(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple] = []
+
+    def statuses(*args: object) -> dict[str, str]:
+        asked.append(args)
+        return {"дискретна математика": "изборен", "педагогија": "задолжителен"}
+
+    monkeypatch.setattr(exam_tools, "program_course_statuses", statuses)
+    page = list_exams(
+        program=StudyProgram.KN,
+        study_year=1,
+        upcoming=True,
+        today=date(2026, 11, 1),
+    )
+    assert asked == [(StudyProgram.KN, 1, AccreditationYear.Y2023)]
+    assert page.program == "КН, акредитација 2023, 1. година"
+    assert [(e.title, e.program_status, e.by_arrangement) for e in page.items] == [
+        ("Дискретна математика", "изборен", False),
+        ("Педагогија", "задолжителен", True),
+    ]
+
+
+def test_a_study_year_needs_its_program(calls: list[dict]) -> None:
+    page = list_exams(study_year=1)
+    assert page.items == []
+    assert page.error is not None
+    assert "`program`" in page.error
+
+
+def test_a_program_mentions_what_its_list_may_miss(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = ComingExamSession(
+        session="2026/2027 Јануари", starts="2027-01-18", ends="2027-02-12"
+    )
+    monkeypatch.setattr(exam_tools, "coming_unpublished", lambda _today: [session])
+    monkeypatch.setattr(
+        exam_tools,
+        "program_course_statuses",
+        lambda *_: {"дискретна математика": "задолжителен"},
+    )
+    asked = partial(list_exams, program=StudyProgram.KN, today=date(2026, 11, 1))
+
+    page = asked(upcoming=True)
+    assert page.note is not None
+    assert "Интернационални студенти" in page.note
+    assert page.coming is not None
+    assert [item.session for item in page.coming] == ["2026/2027 Јануари"]
+    assert asked(upcoming=True, date_to=date(2026, 11, 30)).coming is None
+
+
+def test_a_program_lists_its_own_newest_session(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [row for row in _ROWS if row["session"]["name"] == _JANUARY]
+    rows.append(_row(_COLLOQUIUM, "Калкулус 2", "2026-11-16", "12:00", ("Калкулус 2",)))
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+    statuses = {"педагогија": "изборен"}
+    monkeypatch.setattr(exam_tools, "program_course_statuses", lambda *_: statuses)
+
+    page = list_exams(program=StudyProgram.IE, today=date(2026, 11, 1))
+    assert [exam.session for exam in page.items] == [_JANUARY]
+
+    statuses.clear()
+    page = list_exams(program=StudyProgram.IE, today=date(2026, 11, 1))
+    assert page.error == "Нема предмети за ИЕ, акредитација 2023"
+
+
+def test_changes_keep_to_the_asked_program(
+    calls: list[dict], changes: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changes += [
+        _change_row(_COLLOQUIUM, "added", "2026-11-14", 57)
+        | {"courses": [{"course": {"id": 57, "name": "Дискретна математика"}}]},
+        _change_row(_COLLOQUIUM, "added", "2026-11-14", 58)
+        | {"courses": [{"course": {"id": 58, "name": "Калкулус 2"}}]},
+    ]
+    statuses = {"калкулус 2": "изборен"}
+    monkeypatch.setattr(exam_tools, "program_course_statuses", lambda *_: statuses)
+    page = list_exams(changes=True, program=StudyProgram.KN, today=date(2026, 11, 10))
+    assert (page.total, page.program) == (1, "КН, акредитација 2023")
