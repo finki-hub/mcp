@@ -22,7 +22,7 @@ from app.tools.schedule import (
     staff_ids,
     timetable_slots,
 )
-from app.tools.teaching_history import staff_history
+from app.tools.teaching_history import STAFF_NOTE, staff_history
 from app.utils.consultations_client import get_consultations
 from app.utils.http_client import get_directus_items
 from app.utils.site_links import timetable_url
@@ -273,4 +273,6 @@ def get_staff(
         details.accreditation_courses = _accreditation_courses(staff_id)
     if StaffInclude.TEACHING_HISTORY in wanted:
         details.teaching_history = staff_history(staff_id)
+        if any(course.probable_years for course in details.teaching_history or []):
+            details.teaching_history_note = STAFF_NOTE
     return details

@@ -42,6 +42,7 @@ _ROWS = {
     "course_past_teaching": [
         _past("2014/2015", "Криптографија", "Весна Димитрова"),
         _past("2015/2016", "Криптографија", "Весна Димитрова"),
+        _past("2017/2018", "Криптографија", "Весна Димитрова"),
     ],
 }
 
@@ -65,9 +66,11 @@ def test_a_course_lists_its_teachers_by_year() -> None:
         CourseYearTeachers(
             year="2025/2026", professors=["Весна Димитрова"], assistants=["Ана Анова"]
         ),
-        CourseYearTeachers(year="2015/2016", from_moodle=["Весна Димитрова"]),
-        CourseYearTeachers(year="2014/2015", from_moodle=["Весна Димитрова"]),
+        CourseYearTeachers(year="2017/2018", probable_teachers=["Весна Димитрова"]),
+        CourseYearTeachers(year="2015/2016", probable_teachers=["Весна Димитрова"]),
+        CourseYearTeachers(year="2014/2015", probable_teachers=["Весна Димитрова"]),
     ]
+    assert course.teaching_history_note == teaching_history.COURSE_NOTE
 
 
 def test_a_staff_member_lists_the_years_of_each_course() -> None:
@@ -77,9 +80,10 @@ def test_a_staff_member_lists_the_years_of_each_course() -> None:
         CourseYears(
             course="Криптографија",
             years=["2025/2026"],
-            moodle_years=["2015/2016", "2014/2015"],
+            probable_years=["2017/2018", "2014/2015 - 2015/2016"],
         )
     ]
+    assert staff.teaching_history_note == teaching_history.STAFF_NOTE
 
 
 def test_the_history_is_left_out_unless_asked_for() -> None:

@@ -124,8 +124,10 @@ list_courses with sort_by_participants is simpler.
 - theses(kind, id, year, title, status, is_defended, registered, defended, \
 coming_defence) and thesis_committee(kind, thesis, role, staff_id, staff): kind \
 'bachelor' ('дипломска') or 'master'; role 'mentor', 'member' or 'president'; join on \
-kind and id. The days are 'YYYY-MM-DD' text. Count the defended theses of either kind \
-with is_defended; the statuses of the two kinds differ. A bachelor thesis's year is \
+kind and id. For a topic or technology ('how many theses use React', 'who mentored \
+most with Docker') use find_theses instead: it reads the abstracts too, and these \
+views have only the titles. The days are 'YYYY-MM-DD' text. Count the defended \
+theses of either kind with is_defended; the statuses of the two kinds differ. A bachelor thesis's year is \
 when it was registered; defended is the day its defence was first shown, on or a little \
 after it, and is empty for those before 26 November 2026, whose day is unknown. The \
 status of one still in progress is its stage, in this order: 'Пријава', 'Прифаќање на \

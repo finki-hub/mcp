@@ -11,6 +11,7 @@ def _thesis(thesis_id: int, title: str, description: str | None, year: int) -> d
         "title": title,
         "description": description,
         "year": year,
+        "mentor": "Ментор",
         "submitted": f"{year}-01-01",
     }
 
@@ -30,6 +31,8 @@ _ROWS = [
 @pytest.fixture(autouse=True)
 def _theses(monkeypatch: pytest.MonkeyPatch) -> None:
     def items(name: str, params: dict) -> list[dict]:
+        if name == "bachelor_thesis_staff":
+            return [{"thesis": 1, "staff": {"name": "Ана Анова Ментор"}}]
         if name != "bachelor_theses":
             return []
         fields = params["fields"].split(",")
@@ -79,7 +82,15 @@ def test_a_short_name_is_not_a_macedonian_word(query: str, title: str) -> None:
     assert [thesis.title for thesis in result.items or []] == [title]
 
 
+def test_a_topic_counts_its_mentors() -> None:
+    result = find_theses(kind=ThesisKind.BACHELOR, query="React", limit=1)
+    assert [(mentor.name, mentor.theses) for mentor in result.top_mentors or []] == [
+        ("Ана Анова Ментор", 2)
+    ]
+
+
 def test_without_a_topic_nothing_is_said_about_abstracts() -> None:
     result = find_theses(kind=ThesisKind.BACHELOR, year=2026)
     assert [thesis.abstract for thesis in result.items or []] == [None]
     assert result.only_in_abstract is None
+    assert result.top_mentors is None

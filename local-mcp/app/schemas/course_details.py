@@ -27,7 +27,7 @@ class CourseYearTeachers(PrunedModel):
     year: str = Field(..., description="Академска година", examples=["2015/2016"])
     professors: list[str] | None = Field(None, description="Професори")
     assistants: list[str] | None = Field(None, description="Асистенти")
-    from_moodle: list[str] | None = Field(
+    probable_teachers: list[str] | None = Field(
         None,
         description=(
             "Предметот не е во распоредите за таа година: веројатни наставници "
@@ -359,6 +359,9 @@ class CourseDetails(PrunedModel):
             "`teaching_history`). Ако некоја година ја нема, нема податок кој "
             "предавал, а не дека предметот не се држел."
         ),
+    )
+    teaching_history_note: str | None = Field(
+        None, description="Напомена за `teaching_history`"
     )
     literature: list[AccreditationLiterature] | None = Field(
         None,
