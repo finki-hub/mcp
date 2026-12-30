@@ -73,10 +73,13 @@ _CHANGE_FIELDS: Final = (
 )
 _SEMESTER_RE: Final = re.compile(r"\s*\(сем\. \d+\)")
 _EXAM_SESSION: Final = ("сеси", "испит", "рок")
+_JANUARY: Final = "јануари"
+_JUNE: Final = "јуни"
+_SEPTEMBER: Final = "септември"
 _SESSION_STEMS: Final = {
-    "јануар": "јануари",
-    "јунск": "јуни",
-    "септемвр": "септември",
+    "јануар": _JANUARY,
+    "јунск": _JUNE,
+    "септемвр": _SEPTEMBER,
     "зимск": "зимски",
     "летн": "летен",
     "прв": "прв",
@@ -84,13 +87,13 @@ _SESSION_STEMS: Final = {
     "колок": "колоквиум",
 }
 _EXAM_SESSION_STEMS: Final = {
-    "зимск": "јануари",
-    "летн": "јуни",
-    "летен": "јуни",
-    "есенск": "септември",
-    "прв": "јануари",
-    "втор": "јуни",
-    "трет": "септември",
+    "зимск": _JANUARY,
+    "летн": _JUNE,
+    "летен": _JUNE,
+    "есенск": _SEPTEMBER,
+    "прв": _JANUARY,
+    "втор": _JUNE,
+    "трет": _SEPTEMBER,
 }
 _NO_CHANGES_NOTE: Final = "Нема забележани промени во распоредот"
 

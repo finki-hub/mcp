@@ -170,7 +170,7 @@ def _group_words(name: str) -> tuple[str | None, set[str]]:
     """The year and the words of a group: "3г-СИИС-2" is of year 3."""
     text = transliterate_and_normalize(name)
     # Transliterated, "1y-SEIS" keeps its "y". A last number is of a subgroup.
-    year = re.search(r"(?<!\d)([1-4])\s*(?:г|y)", text)
+    year = re.search(r"(?<!\d)([1-4])\s*[гy]", text)
     return year.group(1) if year else None, set(re.findall(r"[^\W\d_]{2,}", text))
 
 
@@ -191,7 +191,9 @@ def _unknown_group(slots: list[dict], group: str) -> Schedule | None:
     )
     year, words = _group_words(group)
     # "2 КН" and "КН2", but not the subgroup of "СИИС-2".
-    if year is None and (digit := re.search(r"^\s*[1-4]\b|(?<=[^\W\d_])[1-4]$", group)):
+    if year is None and (
+        digit := re.search(r"(?:^\s*[1-4]\b)|(?:(?<=[^\W\d_])[1-4]$)", group)
+    ):
         year = digit.group().strip()
     near = [
         name
