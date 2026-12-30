@@ -200,18 +200,14 @@ def _unknown_group(slots: list[dict], group: str) -> Schedule | None:
         year = digit.group().strip()
     if year is None:
         asked = transliterate_and_normalize(group)
-        year = next(
-            (number for word, number in _YEAR_WORDS.items() if f"{word}а год" in asked),
-            None,
-        )
-    near = [
-        name
-        for name in names
-        if words & _group_words(name)[1] and year in (None, _group_words(name)[0])
-    ] or [name for name in names if year and _group_words(name)[0] == year]
+        named = re.search(r"\b(прв|втор|трет|четврт)а(?:та)?\s+год", asked)
+        year = _YEAR_WORDS[named.group(1)] if named else None
+    of_words = [name for name in names if words & _group_words(name)[1]]
+    of_year = [name for name in names if year and _group_words(name)[0] == year]
+    near = [name for name in of_words if year is None or name in of_year]
     return Schedule(
         error=f"Нема група „{group}“ во распоредот",
-        suggestions=(near or names)[:_MAX_GROUPS],
+        suggestions=(near or of_words or of_year or names)[:_MAX_GROUPS],
     )
 
 

@@ -107,10 +107,10 @@ def _movable_holiday(day: date) -> str | None:
     after = (day - easter).days
     # The non-working day is not the holiday itself, which was told as its date.
     if after == _EASTER_MONDAY:
-        return f"Понеделник по Велигден ({_day_month(easter)})"
+        return f"Понеделник по Велигден, {_day_month(easter)}"
     if after == _PENTECOST_FRIDAY:
         pentecost = easter + timedelta(days=_PENTECOST)
-        return f"Петок пред Духовден ({_day_month(pentecost)})"
+        return f"Петок пред Духовден, {_day_month(pentecost)}"
     return _EASTER_DAYS.get(after)
 
 
@@ -120,7 +120,7 @@ def _named_holiday(day: date) -> str | None:
     if found is None and day.weekday() == 0:
         before = day - timedelta(days=1)
         if sunday := _HOLIDAYS.get(f"{before:%m-%d}"):
-            return f"{sunday} ({_day_month(before)})"
+            return f"{sunday}, {_day_month(before)}"
     return found
 
 
@@ -133,7 +133,7 @@ def _holiday(name: str, starts: str, ends: str) -> str | None:
         if found is None and day.weekday() < _SATURDAY:
             return None
         # Of days off that have the Sunday too, its Monday adds nothing.
-        sunday = f"({_day_month(day - timedelta(days=1))})"
+        sunday = f", {_day_month(day - timedelta(days=1))}"
         if found and day.isoformat() != starts and found.endswith(sunday):
             continue
         if found is not None and found not in names:
