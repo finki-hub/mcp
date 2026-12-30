@@ -83,7 +83,45 @@ class SimilarExam(PrunedModel):
     ends: str | None = Field(None, description="Крај (ЧЧ:ММ)", examples=["15:00"])
 
 
+class ExamChange(PrunedModel):
+    session: str = Field(
+        ...,
+        description="Испитна сесија или колоквиумска недела",
+        examples=["2026/2027 Јануари"],
+    )
+    title: str = Field(
+        ...,
+        description="Испитот како што е запишан во распоредот",
+        examples=["Структурно програмирање"],
+    )
+    changed_on: str = Field(
+        ...,
+        description="Кога е сменет распоредот (ГГГГ-ММ-ДД)",
+        examples=["2026-12-30"],
+    )
+    change: str = Field(
+        ..., description="Што е сменето", examples=["сменет термин или простории"]
+    )
+    before: str | None = Field(
+        None,
+        description="Стар термин и простории",
+        examples=["2027-02-02, 08:00-16:30, 117"],
+    )
+    after: str | None = Field(
+        None,
+        description="Нов термин и простории",
+        examples=["2027-02-02, 08:00-14:00, 117"],
+    )
+
+
 class ExamPage(ListPage[Exam]):
+    changes: list[ExamChange] | None = Field(
+        None,
+        description=(
+            "Промени во објавените распореди, најновите први: за предметот од "
+            "`course` во претстојните сесии, или сите со `changes`"
+        ),
+    )
     similar: list[SimilarExam] | None = Field(
         None,
         description=(

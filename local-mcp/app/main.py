@@ -215,7 +215,8 @@ def make_app(settings: Settings) -> MCPServer:
             "февруари). Со `upcoming` или датуми испитите се по датум. Без филтри "
             "го враќа распоредот на најновата сесија. "
             "Ако за некоја сесија нема испити тука, нејзиниот распоред е во "
-            "`list_exam_session_schedules`. `matched_rooms` "
+            "`list_exam_session_schedules`. За прашање што се сменило во "
+            "распоредот користи `changes`. `matched_rooms` "
             "ги дава просториите од базата (зграда, кат); за насоки до нив "
             "повикај `get_room_data` со нивното име."
         ),
@@ -257,6 +258,15 @@ def make_app(settings: Settings) -> MCPServer:
                 )
             ),
         ] = False,
+        changes: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Наместо испитите, само промените во објавените распореди "
+                    "(претстојните сесии, или тие од `session`)."
+                )
+            ),
+        ] = False,
         date_from: Annotated[
             date | None,
             Field(
@@ -288,6 +298,7 @@ def make_app(settings: Settings) -> MCPServer:
                 course=course,
                 session=session,
                 upcoming=upcoming,
+                changes=changes,
                 date_from=date_from,
                 date_to=date_to,
                 limit=limit,

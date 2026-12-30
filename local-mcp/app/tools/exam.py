@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from app.schemas.exam import Exam, ExamPage, ExamRoom, SimilarExam
+from app.schemas.exam import Exam, ExamChange, ExamPage, ExamRoom, SimilarExam
 from app.schemas.session import ComingExamSession
 from app.tools.directus_lookup import find_course, former_course_names
 from app.tools.session import coming_unpublished
@@ -63,6 +63,17 @@ _FIELDS: Final = (
     "room_links.room.name,room_links.room.location,room_links.room.floor"
 )
 
+_CHANGE_FIELDS: Final = (
+    "session.name,kind,title,date_before,starts_before,ends_before,rooms_before,"
+    "date,starts,ends,rooms,changed_at,courses.course.id"
+)
+_CHANGE_KINDS: Final = {
+    "added": "додаден термин",
+    "changed": "сменет термин или простории",
+    "removed": "отстранет термин",
+}
+_NO_CHANGES_NOTE: Final = "Нема забележани промени во распоредот"
+
 
 def _text(value: object) -> str | None:
     return None if value is None or str(value).strip() == "" else str(value).strip()
@@ -121,6 +132,52 @@ def _exam(row: dict) -> Exam:
         by_arrangement=arranged,
         note=". ".join(notes) or None,
     )
+
+
+def _slot(row: dict, suffix: str = "") -> str:
+    """ "2027-02-02, 08:00-14:00, 117" """
+    day = row.get(f"date{suffix}")
+    if not day:
+        return "по договор"
+    starts, ends = row.get(f"starts{suffix}"), row.get(f"ends{suffix}")
+    time = f"{starts}-{ends}" if starts else "времето не е објавено"
+    return ", ".join(filter(None, (day, time, row.get(f"rooms{suffix}"))))
+
+
+def _change(row: dict) -> ExamChange:
+    kind = row["kind"]
+    changed_at = datetime.fromisoformat(row["changed_at"])
+    return ExamChange(
+        session=row["session"]["name"],
+        title=row["title"],
+        changed_on=changed_at.astimezone(_SKOPJE).date().isoformat(),
+        change=_CHANGE_KINDS[kind],
+        before=None if kind == "added" else _slot(row, "_before"),
+        after=None if kind == "removed" else _slot(row),
+    )
+
+
+def _change_rows() -> list[dict]:
+    return get_directus_items(
+        "exam_changes",
+        {"fields": _CHANGE_FIELDS, "limit": -1, "sort": "-changed_at,title,kind"},
+        ttl=EXAMS_CACHE_TTL,
+    )
+
+
+def _changes(
+    latest: dict[str, str], course_id: int | None, words: list[str], today: str
+) -> list[ExamChange]:
+    """What new versions of the schedules changed, the newest first: in the
+    named sessions, or in those not over yet."""
+    return [
+        _change(row)
+        for row in _change_rows()
+        # Without a course it is a booking of a room or an unknown name.
+        if (_links(row, course_id) if course_id is not None else row.get("courses"))
+        and _names_session(row["session"]["name"], words)
+        and (words or latest.get(row["session"]["name"], "") >= today)
+    ]
 
 
 def _latest_dates(rows: list[dict]) -> dict[str, str]:
@@ -398,6 +455,7 @@ def list_exams(
     course: str | None = None,
     session: str | None = None,
     upcoming: bool = False,
+    changes: bool = False,
     date_from: date | None = None,
     date_to: date | None = None,
     today: date | None = None,
@@ -434,13 +492,28 @@ def list_exams(
     rows = [row for row in rows if row.get("course_match") != "ignored"]
     schedule = rows
     latest = _latest_dates(rows)
+    wanted_session = normalized_words(session) if session else []
+    if changes:
+        changed = paginate(
+            _changes(
+                latest, course_id, _known_words(set(latest), wanted_session), this_day
+            ),
+            limit=limit,
+            offset=offset,
+        )
+        return ExamPage(
+            total=changed.total,
+            truncated=changed.truncated,
+            note=changed.note or (None if changed.total else _NO_CHANGES_NOTE),
+            changes=changed.items or None,
+            course=matched,
+        )
     if course_id is not None:
         rows = [row for row in rows if _links(row, course_id)]
 
     exams = [_exam(row) for row in rows]
     # Without a time, an exam may have been moved to another day.
     held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
-    wanted_session = normalized_words(session) if session else []
     coming = (
         _coming_sessions(
             schedule, exams, wanted_session, (date_from, date_to), this_day
@@ -550,6 +623,16 @@ def list_exams(
         midterms=_MIDTERMS[semester] if semester else None,
         coming=coming or None,
         similar=similar,
+        changes=(
+            [
+                change
+                for change in _changes(latest, course_id, [], this_day)
+                if _names_session(change.session, wanted_session)
+            ]
+            if course_id is not None
+            else None
+        )
+        or None,
         course=matched,
         error=missing,
         suggestions=held_in,
