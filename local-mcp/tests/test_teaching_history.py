@@ -65,12 +65,8 @@ def test_a_course_lists_its_teachers_by_year() -> None:
         CourseYearTeachers(
             year="2025/2026", professors=["Весна Димитрова"], assistants=["Ана Анова"]
         ),
-        CourseYearTeachers(
-            year="2015/2016", professors=["Весна Димитрова"], from_moodle=True
-        ),
-        CourseYearTeachers(
-            year="2014/2015", professors=["Весна Димитрова"], from_moodle=True
-        ),
+        CourseYearTeachers(year="2015/2016", from_moodle=["Весна Димитрова"]),
+        CourseYearTeachers(year="2014/2015", from_moodle=["Весна Димитрова"]),
     ]
 
 

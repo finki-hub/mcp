@@ -27,11 +27,12 @@ class CourseYearTeachers(PrunedModel):
     year: str = Field(..., description="Академска година", examples=["2015/2016"])
     professors: list[str] | None = Field(None, description="Професори")
     assistants: list[str] | None = Field(None, description="Асистенти")
-    from_moodle: bool | None = Field(
+    from_moodle: list[str] | None = Field(
         None,
         description=(
-            "Нема распоред за таа година: професорите се според страницата на "
-            "предметот на Moodle, веројатни, а асистентите не се познати"
+            "Нема распоред за таа година: веројатни наставници според страницата на "
+            "предметот на Moodle. Не се знае дали биле професори или асистенти, а "
+            "може и да недостига некој"
         ),
     )
 
