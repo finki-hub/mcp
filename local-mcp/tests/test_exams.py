@@ -62,6 +62,33 @@ _ROWS = [
 ]
 
 
+def _change_row(session: str, kind: str, day: str, *course_ids: int) -> dict:
+    before = {
+        "date_before": "2026-11-13",
+        "starts_before": "08:00",
+        "ends_before": "10:00",
+        "rooms_before": "117",
+    }
+    after = {"date": day, "starts": None, "ends": None, "rooms": None}
+    return {
+        "session": {"name": session},
+        "kind": kind,
+        "title": "Дискретна математика",
+        # After midnight in Skopje.
+        "changed_at": "2026-11-09T23:30:00.000Z",
+        "courses": [{"course": {"id": course_id}} for course_id in course_ids],
+        **(dict.fromkeys(before) if kind == "added" else before),
+        **(dict.fromkeys(after) if kind == "removed" else after),
+    }
+
+
+@pytest.fixture(autouse=True)
+def changes(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    rows: list[dict] = []
+    monkeypatch.setattr(exam_tools, "_change_rows", lambda: rows)
+    return rows
+
+
 @pytest.fixture
 def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     seen: list[dict] = []
@@ -568,6 +595,85 @@ def test_a_course_leaves_out_its_older_exams_and_says_so(
     ] == ["2025-06-10"]
 
 
+def test_a_course_tells_what_changed_in_its_coming_sessions(
+    calls: list[dict], changes: list[dict]
+) -> None:
+    changes += [
+        _change_row(_COLLOQUIUM, "changed", "2026-11-14", 57),
+        _change_row(_COLLOQUIUM, "changed", "2026-11-14", 58),
+        _change_row(_JANUARY, "changed", "2026-01-20", 57),
+    ]
+    page = list_exams(course="ДМ", today=date(2026, 11, 10))
+    assert len(page.items) == 2
+    assert [change.model_dump() for change in page.changes or []] == [
+        {
+            "session": _COLLOQUIUM,
+            "title": "Дискретна математика",
+            "changed_on": "2026-11-10",
+            "change": "сменети термин и простории",
+            "before": "2026-11-13, 08:00-10:00, 117",
+            "after": "2026-11-14, времето не е објавено",
+        }
+    ]
+    assert list_exams(course="ДМ", session="Јануари").changes is None
+    assert list_exams(today=date(2026, 11, 10)).changes is None
+
+
+@pytest.mark.parametrize(
+    ("after", "change"),
+    [
+        ({"rooms": "лаб. 2, 117"}, "сменет термин"),
+        ({"date": "2026-11-13", "rooms": "117"}, "сменети простории"),
+    ],
+)
+def test_a_change_names_what_is_different(
+    calls: list[dict], changes: list[dict], after: dict, change: str
+) -> None:
+    row = _change_row(_COLLOQUIUM, "changed", "2026-11-14", 57)
+    times = {"starts": "08:00", "ends": "10:00", "rooms_before": "117, лаб. 2"}
+    changes.append(row | times | after)
+    page = list_exams(course="ДМ", today=date(2026, 11, 10))
+    assert [c.change for c in page.changes or []] == [change]
+
+
+def test_an_exam_with_only_a_new_name_did_not_change(
+    calls: list[dict], changes: list[dict]
+) -> None:
+    slot = {"date": "2026-11-13", "starts": "08:00", "ends": "10:00", "rooms": "117"}
+    changes += [
+        _change_row(_COLLOQUIUM, "removed", "", 57),
+        _change_row(_COLLOQUIUM, "added", "", 57, 58) | slot,
+    ]
+    assert list_exams(course="ДМ", today=date(2026, 11, 10)).changes is None
+
+
+def test_changes_lists_only_what_changed(
+    calls: list[dict], changes: list[dict]
+) -> None:
+    today = date(2026, 11, 10)
+    page = list_exams(changes=True, today=today)
+    assert (page.total, page.changes) == (0, None)
+    assert page.note == "Нема забележани промени во распоредот"
+
+    changes += [
+        _change_row(_COLLOQUIUM, "added", "2026-11-14", 57),
+        _change_row(_COLLOQUIUM, "removed", "2026-11-14", 57),
+        # No course: a booking of a room.
+        _change_row(_COLLOQUIUM, "removed", "2026-11-14"),
+        _change_row(_JANUARY, "removed", "2026-01-20", 57),
+    ]
+    page = list_exams(changes=True, today=today)
+    assert (page.total, page.items) == (2, [])
+    assert [(c.change, c.before, c.after) for c in page.changes or []] == [
+        ("додаден термин", None, "2026-11-14, времето не е објавено"),
+        ("отстранет термин", "2026-11-13, 08:00-10:00, 117", None),
+    ]
+    page = list_exams(changes=True, today=today, limit=1)
+    assert (page.truncated, len(page.changes or [])) == (True, 1)
+    page = list_exams(changes=True, session="Јануари", today=today)
+    assert [c.session for c in page.changes or []] == [_JANUARY]
+
+
 def test_a_course_with_only_older_exams_keeps_them(
     calls: list[dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -648,3 +754,18 @@ def test_a_program_lists_its_own_newest_session(
     statuses.clear()
     page = list_exams(program=StudyProgram.IE, today=date(2026, 11, 1))
     assert page.error == "Нема предмети за ИЕ, акредитација 2023"
+
+
+def test_changes_keep_to_the_asked_program(
+    calls: list[dict], changes: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changes += [
+        _change_row(_COLLOQUIUM, "added", "2026-11-14", 57)
+        | {"courses": [{"course": {"id": 57, "name": "Дискретна математика"}}]},
+        _change_row(_COLLOQUIUM, "added", "2026-11-14", 58)
+        | {"courses": [{"course": {"id": 58, "name": "Калкулус 2"}}]},
+    ]
+    statuses = {"калкулус 2": "изборен"}
+    monkeypatch.setattr(exam_tools, "program_course_statuses", lambda *_: statuses)
+    page = list_exams(changes=True, program=StudyProgram.KN, today=date(2026, 11, 10))
+    assert (page.total, page.program) == (1, "КН, акредитација 2023")
