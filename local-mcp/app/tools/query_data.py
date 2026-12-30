@@ -89,7 +89,8 @@ its term came round, with classes or, in some cases, only with enrolled students
 alone says whether a course was held, in timetable_year. students: everyone enrolled \
 in the course in students_year; last_classes: the last semester with classes in the \
 timetable, '2024/2025 летен', NULL if none since 2020/2021. mandatory_in: the \
-programs of the same accreditation where the course is mandatory, NULL if none. Most of \
+programs of the same accreditation where the course is mandatory, NULL if none; '(4 г.)' or '(3 г.)' after one means only in \
+its four-year or three-year variant. Most of \
 its students had to take it there, so for the electives students choose most, filter on \
 mandatory_in IS NULL and say that courses mandatory in some program are left out. What will be held in a \
 coming semester is known only when timetable_year is that year. The rows repeat for \
