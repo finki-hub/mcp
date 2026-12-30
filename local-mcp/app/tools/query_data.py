@@ -72,7 +72,7 @@ credits (180 for three years). The two-year 'Стручни студии за п
 credits and have no prerequisites.
 - elective_courses(program_code, program, accreditation, course_id, course, \
 study_year, semester, term, credits, prerequisites, tags, recently_held, \
-timetable_year, students, students_year, last_classes): the electives of \
+timetable_year, students, students_year, last_classes, mandatory_in): the electives of \
 the active bachelor programs; use it for every question about which electives there \
 are, by year, semester, term, tag, prerequisite or number of students, in any \
 combination. program_code is e.g. 'KN23', 'SIIS23', 'PIT23', 'IMB23', 'KI23', 'SEIS23', \
@@ -88,7 +88,11 @@ course's name: tags ILIKE '%databases%', but ai with \
 its term came round, with classes or, in some cases, only with enrolled students; it \
 alone says whether a course was held, in timetable_year. students: everyone enrolled \
 in the course in students_year; last_classes: the last semester with classes in the \
-timetable, '2024/2025 летен', NULL if none since 2020/2021. What will be held in a \
+timetable, '2024/2025 летен', NULL if none since 2020/2021. mandatory_in: the \
+programs of the same accreditation where the course is mandatory, NULL if none; '(4 г.)' or '(3 г.)' after one means only in \
+its four-year or three-year variant. Most of \
+its students had to take it there, so for the electives students choose most, filter on \
+mandatory_in IS NULL and say that courses mandatory in some program are left out. What will be held in a \
 coming semester is known only when timetable_year is that year. The rows repeat for \
 each program, so without a program SELECT DISTINCT course and the columns needed \
 WHERE program_code LIKE '%23'. Select recently_held and students too, and ORDER BY recently_held DESC, \
