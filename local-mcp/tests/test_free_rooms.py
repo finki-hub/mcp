@@ -39,6 +39,7 @@ _CALENDAR = [
     {"name": "Настава", "starts": "2026-11-23", "ends": "2027-01-12"},
     {"name": "Неработен ден", "starts": "2026-12-21", "ends": "2026-12-21"},
 ]
+_EXAMS: list[dict] = []
 _BOOKINGS: dict[int, Bookings] = {
     8: {49: [("08:00", "12:00"), ("12:00", "15:00")], 23: [("09:30", "15:30")]},
     9: {57: []},
@@ -55,12 +56,19 @@ def _slot(name: str, starts: str | None, ends: str | None) -> dict:
     }
 
 
+def _directus(
+    calendar: list[dict], exams: list[dict] = _EXAMS
+) -> Callable[..., list[dict]]:
+    rows = {"academic_calendar": calendar, "exams": exams}
+    return lambda collection, _params, **_kwargs: rows[collection]
+
+
 @pytest.fixture(autouse=True)
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     mrbs_client._cache.clear()  # noqa: SLF001
     monkeypatch.setattr(room, "get_rooms", lambda: _ROOMS)
     monkeypatch.setattr(free_rooms, "get_bookings", lambda area, _day: _BOOKINGS[area])
-    monkeypatch.setattr(free_rooms, "get_directus_items", lambda *_args: _CALENDAR)
+    monkeypatch.setattr(free_rooms, "get_directus_items", _directus(_CALENDAR))
     monkeypatch.setattr(schedule, "get_directus_items", lambda *_args: _TIMETABLES)
     monkeypatch.setattr(
         schedule,
@@ -143,12 +151,37 @@ def test_a_day_off_has_no_classes_and_the_building_may_be_closed() -> None:
     assert "затворена" not in (list_rooms(free_on=_MONDAY).note or "")
 
 
+def test_a_room_with_an_exam_is_not_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    exam = {
+        "date": _MONDAY.isoformat(),
+        "starts": "16:00",
+        "ends": "18:00",
+        "room_links": [{"room": {"name": "138", "location": "ТМФ"}}],
+    }
+    other_day = exam | {"date": "2026-12-15", "starts": "18:00", "ends": "20:00"}
+    monkeypatch.setattr(
+        free_rooms, "get_directus_items", _directus(_CALENDAR, [exam, other_day])
+    )
+    assert _free()["138"] == ["15:00–16:00", "18:00–20:00"]
+    assert "138" not in _free(time(16), time(17))
+
+
+def test_an_unread_exam_schedule_is_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(collection: str, _params: dict, **_kwargs: int) -> list[dict]:
+        if collection == "exams":
+            raise httpx.ConnectError("down")
+        return _CALENDAR
+
+    monkeypatch.setattr(free_rooms, "get_directus_items", fake)
+    assert "можеби има испит" in (list_rooms(free_on=_MONDAY).note or "")
+
+
 def test_the_midterm_week_has_no_classes_but_the_building_is_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     day = _MONDAY.isoformat()
     week = {"name": "Колоквиумска недела", "starts": day, "ends": day}
-    monkeypatch.setattr(free_rooms, "get_directus_items", lambda *_args: [week])
+    monkeypatch.setattr(free_rooms, "get_directus_items", _directus([week]))
     page = list_rooms(free_on=_MONDAY, free_from=time(17), free_to=time(18))
     assert "203" in {item.name for item in page.items}
     assert "нема настава" in (page.note or "")
@@ -183,7 +216,7 @@ def test_today_starts_now(
 def test_without_the_calendar_classes_still_count(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(*_args: object) -> None:
+    def fail(*_args: object, **_kwargs: object) -> list[dict]:
         raise httpx.ConnectError("down")
 
     monkeypatch.setattr(free_rooms, "get_directus_items", fail)

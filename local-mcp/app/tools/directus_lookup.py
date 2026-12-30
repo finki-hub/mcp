@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 import httpx
 
+from app.tools.room_aliases import room_of_alias
 from app.utils.abbreviation_matcher import (
     build_abbreviation_index,
     names_by_initials,
@@ -286,4 +287,8 @@ def find_room(query: str) -> Found:
         numbered = find_room(number)
         if numbered.record is not None:
             return numbered
+    if found.record is None and (alias := room_of_alias(query)):
+        for record in rooms:
+            if (record["name"], record.get("location") or "") == alias:
+                return Found(record)
     return found

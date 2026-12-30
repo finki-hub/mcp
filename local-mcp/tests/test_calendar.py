@@ -134,7 +134,7 @@ def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -
         "2027-01-06": "Бадник, Божиќ",
         "2027-01-11": None,
         "2027-01-19": "Богојавление (Водици)",
-        "2027-04-30": None,
+        "2027-04-30": "Велики Петок, Ден на трудот, Велигден",
         "2027-05-24": "Св. Кирил и Методиј",
     }
 
@@ -378,3 +378,47 @@ def test_a_day_off_names_the_first_day_of_classes_after_it(
         "2027-01-06 (Бадник)": "2027-01-08",
         "2027-01-07 (Божиќ)": "2027-01-08",
     }
+
+
+def _calendar_of(*rows: tuple[str, str, str]) -> list[dict]:
+    return [
+        {"cycle": "first", "name": name, "starts": starts, "ends": ends}
+        for name, starts, ends in rows
+    ]
+
+
+def test_movable_holidays_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = _calendar_of(
+        ("Настава", "2026-02-16", "2026-05-25"),
+        ("Неработни денови", "2026-04-10", "2026-04-13"),
+        ("Неработен ден", "2026-05-29", "2026-05-29"),
+        ("Неработен ден", "2027-03-09", "2027-03-09"),
+        ("Неработен ден", "2027-05-03", "2027-05-03"),
+        ("Неработен ден", "2027-06-18", "2027-06-18"),
+    )
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
+
+    def starts(query: str) -> list[str]:
+        events = academic_calendar(query=query, today="2026-02-01").events
+        return [event.starts for event in events]
+
+    assert starts("Велигден") == ["2026-04-10", "2027-05-03"]
+    assert starts("велигденски празници") == ["2026-04-10", "2027-05-03"]
+    assert starts("Духовден") == ["2026-05-29", "2027-06-18"]
+    assert starts("Рамазан Бајрам") == ["2027-03-09"]
+    assert starts("летен распуст") == [row["starts"] for row in rows[1:]]
+
+
+def test_a_gap_in_the_calendar_says_what_follows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = _calendar_of(
+        ("Колоквиумска недела", "2027-01-09", "2027-01-16"),
+        ("Прва испитна сесија", "2027-01-18", "2027-02-12"),
+    )
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
+    gap = academic_calendar(
+        date_from=date(2027, 1, 17), date_to=date(2027, 1, 17), today=_TODAY
+    )
+    assert gap.events == []
+    assert "Следен е „Прва испитна сесија“ од 2027-01-18" in (gap.note or "")

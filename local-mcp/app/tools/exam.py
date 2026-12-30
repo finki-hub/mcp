@@ -72,6 +72,26 @@ _CHANGE_FIELDS: Final = (
     "date,starts,ends,rooms,changed_at,courses.course.id,courses.course.name"
 )
 _SEMESTER_RE: Final = re.compile(r"\s*\(сем\. \d+\)")
+_EXAM_SESSION: Final = ("сеси", "испит", "рок")
+_SESSION_STEMS: Final = {
+    "јануар": "јануари",
+    "јунск": "јуни",
+    "септемвр": "септември",
+    "зимск": "зимски",
+    "летн": "летен",
+    "прв": "прв",
+    "втор": "втор",
+    "колок": "колоквиум",
+}
+_EXAM_SESSION_STEMS: Final = {
+    "зимск": "јануари",
+    "летн": "јуни",
+    "летен": "јуни",
+    "есенск": "септември",
+    "прв": "јануари",
+    "втор": "јуни",
+    "трет": "септември",
+}
 _NO_CHANGES_NOTE: Final = "Нема забележани промени во распоредот"
 
 
@@ -391,6 +411,24 @@ def _held_note(exams: list[Exam], held: list[str], today: str) -> str | None:
     return " ".join(notes)
 
 
+def _session_words(session: str) -> list[str]:
+    """The words of an asked session as the schedules write them.
+
+    "Јануарска сесија" and "вторите колоквиуми" are "Јануари" and "Втор
+    Колоквиум". Of the exam sessions the calendar's order and the season are told
+    by the month, as the season alone names the midterms.
+    """
+    asked = normalized_words(session)
+    midterms = any(word.startswith("колок") for word in asked)
+    exams = not midterms and any(word.startswith(_EXAM_SESSION) for word in asked)
+    names = _SESSION_STEMS | (_EXAM_SESSION_STEMS if exams else {})
+    return [
+        next((name for stem, name in names.items() if word.startswith(stem)), word)
+        for word in asked
+        if not word.startswith((*_EXAM_SESSION, "недел"))
+    ]
+
+
 def _names_session(name: str, words: list[str]) -> bool:
     """Every word in a word of the session's name, in any order."""
     return all(
@@ -659,7 +697,7 @@ def list_exams(
     rows = [row for row in rows if row.get("course_match") != "ignored"]
     schedule = rows
     latest = _latest_dates(rows)
-    wanted_session = normalized_words(session) if session else []
+    wanted_session = _session_words(session) if session else []
     if changes:
         changed = paginate(
             _changes(

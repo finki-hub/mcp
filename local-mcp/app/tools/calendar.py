@@ -43,6 +43,17 @@ _HOLIDAYS: Final = {
     "10-23": "Ден на македонската револуционерна борба",
     "12-08": "Св. Климент Охридски",
 }
+# The Orthodox Easter and Pentecost, by their days from Easter Sunday.
+_EASTER_DAYS: Final = {
+    -2: "Велики Петок",
+    -1: "Велика Сабота",
+    0: "Велигден",
+    1: "Велигден",
+    47: "Духовден",
+}
+# By the Islamic calendar, whose days are announced and not computed.
+_BAYRAMS: Final = {"2026-03-20", "2026-03-21", "2027-03-09", "2027-03-10"}
+_BAYRAM: Final = "Рамазан Бајрам"
 _DAY_OFF: Final = "неработ"
 _CLASSES: Final = "настава"
 # Classes are not held in it, though the calendar lets the two periods overlap.
@@ -50,6 +61,9 @@ _MIDTERMS: Final = ("колоквиумска", "парцијални")
 _NO_CLASSES: Final = "Во колоквиумската недела нема настава"
 # How far apart days off are still asked about together ("божиќен распуст").
 _NEAR_DAYS: Final = 7
+# FINKI has no longer break, so "зимски распуст" asks for the days off.
+_BREAK: Final = ("распуст", "празник", "празници")
+_SEASONS: Final = ("зимск", "летн", "летен", "пролет")
 _SATURDAY: Final = 5
 # Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
 # still tells the few words of the calendar apart. Shorter words are prepositions.
@@ -73,14 +87,36 @@ def _days(starts: str, ends: str) -> list[date]:
     return [first + timedelta(days=n) for n in range((last - first).days + 1)]
 
 
+def _easter(year: int) -> date:
+    """The Orthodox Easter Sunday (Meeus), in the Gregorian calendar until 2099."""
+    d = (19 * (year % 19) + 15) % 30
+    e = (2 * (year % 4) + 4 * (year % 7) - d + 34) % 7
+    month, day = divmod(d + e + 114, 31)
+    return date(year, month, day + 1) + timedelta(days=13)
+
+
+def _movable_holiday(day: date) -> str | None:
+    if day.isoformat() in _BAYRAMS:
+        return _BAYRAM
+    return _EASTER_DAYS.get((day - _easter(day.year)).days)
+
+
+def _named_holiday(day: date) -> str | None:
+    """The holiday of a day, or of the Sunday whose Monday is non-working."""
+    before = day - timedelta(days=1) if day.weekday() == 0 else day
+    return (
+        _HOLIDAYS.get(f"{day:%m-%d}")
+        or _movable_holiday(day)
+        or _HOLIDAYS.get(f"{before:%m-%d}")
+    )
+
+
 def _holiday(name: str, starts: str, ends: str) -> str | None:
     if not name.casefold().startswith(_DAY_OFF):
         return None
     names: list[str] = []
     for day in _days(starts, ends):
-        # A holiday on a Sunday makes the Monday after it non-working.
-        before = day - timedelta(days=1) if day.weekday() == 0 else day
-        found = _HOLIDAYS.get(f"{day:%m-%d}") or _HOLIDAYS.get(f"{before:%m-%d}")
+        found = _named_holiday(day)
         if found is None and day.weekday() < _SATURDAY:
             return None
         if found is not None and found not in names:
@@ -313,15 +349,22 @@ def _matches(event: CalendarEvent, query: str) -> bool:
 
     Numbers are left out, since the period says the year.
     """
+    asked_words = normalized_words(query)
+    if any(word.startswith(_BREAK) for word in asked_words):
+        if not _is_day_off(event):
+            return False
+        asked_words = [
+            word for word in asked_words if not word.startswith(_BREAK + _SEASONS)
+        ]
     words = _search_words(event)
     return all(
         any(word.startswith(asked[:_STEM_LENGTH]) for word in words)
-        for asked in normalized_words(query)
+        for asked in asked_words
         if len(asked) >= _STEM_LENGTH and not any(char.isdigit() for char in asked)
     )
 
 
-def _empty_note(events: list[CalendarEvent]) -> str:
+def _empty_note(events: list[CalendarEvent], start: str, end: str | None) -> str:
     if not events:
         return (
             "Календарот за овој циклус е празен: погледни го првиот циклус или "
@@ -329,6 +372,17 @@ def _empty_note(events: list[CalendarEvent]) -> str:
         )
     first = min(event.starts for event in events)
     last = max(event.ends for event in events)
+    if first <= start and end is not None and start <= end <= last:
+        coming = min(
+            (event for event in events if event.starts > end),
+            key=lambda event: event.starts,
+            default=None,
+        )
+        following = f" Следен е „{coming.name}“ од {coming.starts}." if coming else ""
+        return (
+            "Во тој период календарот нема ништо: нема ни настава, ни колоквиумска "
+            f"недела, ни испитна сесија.{following}"
+        )
     return (
         f"Нема настани во периодот. Календарот има податоци од {first} до {last}. "
         "Провери ја годината: испитните сесии на една академска година се во "
@@ -434,7 +488,7 @@ def academic_calendar(
     events = _with_days_off_near(events, period)
     note = None
     if not period:
-        note = _empty_note(known)
+        note = _empty_note(known, start, end)
     elif not events:
         events = period
         note = (

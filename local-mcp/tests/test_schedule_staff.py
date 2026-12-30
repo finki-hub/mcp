@@ -428,3 +428,11 @@ def test_schedule_tool_returns_compact_json() -> None:
     assert structured is not None
     assert structured["matched"] == {"staff": "Александра Каневче Дединец"}
     assert json.loads(result.content[0].text) == structured  # type: ignore[union-attr]
+
+
+def test_an_unknown_group_offers_the_closest_ones() -> None:
+    result = schedule_of(group="2 КН")
+    assert result.error == "Нема група „2 КН“ во распоредот"
+    assert result.suggestions is not None
+    assert all("2" in name and "КН" in name for name in result.suggestions)
+    assert schedule_of(group="ЏЏЏ").suggestions
