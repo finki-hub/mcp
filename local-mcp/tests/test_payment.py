@@ -253,3 +253,33 @@ def test_no_match_returns_every_fee_with_a_note() -> None:
 
     assert len(result.payments) == len(_INDEX["presets"])
     assert result.note is not None
+
+
+def test_the_committee_exam_fee_is_given_only_when_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = {
+        "id": "other-finki",
+        "title": "Друга уплата кон ФИНКИ",
+        "revenueCode": "723019",
+        "choices": [
+            {"label": "Испишување", "amount": 3000},
+            {"label": "Комисиско полагање испит", "amount": 2000},
+        ],
+        "url": "https://payments.finki-hub.com/other-finki/",
+    }
+    index = {**_INDEX, "presets": [*_INDEX["presets"], other]}
+    monkeypatch.setattr(payment_tools, "get_payments", lambda: index)
+
+    exam_fees = list_payments("испит")
+    assert [p.title for p in exam_fees.payments] == ["Задоцнето пријавување испит"]
+    everything = [v for p in list_payments().payments for v in p.variants or []]
+    assert "Испишување" in {v.label for v in everything}
+    assert "Комисиско полагање испит" not in {v.label for v in everything}
+
+    [asked] = list_payments("Комисиско полагање").payments
+    notes = {v.label: v.note for v in asked.variants or []}
+    assert notes["Испишување"] is None
+    assert "не се полага пред комисија" in (notes["Комисиско полагање испит"] or "")
+    # The choices of the shared index stay whole for the next question.
+    assert len(other["choices"]) == 2
