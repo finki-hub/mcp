@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from functools import lru_cache
 
 from app.schemas.thesis_search import (
     ThesisKind,
@@ -47,6 +48,14 @@ _ENDING_LENGTH = 1
 _MAX_WHOLE_LENGTH = 3
 # A name such as C++, C# or .NET, which is lost when its words are taken.
 _SYMBOL_RE = re.compile(r"[+#.]")
+# What may follow a short word in an abstract: an article, or the "js" of
+# "ReactJS". Any other ending is another word: "Java" is not "JavaScript".
+_SHORT_WORD_ENDING = "(?:от|та|то|те|јс)?"
+# More than there are theses, so that each abstract is transliterated once.
+_MAX_ABSTRACTS = 8192
+# "Go", "C" or "AI", and "Node.js", "NodeJS" or "Node js".
+_SHORT_NAME_RE = re.compile(r"[A-Za-z]{1,2}")
+_JS_NAME_RE = re.compile(r"(\w+?)[. ]?js", re.IGNORECASE)
 
 _ROLES = {role.value for role in ThesisRole}
 
@@ -78,7 +87,7 @@ def _dissertations() -> list[dict]:
     ]
 
 
-def _theses(kind: ThesisKind) -> list[dict]:
+def _theses(kind: ThesisKind, *, abstracts: bool = False) -> list[dict]:
     if kind == ThesisKind.DOCTORAL:
         return _dissertations()
     collection, _staff, date = _KINDS[kind]
@@ -86,10 +95,13 @@ def _theses(kind: ThesisKind) -> list[dict]:
         collection,
         {
             "fields": f"id,title,student_index,student_name,mentor,year,status,{date}"
-            + (",staff" if kind == ThesisKind.MASTER else ""),
+            + (",staff" if kind == ThesisKind.MASTER else "")
+            + (",description" if abstracts else ""),
             "limit": -1,
         },
     )
+    if abstracts:
+        rows = [{**row, "abstract": row.get("description")} for row in rows]
     if kind != ThesisKind.BACHELOR:
         return rows
     days = bachelor_defence_days()
@@ -145,7 +157,12 @@ def _days(kind: ThesisKind, thesis: dict, today: str) -> dict[str, str | None]:
 
 
 def _match(
-    kind: ThesisKind, thesis: dict, role: ThesisRole | None, today: str
+    kind: ThesisKind,
+    thesis: dict,
+    role: ThesisRole | None,
+    today: str,
+    *,
+    only_in_abstract: bool = False,
 ) -> ThesisMatch:
     return ThesisMatch(
         kind=kind,
@@ -157,6 +174,7 @@ def _match(
         **_days(kind, thesis, today),
         status=thesis.get("status") or None,
         role=role,
+        only_in_abstract=only_in_abstract or None,
         abstract=thesis.get("abstract") or None,
         url=thesis_url(
             kind,
@@ -218,20 +236,41 @@ def _stem(word: str) -> str:
     return word[:-_ENDING_LENGTH] if len(word) >= _MIN_INFLECTED_LENGTH else word
 
 
-def _title_matcher(query: str | None) -> Callable[[str], bool]:
-    """Whether a title has the query as written, its words with other endings,
-    or another common name of the topic the query is."""
-    if query is None:
-        return lambda _title: True
-    needle = transliterate_and_normalize(query)
+def _asked_runs(query: str) -> tuple[list[str], list[list[str]]]:
+    """The query's words, and the runs of word starts that name its topic:
+    its words with other endings, or another common name of the topic."""
     asked = [] if _SYMBOL_RE.search(query) else normalized_words(query)
     runs = [[_stem(word) for word in asked]] if asked else []
-    # "IoT" is also how "новиот" ends.
-    whole_words = any(len(word) <= _MAX_WHOLE_LENGTH for word in asked)
     for topic in _TOPICS:
         names = [normalized_words(name) for name in topic]
         if any(len(name) == len(asked) and _starts_run(asked, name) for name in names):
             runs.extend(names)
+    return asked, runs
+
+
+def _name_pattern(query: str) -> re.Pattern[str] | None:
+    """How a text writes a name that its transliterated words do not tell."""
+    if js := _JS_NAME_RE.fullmatch(query):
+        return re.compile(rf"\b{js[1]}[. ]?js\b", re.IGNORECASE)
+    if not _SHORT_NAME_RE.fullmatch(query):
+        return None
+    # In Cyrillic "Go" is "го", and "IT" is an English "it": only capitals count.
+    names = {query.upper(), query if query[0].isupper() else query.capitalize()}
+    if len(query) > 1:
+        names.add(transliterate_and_normalize(query).upper())
+    return re.compile(rf"\b(?:{'|'.join(sorted(names))})\b(?![+#])")
+
+
+def _title_matcher(query: str | None) -> Callable[[str], bool]:
+    """Whether a title has the query as written or names its topic."""
+    if query is None:
+        return lambda _title: True
+    if name := _name_pattern(query):
+        return lambda title: bool(name.search(title))
+    needle = transliterate_and_normalize(query)
+    asked, runs = _asked_runs(query)
+    # "IoT" is also how "новиот" ends.
+    whole_words = any(len(word) <= _MAX_WHOLE_LENGTH for word in asked)
 
     def matches(title: str) -> bool:
         if not whole_words and needle in transliterate_and_normalize(title):
@@ -240,6 +279,45 @@ def _title_matcher(query: str | None) -> Callable[[str], bool]:
         return any(_starts_run(words, run) for run in runs)
 
     return matches
+
+
+@lru_cache(maxsize=_MAX_ABSTRACTS)
+def _normalized_abstract(abstract: str) -> str:
+    return transliterate_and_normalize(abstract)
+
+
+def _word_pattern(start: str) -> str:
+    return re.escape(start) + (r"\w*" if len(start) > _MAX_WHOLE_LENGTH else "")
+
+
+def _asked_word_pattern(word: str) -> str:
+    if _MAX_WHOLE_LENGTH < len(word) < _MIN_INFLECTED_LENGTH:
+        return re.escape(word) + _SHORT_WORD_ENDING
+    return _word_pattern(_stem(word))
+
+
+def _abstract_matcher(query: str | None) -> Callable[[str | None], bool]:
+    """Whether an abstract names the query's topic. Only whole words count: a
+    long text has "community" far more often than "Unity"."""
+    if query is None:
+        return lambda _abstract: False
+    if name := _name_pattern(query):
+        return lambda abstract: bool(abstract and name.search(abstract))
+    asked, runs = _asked_runs(query)
+    if asked:
+        names = [[_asked_word_pattern(word) for word in asked]]
+        names += [[_word_pattern(start) for start in run] for run in runs[1:]]
+        options = "|".join(r"\W+".join(name) for name in names)
+        pattern = re.compile(rf"\b(?:{options})\b")
+    else:
+        # "C#" ends, and ".NET" starts, with no word to bound.
+        needle = transliterate_and_normalize(query)
+        before = r"\b" if needle[0].isalnum() else ""
+        after = r"\b" if needle[-1].isalnum() else r"(?!\w)"
+        pattern = re.compile(before + re.escape(needle) + after)
+    return lambda abstract: bool(
+        abstract and pattern.search(_normalized_abstract(abstract))
+    )
 
 
 def _cleaned(value: str | None) -> str | None:
@@ -278,11 +356,13 @@ class _Filters:
         role: ThesisRole | None,
         year: int | None,
         matches_title: Callable[[str], bool],
+        matches_abstract: Callable[[str | None], bool],
         matches_student: Callable[[dict], bool],
     ) -> None:
         self.role = role
         self.year = year
         self.matches_title = matches_title
+        self.matches_abstract = matches_abstract
         self.matches_student = matches_student
 
     def keeps(self, thesis: dict, roles: dict | None, held: ThesisRole | None) -> bool:
@@ -290,9 +370,10 @@ class _Filters:
             return False
         if self.year is not None and thesis.get("year") != self.year:
             return False
-        if not self.matches_title(thesis["title"]):
-            return False
-        return self.matches_student(thesis)
+        return self.matches_student(thesis) and (
+            self.matches_title(thesis["title"])
+            or self.matches_abstract(thesis.get("abstract"))
+        )
 
 
 # A former staff member is known only by the mentor name on their theses, so
@@ -362,7 +443,14 @@ def _matches(
             if filters.keeps(thesis, roles, held):
                 day = _day(each, thesis)
                 year = int(day[:4]) if day else thesis.get("year") or 0
-                matches.append(((year, day), _match(each, thesis, held, today)))
+                match = _match(
+                    each,
+                    thesis,
+                    held,
+                    today,
+                    only_in_abstract=not filters.matches_title(thesis["title"]),
+                )
+                matches.append(((year, day), match))
     return matches
 
 
@@ -434,7 +522,7 @@ def find_theses(
     if upcoming:
         # A bachelor's thesis carries the day it was submitted, not defended.
         kinds = [each for each in kinds if each != ThesisKind.BACHELOR]
-    theses = {each: _theses(each) for each in kinds}
+    theses = {each: _theses(each, abstracts=query is not None) for each in kinds}
     staff_id: int | None = None
     staff_name: str | None = None
     mentors: set[str] | None = None
@@ -448,6 +536,7 @@ def find_theses(
         role=role,
         year=year,
         matches_title=_title_matcher(query),
+        matches_abstract=_abstract_matcher(query),
         matches_student=_student_matcher(
             student,
             [thesis for rows in theses.values() for thesis in rows],
@@ -475,13 +564,17 @@ def find_theses(
         ]
         matches.sort(key=lambda pair: pair[0][1])
     else:
-        # Newest first: by year, then by date within it.
+        # Newest first: by year, then by date within it. Those with the query in
+        # the title come before those with it only in the abstract.
         matches.sort(key=lambda pair: pair[0], reverse=True)
+        matches.sort(key=lambda pair: bool(pair[1].only_in_abstract))
     items = [thesis for _date, thesis in matches[:limit]]
     if len(items) > _MAX_WITH_ABSTRACT:
         items = [item.model_copy(update={"abstract": None}) for item in items]
     return ThesisSearch(
         total=len(matches),
+        only_in_abstract=sum(bool(thesis.only_in_abstract) for _date, thesis in matches)
+        or None,
         truncated=len(matches) > limit,
         staff=staff_name,
         note=note,
