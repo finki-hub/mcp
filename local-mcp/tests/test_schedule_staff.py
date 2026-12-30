@@ -274,7 +274,8 @@ def test_a_course_schedule_ends_with_the_classes_not_the_timetable(
     monkeypatch.setattr(course_details, "find_course", lambda _: Found(record=course))
     monkeypatch.setattr(course_details, "get_directus_items", lambda *_: [course])
     monkeypatch.setattr(course_details, "current_timetable", lambda: timetable)
-    monkeypatch.setattr(course_details, "timetable_slots", lambda _: [])
+    slots = [{"course": course, "subject": "Криптографија", "day": 2}]
+    monkeypatch.setattr(course_details, "timetable_slots", lambda _: slots)
     monkeypatch.setattr(schedule, "skopje_today", lambda: "2026-12-26")
     monkeypatch.setattr(calendar, "get_directus_items", lambda *_: rows)
 
@@ -283,6 +284,12 @@ def test_a_course_schedule_ends_with_the_classes_not_the_timetable(
     assert details.classes_until == "2027-01-12"
     assert details.last_dates is not None
     assert max(details.last_dates.values()) == "2027-01-12"
+
+    # A course of the other semester has no classes left to end.
+    slots.clear()
+    details = course_details.get_course("крипто", [CourseInclude.SCHEDULE])
+    assert details.classes_until is None
+    assert details.last_dates is None
 
 
 def test_filters_combine_with_and() -> None:

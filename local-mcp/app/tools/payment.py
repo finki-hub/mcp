@@ -1,5 +1,6 @@
 from app.schemas.payment import CreditPrice, Payment, PaymentList, PaymentVariant
 from app.utils.http_client import get_payments
+from app.utils.query_matcher import transliterate_and_normalize
 
 # The fees students pay to FINKI and UKIM, from the payment orders site
 # (payments.finki-hub.com), which also fills in the КТБ payment order.
@@ -9,7 +10,8 @@ _MUNICIPALITY = "сметката на општината каде што жив
 _NO_PURPOSE_CODE = "без шифра"
 # The price list has a fee for an exam before a committee, but FINKI holds none,
 # so it is given only to who asks for it, and with that said.
-_COMMITTEE_WORD = "комисиск"
+# The stem of both "комисиско" and "пред комисија".
+_COMMITTEE_WORD = "комиси"
 _COMMITTEE_NOTE = "Во пракса на ФИНКИ не се полага пред комисија."
 # Words this short ("на", "за") say nothing about which fee is meant.
 _MIN_WORD = 3
@@ -151,7 +153,7 @@ def list_payments(query: str | None = None) -> PaymentList:
     """
     index = get_payments()
     presets = [p for p in index["presets"] if isinstance(p, dict)]
-    if _COMMITTEE_WORD not in (query or "").casefold():
+    if _COMMITTEE_WORD not in transliterate_and_normalize(query or ""):
         presets = [_without_committee(p) for p in presets]
     groups = {group["id"]: group["title"] for group in index.get("groups") or []}
     words = [w for w in (query or "").casefold().split() if len(w) >= _MIN_WORD]

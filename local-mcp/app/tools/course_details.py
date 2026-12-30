@@ -426,11 +426,6 @@ def _add_timetable_parts(
         timetable = current_timetable()
         if timetable is not None:
             details.timetable = timetable["title"]
-            # The timetable's title can end after the classes do.
-            if days := coming_class_days(timetable):
-                details.classes_until = days.last
-                details.last_dates = last_dates(days)
-                details.days_without_classes = days.without or None
             details.schedule = sorted_entries(
                 [
                     slot
@@ -438,6 +433,11 @@ def _add_timetable_parts(
                     if course_id in course_ids(slot)
                 ],
             )
+            # The timetable's title can end after the classes do.
+            if details.schedule and (days := coming_class_days(timetable)):
+                details.classes_until = days.last
+                details.last_dates = last_dates(days)
+                details.days_without_classes = days.without or None
 
 
 def _offering(course_id: int, ask_url: str) -> list[ElectiveOffering]:

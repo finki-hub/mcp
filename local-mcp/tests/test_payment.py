@@ -281,5 +281,8 @@ def test_the_committee_exam_fee_is_given_only_when_asked_for(
     notes = {v.label: v.note for v in asked.variants or []}
     assert notes["Испишување"] is None
     assert "не се полага пред комисија" in (notes["Комисиско полагање испит"] or "")
+    for query in ("испит пред комисија", "komisija"):
+        variants = [v for p in list_payments(query).payments for v in p.variants or []]
+        assert any("не се полага" in (v.note or "") for v in variants)
     # The choices of the shared index stay whole for the next question.
     assert len(other["choices"]) == 2
