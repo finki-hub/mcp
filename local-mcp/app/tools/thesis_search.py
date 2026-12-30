@@ -457,8 +457,34 @@ def _matches(
     return matches
 
 
-def _top_mentors(theses: list[ThesisMatch]) -> list[TopicMentor] | None:
-    counts = Counter(thesis.mentor for thesis in theses if thesis.mentor)
+def _mentor_staff_names(theses: dict[ThesisKind, list[dict]]) -> dict[str, str]:
+    """The staff name of each mentor name on the theses, because one mentor
+    is written in more than one way."""
+    names: dict[str, str] = {}
+    for kind, rows in theses.items():
+        _collection, staff_collection, _date = _KINDS[kind]
+        if staff_collection is None:
+            continue
+        links = get_directus_items(
+            staff_collection,
+            {"fields": "thesis,staff.name", "filter[role][_eq]": "mentor", "limit": -1},
+        )
+        linked = {link["thesis"]: link["staff"]["name"] for link in links}
+        names |= {
+            thesis["mentor"]: linked[thesis["id"]]
+            for thesis in rows
+            if thesis.get("mentor") and thesis["id"] in linked
+        }
+    return names
+
+
+def _top_mentors(
+    matches: list[ThesisMatch], theses: dict[ThesisKind, list[dict]]
+) -> list[TopicMentor] | None:
+    names = _mentor_staff_names(theses)
+    counts = Counter(
+        names.get(match.mentor, match.mentor) for match in matches if match.mentor
+    )
     ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
     return [
         TopicMentor(name=name, theses=count) for name, count in ranked[:_TOP_MENTORS]
@@ -586,7 +612,7 @@ def find_theses(
         total=len(matches),
         only_in_abstract=sum(bool(thesis.only_in_abstract) for _date, thesis in matches)
         or None,
-        top_mentors=_top_mentors([thesis for _date, thesis in matches])
+        top_mentors=_top_mentors([thesis for _date, thesis in matches], theses)
         if query is not None and staff is None
         else None,
         truncated=len(matches) > limit,
