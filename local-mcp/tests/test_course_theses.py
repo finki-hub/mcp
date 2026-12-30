@@ -161,6 +161,12 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
         return _STAFF
     if collection == "courses":
         return [_COURSE] if "filter[id][_eq]" in params else _COURSES
+    if "filter[role][_eq]" in params:
+        theses = _BACHELOR if collection == "bachelor_thesis_staff" else _MASTER
+        return [
+            {"thesis": thesis["id"], "staff": {"name": thesis["mentor"]}}
+            for thesis in theses
+        ]
     if collection == "bachelor_thesis_staff":
         rows = {
             24: [{"thesis": 1, "role": "mentor"}, {"thesis": 2, "role": "member"}],
