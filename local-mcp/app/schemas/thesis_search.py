@@ -55,7 +55,10 @@ class ThesisMatch(PrunedModel):
         None,
         description="Улогата на бараниот вработен во трудот (само со `staff`)",
     )
-    abstract: str | None = Field(None, description="Апстракт на дисертацијата")
+    only_in_abstract: bool | None = Field(
+        None, description="`query` е само во апстрактот, не во насловот"
+    )
+    abstract: str | None = Field(None, description="Апстракт на трудот")
     url: str | None = Field(
         None,
         description="Трудот на theses.finki-hub.com",
@@ -64,6 +67,10 @@ class ThesisMatch(PrunedModel):
 
 class ThesisSearch(PrunedModel):
     total: int = Field(0, description="Вкупно трудови што ги исполнуваат филтрите")
+    only_in_abstract: int | None = Field(
+        None,
+        description="Во колку од нив `query` е само во апстрактот, не во насловот",
+    )
     truncated: bool = Field(
         False,
         description="Дали листата е скратена на `limit`; стеснете ги филтрите",
@@ -75,7 +82,7 @@ class ThesisSearch(PrunedModel):
     note: str | None = Field(None, description="Напомена за резултатот")
     items: list[ThesisMatch] | None = Field(
         None,
-        description="Трудови, најновите прво; со `upcoming` најблиската одбрана прва",
+        description="Трудови, најновите прво (прво тие со `query` во насловот); со `upcoming` најблиската одбрана прва",
     )
     error: str | None = Field(None, description="Порака за грешка")
     suggestions: list[str] | None = Field(None, description="Предлози")
