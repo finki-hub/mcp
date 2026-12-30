@@ -99,9 +99,7 @@ class ExamChange(PrunedModel):
         description="Кога е сменет распоредот (ГГГГ-ММ-ДД)",
         examples=["2026-12-30"],
     )
-    change: str = Field(
-        ..., description="Што е сменето", examples=["сменет термин или простории"]
-    )
+    change: str = Field(..., description="Што е сменето", examples=["сменет термин"])
     before: str | None = Field(
         None,
         description="Стар термин и простории",
@@ -118,8 +116,8 @@ class ExamPage(ListPage[Exam]):
     changes: list[ExamChange] | None = Field(
         None,
         description=(
-            "Промени во објавените распореди, најновите први: за предметот од "
-            "`course` во претстојните сесии, или сите со `changes`"
+            "Промени во објавените распореди, најновите први: по предметот од "
+            "`course`, а со `changes` и без него по сите предмети"
         ),
     )
     similar: list[SimilarExam] | None = Field(

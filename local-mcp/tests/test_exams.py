@@ -609,13 +609,41 @@ def test_a_course_tells_what_changed_in_its_coming_sessions(
             "session": _COLLOQUIUM,
             "title": "Дискретна математика",
             "changed_on": "2026-11-10",
-            "change": "сменет термин или простории",
+            "change": "сменети термин и простории",
             "before": "2026-11-13, 08:00-10:00, 117",
             "after": "2026-11-14, времето не е објавено",
         }
     ]
     assert list_exams(course="ДМ", session="Јануари").changes is None
     assert list_exams(today=date(2026, 11, 10)).changes is None
+
+
+@pytest.mark.parametrize(
+    ("after", "change"),
+    [
+        ({"rooms": "лаб. 2, 117"}, "сменет термин"),
+        ({"date": "2026-11-13", "rooms": "117"}, "сменети простории"),
+    ],
+)
+def test_a_change_names_what_is_different(
+    calls: list[dict], changes: list[dict], after: dict, change: str
+) -> None:
+    row = _change_row(_COLLOQUIUM, "changed", "2026-11-14", 57)
+    times = {"starts": "08:00", "ends": "10:00", "rooms_before": "117, лаб. 2"}
+    changes.append(row | times | after)
+    page = list_exams(course="ДМ", today=date(2026, 11, 10))
+    assert [c.change for c in page.changes or []] == [change]
+
+
+def test_an_exam_with_only_a_new_name_did_not_change(
+    calls: list[dict], changes: list[dict]
+) -> None:
+    slot = {"date": "2026-11-13", "starts": "08:00", "ends": "10:00", "rooms": "117"}
+    changes += [
+        _change_row(_COLLOQUIUM, "removed", "", 57),
+        _change_row(_COLLOQUIUM, "added", "", 57, 58) | slot,
+    ]
+    assert list_exams(course="ДМ", today=date(2026, 11, 10)).changes is None
 
 
 def test_changes_lists_only_what_changed(

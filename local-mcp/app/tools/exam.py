@@ -67,11 +67,6 @@ _CHANGE_FIELDS: Final = (
     "session.name,kind,title,date_before,starts_before,ends_before,rooms_before,"
     "date,starts,ends,rooms,changed_at,courses.course.id"
 )
-_CHANGE_KINDS: Final = {
-    "added": "додаден термин",
-    "changed": "сменет термин или простории",
-    "removed": "отстранет термин",
-}
 _NO_CHANGES_NOTE: Final = "Нема забележани промени во распоредот"
 
 
@@ -144,6 +139,39 @@ def _slot(row: dict, suffix: str = "") -> str:
     return ", ".join(filter(None, (day, time, row.get(f"rooms{suffix}"))))
 
 
+def _what_changed(row: dict) -> str:
+    if row["kind"] != "changed":
+        return "додаден термин" if row["kind"] == "added" else "отстранет термин"
+    rooms, rooms_before = (
+        {room.strip() for room in (row.get(field) or "").split(",")}
+        for field in ("rooms", "rooms_before")
+    )
+    if rooms == rooms_before:
+        return "сменет термин"
+    moved = any(
+        row.get(field) != row.get(f"{field}_before")
+        for field in ("date", "starts", "ends")
+    )
+    return "сменети термин и простории" if moved else "сменети простории"
+
+
+def _renamed(rows: list[dict]) -> list[dict]:
+    """The rows of exams that only got another name: one removed and one added
+    by the same schedule, in the same slot."""
+    slots: dict[tuple[str, str, str], list[dict]] = {}
+    for row in rows:
+        if row["kind"] != "changed":
+            slot = _slot(row, "_before" if row["kind"] == "removed" else "")
+            key = (row["session"]["name"], row["changed_at"], slot)
+            slots.setdefault(key, []).append(row)
+    return [
+        row
+        for same in slots.values()
+        if len({row["kind"] for row in same}) > 1
+        for row in same
+    ]
+
+
 def _change(row: dict) -> ExamChange:
     kind = row["kind"]
     changed_at = datetime.fromisoformat(row["changed_at"])
@@ -151,7 +179,7 @@ def _change(row: dict) -> ExamChange:
         session=row["session"]["name"],
         title=row["title"],
         changed_on=changed_at.astimezone(_SKOPJE).date().isoformat(),
-        change=_CHANGE_KINDS[kind],
+        change=_what_changed(row),
         before=None if kind == "added" else _slot(row, "_before"),
         after=None if kind == "removed" else _slot(row),
     )
@@ -170,12 +198,16 @@ def _changes(
 ) -> list[ExamChange]:
     """What new versions of the schedules changed, the newest first: in the
     named sessions, or in those not over yet."""
+    rows = [row for row in _change_rows() if row.get("courses")]
+    if course_id is not None:
+        # Another course's exam in the slot of a removed one is no new name.
+        rows = [row for row in rows if _links(row, course_id)]
+        renamed = _renamed(rows)
+        rows = [row for row in rows if row not in renamed]
     return [
         _change(row)
-        for row in _change_rows()
-        # Without a course it is a booking of a room or an unknown name.
-        if (_links(row, course_id) if course_id is not None else row.get("courses"))
-        and _names_session(row["session"]["name"], words)
+        for row in rows
+        if _names_session(row["session"]["name"], words)
         and (words or latest.get(row["session"]["name"], "") >= today)
     ]
 
