@@ -71,6 +71,7 @@ _CHANGE_FIELDS: Final = (
     "session.name,kind,title,date_before,starts_before,ends_before,rooms_before,"
     "date,starts,ends,rooms,changed_at,courses.course.id,courses.course.name"
 )
+_SEMESTER_RE: Final = re.compile(r"\s*\(сем\. \d+\)")
 _NO_CHANGES_NOTE: Final = "Нема забележани промени во распоредот"
 
 
@@ -137,10 +138,15 @@ def _course_ids(row: dict) -> set[int]:
     return {link["course"]["id"] for link in row["courses"] if link.get("course")}
 
 
+def _is_mandatory(status: str) -> bool:
+    return status.startswith("задолж")
+
+
 def _course_statuses(row: dict, statuses: dict[str, str]) -> list[str]:
     """The statuses of the row's courses that are in the program."""
     return [
-        status
+        # The semester is a detail of the program, not of the exam.
+        _SEMESTER_RE.sub("", status)
         for link in row.get("courses") or []
         if isinstance(link, dict)
         and isinstance(link.get("course"), dict)
@@ -152,13 +158,7 @@ def _of_program(rows: list[dict], statuses: dict[str, str]) -> list[Exam]:
     """The exams of a program's courses, with the status of the course in it."""
     return [
         # One slot may serve several courses: a mandatory one counts most.
-        _exam(row).model_copy(
-            update={
-                "program_status": max(
-                    found, key=lambda status: status.startswith("задолж")
-                )
-            }
-        )
+        _exam(row).model_copy(update={"program_status": max(found, key=_is_mandatory)})
         for row in rows
         if (found := _course_statuses(row, statuses))
     ]
@@ -771,6 +771,15 @@ def list_exams(
         if by_date
         else _ordered(exams, latest)
     )
+    if program is not None:
+        # In a long list by date the model mixed the two up and left some out.
+        sessions_in_order = list(dict.fromkeys(exam.session for exam in ordered))
+        ordered.sort(
+            key=lambda exam: (
+                sessions_in_order.index(exam.session),
+                not _is_mandatory(exam.program_status or ""),
+            )
+        )
     similar = (
         _similar(
             schedule,
