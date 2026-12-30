@@ -281,14 +281,15 @@ def find_room(query: str) -> Found:
             f"Повеќе простории се викаат „{query}“; наведете ја и локацијата",
             [room_label(record) for record in exact],
         )
+    if alias := room_of_alias(query):
+        for record in rooms:
+            if (record["name"], record.get("location") or "") == alias:
+                return Found(record)
     found = _by_label(query, rooms, room_label, "простории")
     number = room_number(query)
     if found.record is None and number is not None and number != normalized:
         numbered = find_room(number)
-        if numbered.record is not None:
+        # A schedule's name with another building ("200ц ФЕИТ") is no room.
+        if numbered.record is not None and room_of_alias(number) is None:
             return numbered
-    if found.record is None and (alias := room_of_alias(query)):
-        for record in rooms:
-            if (record["name"], record.get("location") or "") == alias:
-                return Found(record)
     return found

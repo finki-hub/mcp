@@ -397,13 +397,8 @@ def _resolve_in_building(
 
 
 def _aliased(query: str, rooms: list[dict]) -> list[dict]:
-    """The room that schedules call so, also with its building ("200ц ТМФ")."""
-    split = _split_building(query)
+    """The room that schedules call so."""
     found = room_of_alias(query)
-    if found is None and split is not None:
-        found = room_of_alias(split[0])
-        if found is not None and found[1] not in split[1]:
-            return []
     return [
         room
         for room in rooms
@@ -428,7 +423,9 @@ def _lookup_room(name: str) -> _Lookup:
         return _Lookup(None, None, "Внесете име на просторијата.", None)
 
     resolution, room_type, rooms = _resolve_in_building(query, get_rooms())
-    if resolution.status == "not_found" and (named := _aliased(query, get_rooms())):
+    # Before a similar name: "АМФ ФИНКИ Г" is not the amphitheater in ФИНКИ.
+    exact = resolution.match_type in {"exact", "compact"}
+    if not exact and (named := _aliased(query, get_rooms())):
         rooms = named
         room_name = _clean(named[0].get("name"))
         resolution = _RoomResolution("matched", room_name, 100, "alias", [])

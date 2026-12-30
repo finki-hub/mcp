@@ -488,7 +488,7 @@ def academic_calendar(
     events = _with_days_off_near(events, period)
     note = None
     if not period:
-        note = _empty_note(known, start, end)
+        note = _empty_note(known, start, None if academic_year else end)
     elif not events:
         events = period
         note = (

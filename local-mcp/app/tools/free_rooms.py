@@ -270,15 +270,18 @@ def find_free_rooms(
         )
 
     when = f"{weekday_name(day)}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
+    checked_too = "" if exams is None else " и испитите"
     if without_classes:
-        intro = f"Проверени се резервациите и испитите за {when}. Тој ден нема настава."
+        intro = (
+            f"Проверени се резервациите{checked_too} за {when}. Тој ден нема настава."
+        )
     elif classes is None:
         intro = (
-            f"Проверени се резервациите и испитите за {when}. За тој ден нема распоред на "
+            f"Проверени се резервациите{checked_too} за {when}. За тој ден нема распоред на "
             "часови, па часовите не се проверени."
         )
     else:
-        intro = f"Проверени се резервациите, часовите и испитите за {when}."
+        intro = f"Проверени се резервациите и часовите{checked_too} за {when}."
     if exams is None:
         intro += " Распоредот на испити не може да се прочита, па можеби има испит."
     closed = (

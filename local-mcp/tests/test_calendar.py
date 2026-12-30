@@ -422,3 +422,10 @@ def test_a_gap_in_the_calendar_says_what_follows(
     )
     assert gap.events == []
     assert "Следен е „Прва испитна сесија“ од 2027-01-18" in (gap.note or "")
+    other_year = academic_calendar(
+        date_from=date(2027, 1, 10),
+        date_to=date(2027, 1, 11),
+        academic_year="2025/2026",
+        today=_TODAY,
+    )
+    assert "Провери ја годината" in (other_year.note or "")

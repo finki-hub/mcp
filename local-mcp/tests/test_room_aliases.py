@@ -11,10 +11,13 @@ _ROOMS = [
     {"id": 1, "name": "2", "type": "Лабораторија", "location": "ТМФ"},
     {"id": 2, "name": "200аб", "type": "Лабораторија", "location": "ТМФ"},
     {"id": 3, "name": "200в", "type": "Лабораторија", "location": "ТМФ"},
+    {"id": 4, "name": "Мал Амфитеатар", "type": "Амфитеатар", "location": "ФИНКИ"},
+    {"id": 5, "name": "Голем Амфитеатар", "type": "Амфитеатар", "location": "МФ"},
 ]
 _ALIASES = [
     {"name": "лаб. 200a", "room": {"name": "200аб", "location": "ТМФ"}},
     {"name": "200ц", "room": {"name": "200в", "location": "ТМФ"}},
+    {"name": "АМФ ФИНКИ Г", "room": {"name": "Голем Амфитеатар", "location": "МФ"}},
     {"name": "online", "room": None},
 ]
 
@@ -37,6 +40,8 @@ def _data(monkeypatch: pytest.MonkeyPatch) -> None:
         ("200а", "200аб"),
         ("лаб. 200a", "200аб"),
         ("lab 200c", "200в"),
+        ("laboratorija 200a", "200аб"),
+        ("АМФ ФИНКИ Г", "Голем Амфитеатар"),
         ("200ц", "200в"),
         ("200ц ТМФ", "200в"),
         ("200в", "200в"),
@@ -53,6 +58,7 @@ def test_a_room_is_found_by_its_name_in_the_schedules(query: str, name: str) -> 
 @pytest.mark.parametrize("query", ["online", "200ц ФЕИТ", "999"])
 def test_other_names_stay_unknown(query: str) -> None:
     assert get_room_data(query).error is not None
+    assert find_room(query).record is None
 
 
 def test_without_the_aliases_a_room_is_still_searched(
