@@ -3,9 +3,12 @@ from datetime import date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
 
+from app.schemas.course import AccreditationYear, StudyProgram
 from app.schemas.exam import Exam, ExamPage, ExamRoom, SimilarExam
 from app.schemas.session import ComingExamSession
+from app.tools.course import program_course_statuses
 from app.tools.directus_lookup import find_course, former_course_names
+from app.tools.prerequisites import name_key
 from app.tools.session import coming_unpublished
 from app.tools.similar_exams import similar_exams
 from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
@@ -121,6 +124,30 @@ def _exam(row: dict) -> Exam:
         by_arrangement=arranged,
         note=". ".join(notes) or None,
     )
+
+
+def _of_program(rows: list[dict], statuses: dict[str, str]) -> list[Exam]:
+    """The exams of a program's courses, with the status of the course in it."""
+    exams: list[Exam] = []
+    for row in rows:
+        exam = _exam(row)
+        found = [
+            status
+            for name in exam.courses or []
+            if (status := statuses.get(name_key(name)))
+        ]
+        if found:
+            # One slot may serve several courses: a mandatory one counts most.
+            exams.append(
+                exam.model_copy(
+                    update={
+                        "program_status": max(
+                            found, key=lambda status: status.startswith("задолж")
+                        )
+                    }
+                )
+            )
+    return exams
 
 
 def _latest_dates(rows: list[dict]) -> dict[str, str]:
@@ -397,6 +424,9 @@ def list_exams(
     *,
     course: str | None = None,
     session: str | None = None,
+    program: StudyProgram | None = None,
+    study_year: int | None = None,
+    accreditation: AccreditationYear = AccreditationYear.Y2023,
     upcoming: bool = False,
     date_from: date | None = None,
     date_to: date | None = None,
@@ -406,6 +436,12 @@ def list_exams(
 ) -> ExamPage:
     if date_from is not None and date_to is not None and date_from > date_to:
         return ExamPage(total=0, truncated=False, error="`date_from` е по `date_to`")
+    if study_year is not None and program is None:
+        return ExamPage(
+            total=0,
+            truncated=False,
+            error="`study_year` бара и `program`: прашај за студиската програма",
+        )
     this_day = (today or datetime.now(_SKOPJE).date()).isoformat()
     matched: str | None = None
     asked_name = ""
@@ -437,7 +473,17 @@ def list_exams(
     if course_id is not None:
         rows = [row for row in rows if _links(row, course_id)]
 
-    exams = [_exam(row) for row in rows]
+    exams = (
+        _of_program(rows, program_course_statuses(program, study_year, accreditation))
+        if program is not None
+        else [_exam(row) for row in rows]
+    )
+    scope = (
+        f"{program.value}, акредитација {accreditation.value}"
+        + (f", {study_year}. година" if study_year is not None else "")
+        if program is not None
+        else None
+    )
     # Without a time, an exam may have been moved to another day.
     held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     wanted_session = normalized_words(session) if session else []
@@ -457,6 +503,8 @@ def list_exams(
         exams = [exam for exam in exams if _names_session(exam.session, wanted_session)]
         if not exams:
             of_course = f" по „{matched}“" if matched else ""
+            if scope:
+                of_course += f" за {scope}"
             missing = f"Нема испити{of_course} во сесија „{session}“"
             held_in = sorted(
                 sessions, key=lambda name: (latest[name], name), reverse=True
@@ -467,7 +515,7 @@ def list_exams(
         first_day = max(date_from or date.min, date.fromisoformat(this_day))
     arranged = (
         _arranged(schedule, exams, (first_day, date_to))
-        if course_id is not None and by_date
+        if (course_id is not None or program is not None) and by_date
         else []
     )
     if upcoming:
@@ -551,6 +599,7 @@ def list_exams(
         coming=coming or None,
         similar=similar,
         course=matched,
+        program=scope,
         error=missing,
         suggestions=held_in,
     )

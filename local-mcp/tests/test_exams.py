@@ -3,6 +3,7 @@ from functools import partial
 
 import pytest
 
+from app.schemas.course import AccreditationYear, StudyProgram
 from app.schemas.exam import ExamRoom
 from app.schemas.session import ComingExamSession
 from app.tools import exam as exam_tools
@@ -577,3 +578,34 @@ def test_a_course_with_only_older_exams_keeps_them(
     page = list_exams(course="ДМ", today=date(2026, 12, 30))
     assert [exam.date for exam in page.items] == ["2021-01-26"]
     assert "наваму" not in (page.note or "")
+
+
+def test_a_program_and_year_list_its_exams_with_their_status(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple] = []
+
+    def statuses(*args: object) -> dict[str, str]:
+        asked.append(args)
+        return {"дискретна математика": "изборен", "педагогија": "задолжителен"}
+
+    monkeypatch.setattr(exam_tools, "program_course_statuses", statuses)
+    page = list_exams(
+        program=StudyProgram.KN,
+        study_year=1,
+        upcoming=True,
+        today=date(2026, 11, 1),
+    )
+    assert asked == [(StudyProgram.KN, 1, AccreditationYear.Y2023)]
+    assert page.program == "КН, акредитација 2023, 1. година"
+    assert [(e.title, e.program_status, e.by_arrangement) for e in page.items] == [
+        ("Дискретна математика", "изборен", False),
+        ("Педагогија", "задолжителен", True),
+    ]
+
+
+def test_a_study_year_needs_its_program(calls: list[dict]) -> None:
+    page = list_exams(study_year=1)
+    assert page.items == []
+    assert page.error is not None
+    assert "`program`" in page.error

@@ -126,7 +126,8 @@ def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -
         ["2027-01-06", "2027-01-07", "2027-01-11", "2027-01-12"]
     ]
     assert [(e.starts, e.holiday) for e in christmas] == [
-        ("2027-01-06", "Бадник, Божиќ")
+        ("2027-01-06", "Бадник, Божиќ"),
+        ("2027-01-11", None),
     ]
     assert {e.starts: e.holiday for e in holidays if e.cycle == "first"} == {
         "2026-10-12": "Ден на народното востание",
@@ -136,6 +137,45 @@ def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -
         "2027-04-30": None,
         "2027-05-24": "Св. Кирил и Методиј",
     }
+
+
+def test_there_are_no_classes_in_the_midterm_week(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [
+        {"cycle": "first", "name": name, "starts": starts, "ends": ends}
+        for name, starts, ends in (
+            ("Настава", "2026-11-23", "2027-01-12"),
+            ("Неработен ден", "2027-01-01", "2027-01-01"),
+            ("Неработен ден", "2027-01-06", "2027-01-06"),
+            ("Неработен ден", "2027-01-07", "2027-01-07"),
+            ("Колоквиумска недела", "2027-01-09", "2027-01-16"),
+            ("Неработен ден", "2027-01-19", "2027-01-19"),
+        )
+    ]
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
+
+    classes = academic_calendar(query="настава", today=_TODAY).events
+    midterms = academic_calendar(query="колоквиумска", today=_TODAY).events
+    christmas = academic_calendar(query="Божиќ", today=_TODAY).events
+
+    assert [(e.ends, e.days_without_classes) for e in classes] == [
+        ("2027-01-08", ["2027-01-01", "2027-01-06", "2027-01-07"])
+    ]
+    assert classes[0].status == EventStatus.ONGOING
+    assert [(e.starts, e.classes) for e in midterms] == [
+        (
+            "2027-01-09",
+            (
+                "Во колоквиумската недела нема настава; последниот ден со настава "
+                "пред неа е 2027-01-08"
+            ),
+        )
+    ]
+    assert [e.starts for e in christmas] == ["2027-01-01", "2027-01-06", "2027-01-07"]
+    days = class_days(date(2026, 10, 10), date(2027, 1, 15), date(2027, 1, 5))
+    assert days is not None
+    assert (days.last, days.without) == ("2027-01-08", ["2027-01-06", "2027-01-07"])
 
 
 def test_the_days_of_a_timetable_without_classes(

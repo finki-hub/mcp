@@ -206,7 +206,9 @@ def make_app(settings: Settings) -> MCPServer:
             "најновата сесија прва; со `session` "
             "сесиите чие име ги содржи сите зборови (на пр. „Јануари“ ги дава "
             "сите јануарски, „2025/2026 Јануари“ само една); "
-            "со `upcoming` само идните. За прашање по датум или месец („на 16 "
+            "со `upcoming` само идните; со `program` и `study_year` испитите на една "
+            "студиска програма и година („колоквиумите за 3. година СИИС“), секој "
+            "со `program_status`: задолжителен или изборен. За прашање по датум или месец („на 16 "
             "јануари“) користи `date_from` и `date_to`, не `session`: колоквиумите "
             "не се во сесијата „Јануари“, а вторите зимски колоквиуми се токму во "
             "јануари („Зимски - Втор Колоквиум“), пред јануарската сесија. "
@@ -249,11 +251,34 @@ def make_app(settings: Settings) -> MCPServer:
                 max_length=128,
             ),
         ] = None,
+        program: Annotated[
+            StudyProgram | None,
+            Field(
+                description=(
+                    "Само испитите по предметите на оваа студиска програма; за "
+                    "прашање за година без наведена програма, прашај за неа."
+                ),
+                examples=["СИИС"],
+            ),
+        ] = None,
+        study_year: Annotated[
+            int | None,
+            Field(
+                description="Година на студии (1-4), само со `program`.",
+                examples=[3],
+                ge=1,
+                le=4,
+            ),
+        ] = None,
+        accreditation: Annotated[
+            AccreditationYear,
+            Field(description="Акредитацијата на `program`; 2023 е тековната."),
+        ] = AccreditationYear.Y2023,
         upcoming: Annotated[
             bool,
             Field(
                 description=(
-                    "Само испитите од денес наваму; тие по договор само со `course`."
+                    "Само испитите од денес наваму; тие по договор само со `course` или `program`."
                 )
             ),
         ] = False,
@@ -262,7 +287,7 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description=(
                     "Прв ден (YYYY-MM-DD), вклучително; тие по договор само со "
-                    "`course`."
+                    "`course` или `program`."
                 ),
                 examples=["2027-01-16"],
             ),
@@ -272,7 +297,7 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description=(
                     "Последен ден (YYYY-MM-DD), вклучително; тие по договор само со "
-                    "`course`."
+                    "`course` или `program`."
                 ),
                 examples=["2027-01-16"],
             ),
@@ -287,6 +312,9 @@ def make_app(settings: Settings) -> MCPServer:
             lambda: list_exams(
                 course=course,
                 session=session,
+                program=program,
+                study_year=study_year,
+                accreditation=accreditation,
                 upcoming=upcoming,
                 date_from=date_from,
                 date_to=date_to,
