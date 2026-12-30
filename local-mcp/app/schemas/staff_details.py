@@ -30,7 +30,8 @@ class CourseYears(PrunedModel):
     moodle_years: list[str] | None = Field(
         None,
         description=(
-            "Години без распоред, според страницата на предметот на Moodle; веројатни"
+            "Години кога предметот не е во распоредите, според неговата страница на "
+            "Moodle; веројатни"
         ),
         examples=[["2016/2017", "2015/2016"]],
     )
@@ -186,7 +187,10 @@ class StaffDetails(PrunedModel):
     )
     teaching_history: list[CourseYears] | None = Field(
         None,
-        description="Предметите што ги предавал и кои години (со `teaching_history`)",
+        description=(
+            "Предметите што ги предавал и кои години (со `teaching_history`); "
+            "за постарите години може да не е целосно"
+        ),
     )
     consultations: StaffConsultations | None = Field(
         None,

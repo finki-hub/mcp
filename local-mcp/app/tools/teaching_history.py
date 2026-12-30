@@ -5,9 +5,9 @@ from app.schemas.staff_details import CourseYears
 from app.utils.http_client import get_directus_items
 
 # Who taught what in every academic year: from the timetables, and in the
-# years without one from course_past_teaching, today's professors that
-# Directus finds in the course's Moodle page. They may have been assistants
-# then, so those years give no role.
+# years they leave the course out from course_past_teaching, today's
+# professors that Directus finds in the course's Moodle page. They may have
+# been assistants then, so those years give no role.
 
 
 def _name(row: dict, field: str, key: str = "name") -> str | None:
