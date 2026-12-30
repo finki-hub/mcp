@@ -443,6 +443,8 @@ def test_an_unknown_group_offers_the_closest_ones() -> None:
     for group, names in (
         ("СИИС-2", ["2г-СИИС-1", "3г-СИИС-2"]),
         ("СИИС3", ["3г-СИИС-2"]),
+        ("трета година СИИС", ["3г-СИИС-2"]),
+        ("втора година", ["2г-СИИС-1"]),
     ):
         unknown = _unknown_group(slots, group)
         assert unknown is not None

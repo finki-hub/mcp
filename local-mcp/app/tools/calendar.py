@@ -48,9 +48,10 @@ _EASTER_DAYS: Final = {
     -2: "Велики Петок",
     -1: "Велика Сабота",
     0: "Велигден",
-    1: "Велигден",
-    47: "Духовден",
 }
+_EASTER_MONDAY: Final = 1
+_PENTECOST_FRIDAY: Final = 47
+_PENTECOST: Final = 49
 # By the Islamic calendar, whose days are announced and not computed.
 _BAYRAMS: Final = {"2026-03-20", "2026-03-21", "2027-03-09", "2027-03-10"}
 _BAYRAM: Final = "Рамазан Бајрам"
@@ -95,20 +96,32 @@ def _easter(year: int) -> date:
     return date(year, month, day + 1) + timedelta(days=13)
 
 
+def _day_month(day: date) -> str:
+    return f"{day.day}.{day.month}."
+
+
 def _movable_holiday(day: date) -> str | None:
     if day.isoformat() in _BAYRAMS:
         return _BAYRAM
-    return _EASTER_DAYS.get((day - _easter(day.year)).days)
+    easter = _easter(day.year)
+    after = (day - easter).days
+    # The non-working day is not the holiday itself, which was told as its date.
+    if after == _EASTER_MONDAY:
+        return f"Понеделник по Велигден ({_day_month(easter)})"
+    if after == _PENTECOST_FRIDAY:
+        pentecost = easter + timedelta(days=_PENTECOST)
+        return f"Петок пред Духовден ({_day_month(pentecost)})"
+    return _EASTER_DAYS.get(after)
 
 
 def _named_holiday(day: date) -> str | None:
     """The holiday of a day, or of the Sunday whose Monday is non-working."""
-    before = day - timedelta(days=1) if day.weekday() == 0 else day
-    return (
-        _HOLIDAYS.get(f"{day:%m-%d}")
-        or _movable_holiday(day)
-        or _HOLIDAYS.get(f"{before:%m-%d}")
-    )
+    found = _HOLIDAYS.get(f"{day:%m-%d}") or _movable_holiday(day)
+    if found is None and day.weekday() == 0:
+        before = day - timedelta(days=1)
+        if sunday := _HOLIDAYS.get(f"{before:%m-%d}"):
+            return f"{sunday} ({_day_month(before)})"
+    return found
 
 
 def _holiday(name: str, starts: str, ends: str) -> str | None:
@@ -119,6 +132,10 @@ def _holiday(name: str, starts: str, ends: str) -> str | None:
         found = _named_holiday(day)
         if found is None and day.weekday() < _SATURDAY:
             return None
+        # Of days off that have the Sunday too, its Monday adds nothing.
+        sunday = f"({_day_month(day - timedelta(days=1))})"
+        if found and day.isoformat() != starts and found.endswith(sunday):
+            continue
         if found is not None and found not in names:
             names.append(found)
     return ", ".join(names) or None

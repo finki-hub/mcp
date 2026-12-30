@@ -166,6 +166,9 @@ def in_group(slot: dict, group: str) -> bool:
     )
 
 
+_YEAR_WORDS = {"прв": "1", "втор": "2", "трет": "3", "четврт": "4"}
+
+
 def _group_words(name: str) -> tuple[str | None, set[str]]:
     """The year and the words of a group: "3г-СИИС-2" is of year 3."""
     text = transliterate_and_normalize(name)
@@ -195,11 +198,17 @@ def _unknown_group(slots: list[dict], group: str) -> Schedule | None:
         digit := re.search(r"(?:^\s*[1-4]\b)|(?:(?<=[^\W\d_])[1-4]$)", group)
     ):
         year = digit.group().strip()
+    if year is None:
+        asked = transliterate_and_normalize(group)
+        year = next(
+            (number for word, number in _YEAR_WORDS.items() if f"{word}а год" in asked),
+            None,
+        )
     near = [
         name
         for name in names
         if words & _group_words(name)[1] and year in (None, _group_words(name)[0])
-    ]
+    ] or [name for name in names if year and _group_words(name)[0] == year]
     return Schedule(
         error=f"Нема група „{group}“ во распоредот",
         suggestions=(near or names)[:_MAX_GROUPS],
