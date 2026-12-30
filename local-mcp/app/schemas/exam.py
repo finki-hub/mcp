@@ -35,6 +35,14 @@ class Exam(PrunedModel):
         ),
         examples=[["Дискретна математика"]],
     )
+    program_status: str | None = Field(
+        None,
+        description=(
+            "Само со филтерот `program`: дали предметот е задолжителен или "
+            "изборен во таа програма"
+        ),
+        examples=["задолжителен"],
+    )
     date: str | None = Field(
         None,
         description="Датум (ГГГГ-ММ-ДД); нема за испит по договор",
@@ -141,6 +149,11 @@ class ExamPage(ListPage[Exam]):
             "предметот од `course`: распоредот уште не е објавен или предметот го "
             "нема во него (види `note`)"
         ),
+    )
+    program: str | None = Field(
+        None,
+        description="Програмата, акредитацијата и годината чии испити се дадени",
+        examples=["СИИС, акредитација 2023, 3. година"],
     )
     course: str | None = Field(
         None,

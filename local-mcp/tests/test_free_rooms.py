@@ -143,6 +143,18 @@ def test_a_day_off_has_no_classes_and_the_building_may_be_closed() -> None:
     assert "затворена" not in (list_rooms(free_on=_MONDAY).note or "")
 
 
+def test_the_midterm_week_has_no_classes_but_the_building_is_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    day = _MONDAY.isoformat()
+    week = {"name": "Колоквиумска недела", "starts": day, "ends": day}
+    monkeypatch.setattr(free_rooms, "get_directus_items", lambda *_args: [week])
+    page = list_rooms(free_on=_MONDAY, free_from=time(17), free_to=time(18))
+    assert "203" in {item.name for item in page.items}
+    assert "нема настава" in (page.note or "")
+    assert "затворена" not in (page.note or "")
+
+
 @pytest.mark.parametrize(
     ("day", "clock", "ends", "free"),
     [

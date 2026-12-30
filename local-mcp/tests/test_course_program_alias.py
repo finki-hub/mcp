@@ -2,7 +2,8 @@ import pytest
 
 from app.schemas.course import StudyProgram
 from app.tools import course as course_tools
-from app.tools.course import list_courses
+from app.tools.course import list_courses, program_course_statuses
+from app.tools.prerequisites import name_key
 
 _THESIS = {
     "name": "Дипломска работа",
@@ -38,3 +39,17 @@ def test_other_programs_do_not_alias() -> None:
 
     assert match.accreditations is not None
     assert set(match.accreditations) == {"2023"}
+
+
+def test_the_courses_of_a_program_and_year() -> None:
+    name = name_key(_THESIS["name"])
+    year = {
+        study_year: program_course_statuses(StudyProgram.KE, study_year)
+        for study_year in (None, 1, 4)
+    }
+    # The program was renamed, and has the course in a semester of its own.
+    assert year == {
+        None: {name: "задолжителен (сем. 8)"},
+        1: {},
+        4: {name: "задолжителен (сем. 8)"},
+    }

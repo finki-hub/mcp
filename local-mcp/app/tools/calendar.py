@@ -45,6 +45,11 @@ _HOLIDAYS: Final = {
 }
 _DAY_OFF: Final = "неработ"
 _CLASSES: Final = "настава"
+# Classes are not held in it, though the calendar lets the two periods overlap.
+_MIDTERMS: Final = ("колоквиумска", "парцијални")
+_NO_CLASSES: Final = "Во колоквиумската недела нема настава"
+# How far apart days off are still asked about together ("божиќен распуст").
+_NEAR_DAYS: Final = 7
 _SATURDAY: Final = 5
 # Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
 # still tells the few words of the calendar apart. Shorter words are prepositions.
@@ -83,13 +88,104 @@ def _holiday(name: str, starts: str, ends: str) -> str | None:
     return ", ".join(names) or None
 
 
+def _is_day_off(event: CalendarEvent) -> bool:
+    return event.name.casefold().startswith(_DAY_OFF)
+
+
+def is_midterms(name: str) -> bool:
+    return any(word in name.casefold() for word in _MIDTERMS)
+
+
 def _days_off(cycle: CalendarCycle, known: list[CalendarEvent]) -> set[date]:
+    """The days without classes: the non-working ones and the midterm weeks."""
     return {
         day
         for event in known
-        if event.cycle == cycle and event.name.casefold().startswith(_DAY_OFF)
+        if event.cycle == cycle
         for day in _days(event.starts, event.ends)
+        if _is_day_off(event) or (is_midterms(event.name) and day.weekday() < _SATURDAY)
     }
+
+
+def _last_class_day(days: list[date], off: set[date]) -> date | None:
+    return next(
+        (day for day in reversed(days) if day.weekday() < _SATURDAY and day not in off),
+        None,
+    )
+
+
+def _ends_before_midterms(
+    event: CalendarEvent, known: list[CalendarEvent], today: str
+) -> CalendarEvent:
+    """A period of classes without the midterm week the calendar ends it in."""
+    if not event.name.casefold().startswith(_CLASSES) or not any(
+        other.cycle == event.cycle
+        and is_midterms(other.name)
+        and other.starts <= event.ends <= other.ends
+        for other in known
+    ):
+        return event
+    last = _last_class_day(
+        _days(event.starts, event.ends), _days_off(event.cycle, known)
+    )
+    if last is None:
+        return event
+    ends = last.isoformat()
+    return event.model_copy(
+        update={
+            "ends": ends,
+            "status": _status(event.starts, ends, today),
+            "classes": f"{_NO_CLASSES}; последниот ден со настава пред неа е {ends}",
+        }
+    )
+
+
+def _midterms_without_classes(
+    event: CalendarEvent, known: list[CalendarEvent]
+) -> CalendarEvent:
+    before = [
+        date.fromisoformat(event.starts) - timedelta(days=n)
+        for n in range(_NEAR_DAYS, 0, -1)
+    ]
+    held = {
+        day
+        for other in known
+        if other.cycle == event.cycle and other.name.casefold().startswith(_CLASSES)
+        for day in _days(other.starts, other.ends)
+    }
+    last = _last_class_day(
+        [day for day in before if day in held], _days_off(event.cycle, known)
+    )
+    note = f"; последниот ден со настава пред неа е {last}" if last else ""
+    return event.model_copy(update={"classes": f"{_NO_CLASSES}{note}"})
+
+
+def _with_days_off_near(
+    events: list[CalendarEvent], period: list[CalendarEvent]
+) -> list[CalendarEvent]:
+    """The events with the days off around those that are days off.
+
+    Only one of them is called by the holiday asked about: Бадник and Божиќ are
+    listed apart.
+    """
+    asked = [event for event in events if _is_day_off(event)]
+    near = timedelta(days=_NEAR_DAYS)
+    return [
+        event
+        for event in period
+        if event in events
+        or (
+            _is_day_off(event)
+            and any(
+                event.cycle == other.cycle
+                and date.fromisoformat(event.starts) - near
+                <= date.fromisoformat(other.ends)
+                and date.fromisoformat(other.starts)
+                <= date.fromisoformat(event.ends) + near
+                for other in asked
+            )
+        )
+    ]
 
 
 def _named_day(day: date) -> str:
@@ -118,13 +214,21 @@ def _with_class_days(event: CalendarEvent, known: list[CalendarEvent]) -> Calend
     leave only one of them.
     """
     name = event.name.casefold()
+    if is_midterms(name):
+        return _midterms_without_classes(event, known)
     off = _days_off(event.cycle, known)
     if name.startswith(_CLASSES):
         days = sorted(off.intersection(_days(event.starts, event.ends)))
+        holidays = {
+            day
+            for other in known
+            if other.cycle == event.cycle and _is_day_off(other)
+            for day in _days(other.starts, other.ends)
+        }
         resume = {
             _named_day(day): later
             for day in days
-            if (later := _next_class_day(day, event, off))
+            if day in holidays and (later := _next_class_day(day, event, off))
         }
         return event.model_copy(
             update={
@@ -261,7 +365,7 @@ def class_days(first: date, last: date, today: date) -> ClassDays | None:
         name = row["name"].casefold()
         if name.startswith(_CLASSES):
             held.update(_days(row["starts"], row["ends"]))
-        elif name.startswith(_DAY_OFF):
+        elif name.startswith(_DAY_OFF) or is_midterms(name):
             off.update(_days(row["starts"], row["ends"]))
     held = {
         day for day in held - off if first <= day <= last and day.weekday() < _SATURDAY
@@ -307,7 +411,7 @@ def academic_calendar(
     }
     if cycle is not None:
         params["filter[cycle][_eq]"] = cycle.value
-    known = [
+    listed = [
         CalendarEvent(
             name=row["name"],
             cycle=row["cycle"],
@@ -318,6 +422,7 @@ def academic_calendar(
         )
         for row in get_directus_items("academic_calendar", params)
     ]
+    known = [_ends_before_midterms(event, listed, day) for event in listed]
     period = [
         event
         for event in known
@@ -326,6 +431,7 @@ def academic_calendar(
         and (academic_year is None or _academic_year(event) == academic_year)
     ]
     events = [event for event in period if _matches(event, query)] if query else period
+    events = _with_days_off_near(events, period)
     note = None
     if not period:
         note = _empty_note(known)
