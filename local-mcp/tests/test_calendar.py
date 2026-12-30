@@ -130,7 +130,7 @@ def test_classes_list_the_holidays_among_them(monkeypatch: pytest.MonkeyPatch) -
         ("2027-01-11", None),
     ]
     assert {e.starts: e.holiday for e in holidays if e.cycle == "first"} == {
-        "2026-10-12": "Ден на народното востание",
+        "2026-10-12": "Ден на народното востание, 11.10.",
         "2027-01-06": "Бадник, Божиќ",
         "2027-01-11": None,
         "2027-01-19": "Богојавление (Водици)",
@@ -405,6 +405,12 @@ def test_movable_holidays_are_named(monkeypatch: pytest.MonkeyPatch) -> None:
     assert starts("Велигден") == ["2026-04-10", "2027-05-03"]
     assert starts("велигденски празници") == ["2026-04-10", "2027-05-03"]
     assert starts("Духовден") == ["2026-05-29", "2027-06-18"]
+    holidays = {
+        event.starts: event.holiday
+        for event in academic_calendar(query="распуст", today="2026-02-01").events
+    }
+    assert holidays["2027-05-03"] == "Понеделник по Велигден, 2.5."
+    assert holidays["2027-06-18"] == "Петок пред Духовден, 20.6."
     assert starts("Рамазан Бајрам") == ["2027-03-09"]
     assert starts("летен распуст") == [row["starts"] for row in rows[1:]]
 

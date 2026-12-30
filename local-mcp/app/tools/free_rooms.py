@@ -281,7 +281,12 @@ def find_free_rooms(
             "часови, па часовите не се проверени."
         )
     else:
-        intro = f"Проверени се резервациите и часовите{checked_too} за {when}."
+        checked_all = (
+            "резервациите и часовите"
+            if exams is None
+            else "резервациите, часовите и испитите"
+        )
+        intro = f"Проверени се {checked_all} за {when}."
     if exams is None:
         intro += " Распоредот на испити не може да се прочита, па можеби има испит."
     closed = (
