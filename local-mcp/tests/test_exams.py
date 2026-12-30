@@ -819,3 +819,22 @@ def test_a_programs_mandatory_exams_come_first_in_each_session(
         (_COLLOQUIUM, "Педагогија"),
         (_COLLOQUIUM, "Дискретна математика"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("asked", "words"),
+    [
+        ("Јануарска сесија", ["јануари"]),
+        ("prva ispitna sesija", ["јануари"]),
+        ("летен испитен рок", ["јуни"]),
+        ("летна сесија 2026/2027", ["јуни", "2026", "2027"]),
+        ("вторите колоквиуми", ["втор", "колоквиум"]),
+        ("зимска колоквиумска недела", ["зимски", "колоквиум"]),
+        (
+            "2026/2027 Зимски - Втор Колоквиум",
+            ["2026", "2027", "зимски", "втор", "колоквиум"],
+        ),
+    ],
+)
+def test_a_session_is_asked_for_in_other_words(asked: str, words: list[str]) -> None:
+    assert exam_tools._session_words(asked) == words  # noqa: SLF001

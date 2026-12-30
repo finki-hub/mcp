@@ -7,6 +7,7 @@ from thefuzz import fuzz  # type: ignore[import-untyped]
 from app.schemas.base import ListPage
 from app.schemas.room import Room, RoomData, RoomLocation, RoomMatch, RoomType
 from app.tools.free_rooms import find_free_rooms
+from app.tools.room_aliases import room_of_alias
 from app.utils.http_client import get_rooms, get_staff
 from app.utils.mrbs_client import Period
 from app.utils.pagination import paginate
@@ -395,6 +396,16 @@ def _resolve_in_building(
     return resolution, room_type, rooms
 
 
+def _aliased(query: str, rooms: list[dict]) -> list[dict]:
+    """The room that schedules call so."""
+    found = room_of_alias(query)
+    return [
+        room
+        for room in rooms
+        if found == (_clean(room.get("name")), _clean(room.get("location")) or "")
+    ]
+
+
 def _matched_records(
     rooms: list[dict], match: str, room_type: RoomType | None
 ) -> list[dict]:
@@ -412,6 +423,13 @@ def _lookup_room(name: str) -> _Lookup:
         return _Lookup(None, None, "Внесете име на просторијата.", None)
 
     resolution, room_type, rooms = _resolve_in_building(query, get_rooms())
+    # Before a similar name: "АМФ ФИНКИ Г" is not the amphitheater in ФИНКИ.
+    exact = resolution.match_type in {"exact", "compact"}
+    if not exact and (named := _aliased(query, get_rooms())):
+        rooms = named
+        room_name = _clean(named[0].get("name"))
+        resolution = _RoomResolution("matched", room_name, 100, "alias", [])
+        room_type = None
 
     if resolution.status == "too_short":
         return _Lookup(
@@ -506,7 +524,11 @@ def list_rooms(
         if _name_contains(_clean(record.get("name")) or "", query_variants)
     ]
     if query and not matches:
-        matches = _building_matches(query, rooms) or _fuzzy_matches(query, rooms)
+        matches = (
+            _aliased(query, rooms)
+            or _building_matches(query, rooms)
+            or _fuzzy_matches(query, rooms)
+        )
     free_note: str | None = None
     found: list[tuple[dict, list[Period] | None]] = [
         (record, None) for record in matches

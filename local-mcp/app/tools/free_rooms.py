@@ -7,7 +7,7 @@ import httpx
 
 from app.tools.calendar import is_midterms
 from app.tools.schedule import class_times, room_key
-from app.utils.http_client import get_directus_items
+from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
 from app.utils.mrbs_client import (
     MRBS_URL,
     Bookings,
@@ -18,8 +18,9 @@ from app.utils.mrbs_client import (
 )
 from app.utils.weekdays import weekday_name
 
-# A room is free when it has neither a booking in MRBS nor a class. Both are
-# needed: the timetable lacks most lab classes, and some classes are not booked.
+# A room is free when it has neither a booking in MRBS nor a class or an exam. All
+# are needed: the timetable lacks most lab classes, some classes are not booked,
+# and the exams of a session are booked late or not at all.
 
 _SKOPJE: Final = ZoneInfo("Europe/Skopje")
 _OPENS: Final = "08:00"
@@ -37,7 +38,8 @@ class FreeRooms(NamedTuple):
 
 
 def _day_kind(day: date) -> tuple[bool, bool]:
-    """Whether the academic calendar has a day as non-working, and in a midterm week.
+    """Whether the academic calendar has a day as non-working, and in a midterm
+    week or an exam session, when there are no classes.
 
     Without the calendar a day counts as a working one, with its classes.
     """
@@ -60,8 +62,35 @@ def _day_kind(day: date) -> tuple[bool, bool]:
     ]
     return (
         any(name.startswith("неработ") for name in names),
-        any(map(is_midterms, names)),
+        any(is_midterms(name) or "сесија" in name for name in names),
     )
+
+
+def _exam_times(day: date) -> dict[tuple[str, str], list[Period]] | None:
+    """When each room has an exam or another entry of the exam schedules, or None
+    when they cannot be read. One without its times is taken to fill the day."""
+    try:
+        rows = get_directus_items(
+            "exams",
+            {
+                "fields": "date,starts,ends,room_links.room.name,"
+                "room_links.room.location",
+                "limit": -1,
+            },
+            ttl=EXAMS_CACHE_TTL,
+        )
+    except httpx.HTTPError, ValueError:
+        return None
+    times: dict[tuple[str, str], list[Period]] = {}
+    for row in rows:
+        if row.get("date") != day.isoformat():
+            continue
+        for link in row.get("room_links") or []:
+            if isinstance(link, dict) and isinstance(link.get("room"), dict):
+                times.setdefault(room_key(link["room"]), []).append(
+                    (row.get("starts") or "00:00", row.get("ends") or "24:00")
+                )
+    return times
 
 
 def _window(day: date, starts: time | None, ends: time | None, now: datetime) -> Period:
@@ -169,7 +198,7 @@ class _Checked:
         periods = _free_periods(busy, window, starts=starts, ends=ends)
         if bookings is not None and periods:
             self.free.append((record, periods))
-        # A class alone is enough to know that a room is taken.
+        # A class or an exam alone is enough to know that a room is taken.
         elif not periods:
             self.taken.append(_taken(record, busy))
         elif readable:
@@ -217,17 +246,22 @@ def find_free_rooms(
     window = _window(day, starts, ends, now or datetime.now(_SKOPJE))
     links = [mrbs_room(record.get("mrbs")) for record in records]
     booked = _bookings({link[0] for link in links if link}, day)
-    day_off, midterms = _day_kind(day)
-    without_classes = day_off or midterms
+    day_off, exam_period = _day_kind(day)
+    without_classes = day_off or exam_period
     # No classes are held on such a day, whatever the weekly timetable has.
     classes = {} if without_classes else class_times(day)
+
+    exams = _exam_times(day)
 
     checked = _Checked()
     for record, link in zip(records, links, strict=True):
         area = booked[link[0]] if link else {}
         checked.add(
             record,
-            (classes or {}).get(room_key(record), []),
+            [
+                *(classes or {}).get(room_key(record), []),
+                *(exams or {}).get(room_key(record), []),
+            ],
             area.get(link[1]) if area and link else None,
             window,
             starts=starts is not None,
@@ -236,15 +270,20 @@ def find_free_rooms(
         )
 
     when = f"{weekday_name(day)}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
+    checked_too = "" if exams is None else " и испитите"
     if without_classes:
-        intro = f"Проверени се резервациите за {when}. Тој ден нема настава."
+        intro = (
+            f"Проверени се резервациите{checked_too} за {when}. Тој ден нема настава."
+        )
     elif classes is None:
         intro = (
-            f"Проверени се резервациите за {when}. За тој ден нема распоред на "
+            f"Проверени се резервациите{checked_too} за {when}. За тој ден нема распоред на "
             "часови, па часовите не се проверени."
         )
     else:
-        intro = f"Проверени се резервациите и часовите за {when}."
+        intro = f"Проверени се резервациите и часовите{checked_too} за {when}."
+    if exams is None:
+        intro += " Распоредот на испити не може да се прочита, па можеби има испит."
     closed = (
         ["Денот е неработен или викенд, па зградата може да е затворена."]
         if day_off or day.weekday() >= _SATURDAY

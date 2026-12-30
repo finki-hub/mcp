@@ -18,6 +18,7 @@ from app.tools import (
     staff_details,
 )
 from app.tools.directus_lookup import Found
+from app.tools.schedule import _unknown_group
 from app.tools.schedule import schedule as schedule_of
 from app.tools.staff_details import get_staff
 
@@ -428,3 +429,19 @@ def test_schedule_tool_returns_compact_json() -> None:
     assert structured is not None
     assert structured["matched"] == {"staff": "Александра Каневче Дединец"}
     assert json.loads(result.content[0].text) == structured  # type: ignore[union-attr]
+
+
+def test_an_unknown_group_offers_the_closest_ones() -> None:
+    result = schedule_of(group="2 КН")
+    assert result.error == "Нема група „2 КН“ во распоредот"
+    assert result.suggestions is not None
+    assert all("2" in name and "КН" in name for name in result.suggestions)
+    assert schedule_of(group="ЏЏЏ").suggestions
+    slots = [{"groups": "2г-СИИС-1, 3г-СИИС-2"}]
+    for group, names in (
+        ("СИИС-2", ["2г-СИИС-1", "3г-СИИС-2"]),
+        ("СИИС3", ["3г-СИИС-2"]),
+    ):
+        unknown = _unknown_group(slots, group)
+        assert unknown is not None
+        assert unknown.suggestions == names

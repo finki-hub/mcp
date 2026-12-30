@@ -29,6 +29,7 @@ DAYS = {
     5: TimetableDay.FRIDAY,
 }
 
+_MAX_GROUPS = 25
 _WHOLE_DAY = ("00:00", "24:00")
 # The days of a timetable, as its title ends: (10/10/2026 - 15/1/2027).
 _FIRST_DAY_RE = re.compile(r"\((\d+)/(\d+)/(\d{4})\s*-[^()]*\)\s*$")
@@ -162,6 +163,46 @@ def in_group(slot: dict, group: str) -> bool:
     return any(
         transliterate_and_normalize(name).startswith(query)
         for name in (slot.get("groups") or "").split(",")
+    )
+
+
+def _group_words(name: str) -> tuple[str | None, set[str]]:
+    """The year and the words of a group: "3г-СИИС-2" is of year 3."""
+    text = transliterate_and_normalize(name)
+    # Transliterated, "1y-SEIS" keeps its "y". A last number is of a subgroup.
+    year = re.search(r"(?<!\d)([1-4])\s*[гy]", text)
+    return year.group(1) if year else None, set(re.findall(r"[^\W\d_]{2,}", text))
+
+
+def _unknown_group(slots: list[dict], group: str) -> Schedule | None:
+    """What to say of a group the timetable does not have, with the closest ones.
+
+    An empty timetable alone reads as a group without classes.
+    """
+    if any(in_group(slot, group) for slot in slots):
+        return None
+    names = sorted(
+        {
+            name.strip()
+            for slot in slots
+            for name in (slot.get("groups") or "").split(",")
+            if name.strip()
+        }
+    )
+    year, words = _group_words(group)
+    # "2 КН" and "КН2", but not the subgroup of "СИИС-2".
+    if year is None and (
+        digit := re.search(r"(?:^\s*[1-4]\b)|(?:(?<=[^\W\d_])[1-4]$)", group)
+    ):
+        year = digit.group().strip()
+    near = [
+        name
+        for name in names
+        if words & _group_words(name)[1] and year in (None, _group_words(name)[0])
+    ]
+    return Schedule(
+        error=f"Нема група „{group}“ во распоредот",
+        suggestions=(near or names)[:_MAX_GROUPS],
     )
 
 
@@ -319,6 +360,8 @@ def schedule(
         return Schedule(error="Нема главен распоред.")
 
     all_slots = timetable_slots(timetable["id"])
+    if group is not None and (unknown := _unknown_group(all_slots, group)):
+        return unknown
     slots = [slot for slot in all_slots if _slot_wanted(slot, wanted, group, day)]
     days = coming_class_days(timetable, today) if slots else None
     return Schedule(
