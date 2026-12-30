@@ -17,6 +17,24 @@ class StaffInclude(StrEnum):
     BIO = "bio"
     CONSULTATIONS = "consultations"
     ACCREDITATION_COURSES = "accreditation_courses"
+    TEACHING_HISTORY = "teaching_history"
+
+
+class CourseYears(PrunedModel):
+    course: str = Field(..., description="Предмет", examples=["Криптографија"])
+    years: list[str] | None = Field(
+        None,
+        description="Академски години според распоредите",
+        examples=[["2026/2027", "2025/2026"]],
+    )
+    moodle_years: list[str] | None = Field(
+        None,
+        description=(
+            "Години кога предметот не е во распоредите, според неговата страница на "
+            "Moodle; веројатни"
+        ),
+        examples=[["2016/2017", "2015/2016"]],
+    )
 
 
 class TaughtCourse(PrunedModel):
@@ -165,6 +183,13 @@ class StaffDetails(PrunedModel):
             "Предметите за кои секоја акредитација (силабусот) го наведува како "
             "наставник, најновата прва (со `accreditation_courses`). Тоа се "
             "предвидените, не нужно тие што ги држи сега; за тековните `teaching`."
+        ),
+    )
+    teaching_history: list[CourseYears] | None = Field(
+        None,
+        description=(
+            "Предметите што ги предавал и кои години (со `teaching_history`); "
+            "за постарите години може да не е целосно"
         ),
     )
     consultations: StaffConsultations | None = Field(

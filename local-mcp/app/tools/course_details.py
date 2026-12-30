@@ -35,6 +35,7 @@ from app.tools.schedule import (
     sorted_entries,
     timetable_slots,
 )
+from app.tools.teaching_history import course_history
 from app.utils.availability import is_open, skopje_today, study_window
 from app.utils.http_client import get_directus_items, get_recordings
 
@@ -422,6 +423,8 @@ def _add_timetable_parts(
     if CourseInclude.TEACHING in wanted:
         details.teaching_timetable, teachers = _teaching(course_id)
         details.teaching = teachers or None
+    if CourseInclude.TEACHING_HISTORY in wanted:
+        details.teaching_history = course_history(course_id)
     if CourseInclude.SCHEDULE in wanted:
         timetable = current_timetable()
         if timetable is not None:

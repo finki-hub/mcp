@@ -16,6 +16,7 @@ from app.tools import (
     room,
     schedule,
     staff_details,
+    teaching_history,
 )
 from app.tools.directus_lookup import Found
 from app.tools.schedule import _unknown_group
@@ -194,6 +195,7 @@ def _items(collection: str, params: dict[str, str | int]) -> list[dict]:
 def _data(monkeypatch: pytest.MonkeyPatch) -> None:
     for module in (directus_lookup, faculty, schedule, staff_details):
         monkeypatch.setattr(module, "get_directus_items", _items)
+    monkeypatch.setattr(teaching_history, "get_directus_items", lambda *_: [])
     monkeypatch.setattr(room, "get_rooms", lambda: _OFFICES)
 
 

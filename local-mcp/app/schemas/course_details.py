@@ -20,6 +20,21 @@ class CourseInclude(StrEnum):
     ACCREDITATION_TEACHERS = "accreditation_teachers"
     RECORDINGS = "recordings"
     LITERATURE = "literature"
+    TEACHING_HISTORY = "teaching_history"
+
+
+class CourseYearTeachers(PrunedModel):
+    year: str = Field(..., description="Академска година", examples=["2015/2016"])
+    professors: list[str] | None = Field(None, description="Професори")
+    assistants: list[str] | None = Field(None, description="Асистенти")
+    from_moodle: list[str] | None = Field(
+        None,
+        description=(
+            "Предметот не е во распоредите за таа година: веројатни наставници "
+            "според неговата страница на Moodle. Не се знае дали биле професори "
+            "или асистенти, а може и да недостига некој"
+        ),
+    )
 
 
 class CourseInProgram(PrunedModel):
@@ -335,6 +350,14 @@ class CourseDetails(PrunedModel):
             "Наставниците што ги наведува секоја акредитација (силабусот), "
             "најновата прва (со `accreditation_teachers`). Тоа се предвидените "
             "наставници, не нужно тие што го држат сега; за тековните `teaching`."
+        ),
+    )
+    teaching_history: list[CourseYearTeachers] | None = Field(
+        None,
+        description=(
+            "Кој го предавал предметот по академска година, најновата прва (со "
+            "`teaching_history`). Ако некоја година ја нема, нема податок кој "
+            "предавал, а не дека предметот не се држел."
         ),
     )
     literature: list[AccreditationLiterature] | None = Field(
