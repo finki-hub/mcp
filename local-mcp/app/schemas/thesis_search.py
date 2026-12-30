@@ -65,11 +65,20 @@ class ThesisMatch(PrunedModel):
     )
 
 
+class TopicMentor(PrunedModel):
+    name: str = Field(..., description="Ментор")
+    theses: int = Field(..., description="Број на трудови")
+
+
 class ThesisSearch(PrunedModel):
     total: int = Field(0, description="Вкупно трудови што ги исполнуваат филтрите")
     only_in_abstract: int | None = Field(
         None,
         description="Во колку од нив `query` е само во апстрактот, не во насловот",
+    )
+    top_mentors: list[TopicMentor] | None = Field(
+        None,
+        description="Менторите со најмногу од сите најдени трудови (само со `query`)",
     )
     truncated: bool = Field(
         False,

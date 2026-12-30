@@ -24,16 +24,16 @@ class CourseYears(PrunedModel):
     course: str = Field(..., description="Предмет", examples=["Криптографија"])
     years: list[str] | None = Field(
         None,
-        description="Академски години според распоредите",
-        examples=[["2026/2027", "2025/2026"]],
+        description="Академски години според распоредите, од - до",
+        examples=[["2024/2025 - 2026/2027", "2020/2021"]],
     )
-    moodle_years: list[str] | None = Field(
+    probable_years: list[str] | None = Field(
         None,
         description=(
             "Години кога предметот не е во распоредите, според неговата страница на "
             "Moodle; веројатни"
         ),
-        examples=[["2016/2017", "2015/2016"]],
+        examples=[["2015/2016 - 2016/2017"]],
     )
 
 
@@ -191,6 +191,9 @@ class StaffDetails(PrunedModel):
             "Предметите што ги предавал и кои години (со `teaching_history`); "
             "за постарите години може да не е целосно"
         ),
+    )
+    teaching_history_note: str | None = Field(
+        None, description="Напомена за `teaching_history`"
     )
     consultations: StaffConsultations | None = Field(
         None,

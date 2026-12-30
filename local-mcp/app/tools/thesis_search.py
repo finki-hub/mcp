@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from collections.abc import Callable
 from functools import lru_cache
 
@@ -7,6 +8,7 @@ from app.schemas.thesis_search import (
     ThesisMatch,
     ThesisRole,
     ThesisSearch,
+    TopicMentor,
 )
 from app.tools.directus_lookup import find_staff, staff_names
 from app.utils.availability import skopje_today
@@ -27,6 +29,7 @@ from app.utils.theses import DEFENDED_BACHELOR, bachelor_defence_days
 DEFAULT_THESIS_LIMIT = 20
 # An abstract is up to 4,000 characters, so only a short answer has them.
 _MAX_WITH_ABSTRACT = 3
+_TOP_MENTORS = 5
 
 _WRITTEN_NOTE = "Нема такви трудови со овој вработен во комисијата. Ова се трудови што ги напишал/а."
 
@@ -454,6 +457,14 @@ def _matches(
     return matches
 
 
+def _top_mentors(theses: list[ThesisMatch]) -> list[TopicMentor] | None:
+    counts = Counter(thesis.mentor for thesis in theses if thesis.mentor)
+    ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    return [
+        TopicMentor(name=name, theses=count) for name, count in ranked[:_TOP_MENTORS]
+    ] or None
+
+
 def _resolve_staff(
     query: str,
     theses: dict[ThesisKind, list[dict]],
@@ -575,6 +586,9 @@ def find_theses(
         total=len(matches),
         only_in_abstract=sum(bool(thesis.only_in_abstract) for _date, thesis in matches)
         or None,
+        top_mentors=_top_mentors([thesis for _date, thesis in matches])
+        if query is not None and staff is None
+        else None,
         truncated=len(matches) > limit,
         staff=staff_name,
         note=note,
