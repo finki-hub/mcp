@@ -1156,8 +1156,9 @@ def make_app(settings: Settings) -> MCPServer:
             "(програми што ги координира), `consultations` (претстојни термини за "
             "консултации: датум, време, просторија или онлајн линк, пријавени "
             "студенти, инструкции), `bio` (биографија: образование, "
-            "истражување) и `accreditation_courses` (предметите за кои секоја "
-            "акредитација го наведува како наставник). Вклучи само што ти треба."
+            "истражување), `accreditation_courses` (предметите за кои секоја "
+            "акредитација го наведува како наставник) и `teaching_history` (што "
+            "предавал секоја година, од 2008/2009). Вклучи само што ти треба."
         ),
         annotations=ToolAnnotations(
             title="Вработен со предмети, распоред и трудови",
@@ -1185,7 +1186,8 @@ def make_app(settings: Settings) -> MCPServer:
             Field(
                 description=(
                     "Што да се вклучи: teaching, schedule, theses, programs, "
-                    "consultations, bio, accreditation_courses."
+                    "consultations, bio, accreditation_courses, "
+                    "teaching_history."
                 ),
                 examples=[["teaching", "schedule"]],
             ),
@@ -1643,7 +1645,8 @@ def make_app(settings: Settings) -> MCPServer:
             "наведува секоја акредитација, и за предмети што не се во распоредот) и "
             "`recordings` (неофицијални снимки од предавања и вежби на ФИНКИ Хаб "
             "Снимки, по наставник и година, со линк до страницата) и `literature` "
-            "(учебници и друга литература од силабусот, по акредитација). "
+            "(учебници и друга литература од силабусот, по акредитација) и "
+            "`teaching_history` (кој го предавал предметот секоја година, од 2008/2009). "
             "Опфаќа и магистерски предмети. Вклучи само што ти треба. "
             "Во прашање колку студенти има на „ВИ“, „БП“ и слично, кратенката е "
             "предмет: побарај ја тука со `enrollments` пред да прашаш што значи или "
@@ -1676,7 +1679,8 @@ def make_app(settings: Settings) -> MCPServer:
                 description=(
                     "Што да се вклучи: curricula, syllabus, equivalencies, "
                     "enrollments, teaching, schedule, programs, unlocks, discord, "
-                    "accreditation_teachers, recordings, literature."
+                    "accreditation_teachers, recordings, literature, "
+                    "teaching_history."
                 ),
                 examples=[["curricula", "teaching"]],
             ),
