@@ -28,8 +28,10 @@ from app.tools.prerequisites import (
 )
 from app.tools.query_data import query_data
 from app.tools.schedule import (
+    coming_class_days,
     course_ids,
     current_timetable,
+    last_dates,
     sorted_entries,
     timetable_slots,
 )
@@ -431,6 +433,11 @@ def _add_timetable_parts(
                     if course_id in course_ids(slot)
                 ],
             )
+            # The timetable's title can end after the classes do.
+            if details.schedule and (days := coming_class_days(timetable)):
+                details.classes_until = days.last
+                details.last_dates = last_dates(days)
+                details.days_without_classes = days.without or None
 
 
 def _offering(course_id: int, ask_url: str) -> list[ElectiveOffering]:

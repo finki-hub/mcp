@@ -10,6 +10,7 @@ class PaymentVariant(PrunedModel):
     url: str | None = Field(
         None, description="Страница што ја пополнува уплатницата за варијантата"
     )
+    note: str | None = Field(None, description="Важна напомена за варијантата")
 
 
 class CreditPrice(PrunedModel):

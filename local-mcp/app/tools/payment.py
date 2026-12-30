@@ -1,5 +1,6 @@
 from app.schemas.payment import CreditPrice, Payment, PaymentList, PaymentVariant
 from app.utils.http_client import get_payments
+from app.utils.query_matcher import transliterate_and_normalize
 
 # The fees students pay to FINKI and UKIM, from the payment orders site
 # (payments.finki-hub.com), which also fills in the КТБ payment order.
@@ -7,6 +8,11 @@ from app.utils.http_client import get_payments
 _WHEN = {"every": "секој семестар", "winter": "само во зимски семестар"}
 _MUNICIPALITY = "сметката на општината каде што живеете (840XXX03161)"
 _NO_PURPOSE_CODE = "без шифра"
+# The price list has a fee for an exam before a committee, but FINKI holds none,
+# so it is given only to who asks for it, and with that said.
+# The stem of both "комисиско" and "пред комисија".
+_COMMITTEE_WORD = "комиси"
+_COMMITTEE_NOTE = "Во пракса на ФИНКИ не се полага пред комисија."
 # Words this short ("на", "за") say nothing about which fee is meant.
 _MIN_WORD = 3
 
@@ -31,6 +37,17 @@ def _written(amount: float) -> str:
     """An amount as Macedonian texts write it: 205, 1.281,25."""
     text = f"{amount:,.2f}".removesuffix(".00")
     return text.translate(str.maketrans(",.", ".,"))
+
+
+def _is_committee(choice: dict) -> bool:
+    return _COMMITTEE_WORD in choice["label"].casefold()
+
+
+def _without_committee(preset: dict) -> dict:
+    choices = preset.get("choices")
+    if not choices:
+        return preset
+    return {**preset, "choices": [c for c in choices if not _is_committee(c)]}
 
 
 def _account(preset: dict, accounts: dict) -> str | None:
@@ -100,6 +117,7 @@ def _payment(preset: dict, index: dict, groups: dict[str, str]) -> Payment:
                 amount=_denars(choice.get("amount")),
                 description=choice.get("description"),
                 url=choice.get("url"),
+                note=_COMMITTEE_NOTE if _is_committee(choice) else None,
             )
             for choice in preset.get("choices") or []
         ]
@@ -135,6 +153,8 @@ def list_payments(query: str | None = None) -> PaymentList:
     """
     index = get_payments()
     presets = [p for p in index["presets"] if isinstance(p, dict)]
+    if _COMMITTEE_WORD not in transliterate_and_normalize(query or ""):
+        presets = [_without_committee(p) for p in presets]
     groups = {group["id"]: group["title"] for group in index.get("groups") or []}
     words = [w for w in (query or "").casefold().split() if len(w) >= _MIN_WORD]
     found = [p for p in presets if _matches(p, index, words)] if words else presets

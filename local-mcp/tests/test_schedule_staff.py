@@ -5,9 +5,19 @@ import pytest
 from mcp.types import CallToolResult
 
 from app.main import app
+from app.schemas.course_details import CourseInclude
 from app.schemas.staff_details import StaffInclude
 from app.schemas.timetable import TimetableDay
-from app.tools import calendar, directus_lookup, faculty, room, schedule, staff_details
+from app.tools import (
+    calendar,
+    course_details,
+    directus_lookup,
+    faculty,
+    room,
+    schedule,
+    staff_details,
+)
+from app.tools.directus_lookup import Found
 from app.tools.schedule import schedule as schedule_of
 from app.tools.staff_details import get_staff
 
@@ -253,6 +263,33 @@ def test_the_rest_of_a_timetable_names_the_days_without_classes(
         "Четврток": "2026-12-31",
         "Петок": "2027-01-08",
     }
+
+
+def test_a_course_schedule_ends_with_the_classes_not_the_timetable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timetable = {"id": 1, "title": "raspored-W (10/10/2026 - 15/1/2027)"}
+    rows = [{"name": "Настава", "starts": "2026-11-23", "ends": "2027-01-12"}]
+    course = {"id": 20, "name": "Криптографија"}
+    monkeypatch.setattr(course_details, "find_course", lambda _: Found(record=course))
+    monkeypatch.setattr(course_details, "get_directus_items", lambda *_: [course])
+    monkeypatch.setattr(course_details, "current_timetable", lambda: timetable)
+    slots = [{"course": course, "subject": "Криптографија", "day": 2}]
+    monkeypatch.setattr(course_details, "timetable_slots", lambda _: slots)
+    monkeypatch.setattr(schedule, "skopje_today", lambda: "2026-12-26")
+    monkeypatch.setattr(calendar, "get_directus_items", lambda *_: rows)
+
+    details = course_details.get_course("крипто", [CourseInclude.SCHEDULE])
+
+    assert details.classes_until == "2027-01-12"
+    assert details.last_dates is not None
+    assert max(details.last_dates.values()) == "2027-01-12"
+
+    # A course of the other semester has no classes left to end.
+    slots.clear()
+    details = course_details.get_course("крипто", [CourseInclude.SCHEDULE])
+    assert details.classes_until is None
+    assert details.last_dates is None
 
 
 def test_filters_combine_with_and() -> None:
