@@ -726,7 +726,10 @@ def test_a_program_and_year_list_its_exams_with_their_status(
 
     def statuses(*args: object) -> dict[str, str]:
         asked.append(args)
-        return {"дискретна математика": "изборен", "педагогија": "задолжителен"}
+        return {
+            "дискретна математика": "изборен",
+            "педагогија": "задолжителен (сем. 1)",
+        }
 
     monkeypatch.setattr(exam_tools, "program_course_statuses", statuses)
     page = list_exams(
@@ -738,8 +741,8 @@ def test_a_program_and_year_list_its_exams_with_their_status(
     assert asked == [(StudyProgram.KN, 1, AccreditationYear.Y2023)]
     assert page.program == "КН, акредитација 2023, 1. година"
     assert [(e.title, e.program_status, e.by_arrangement) for e in page.items] == [
-        ("Дискретна математика", "изборен", False),
         ("Педагогија", "задолжителен", True),
+        ("Дискретна математика", "изборен", False),
     ]
 
 
