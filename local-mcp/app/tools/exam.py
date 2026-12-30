@@ -33,6 +33,7 @@ _UNPUBLISHED_NOTE: Final = (
     "Распоредот уште не е објавен и линк до него нема; предметот неодамна имал "
     "испит во ваква сесија"
 )
+_UNPUBLISHED_PROGRAM_NOTE: Final = "Распоредот уште не е објавен и линк до него нема"
 _OLDER_NOTE: Final = (
     "Дадени се испитите од {year} наваму. Има и постари, од {oldest}: за нив "
     "побарај со `session`, на пр. „{oldest}“."
@@ -338,6 +339,42 @@ def _absent(
     return rows
 
 
+def _unmatched_note(schedule: list[dict], exams: list[Exam]) -> str | None:
+    """The exams of the listed sessions that may be of the program too."""
+    listed = {exam.session for exam in exams}
+    titles = sorted(
+        {
+            row["title"]
+            for row in schedule
+            if row["session"]["name"] in listed and not _exam(row).courses
+        }
+    )
+    if not titles:
+        return None
+    return (
+        f"Испити без препознаен предмет, можеби и на програмата: {', '.join(titles)}."
+    )
+
+
+def _program_coming(
+    exams: list[Exam],
+    latest: dict[str, str],
+    asked: list[str],
+    days: tuple[date | None, date | None],
+    today: str,
+) -> list[ComingExamSession]:
+    """The coming sessions without a schedule in which a program has exams."""
+    known = {*latest, *(item.session for item in coming_unpublished(today))}
+    kinds = _recent_kinds(exams, latest, today)
+    first, last = (day.isoformat() if day else None for day in days)
+    return [
+        item.model_copy(update={"note": _UNPUBLISHED_PROGRAM_NOTE})
+        for item in _unpublished(kinds, latest, _known_words(known, asked), today)
+        if (first is None or item.ends >= first)
+        and (last is None or item.starts <= last)
+    ]
+
+
 def _unpublished(
     kinds: set[str], latest: dict[str, str], words: list[str], today: str
 ) -> list[ComingExamSession]:
@@ -473,17 +510,18 @@ def list_exams(
     if course_id is not None:
         rows = [row for row in rows if _links(row, course_id)]
 
-    exams = (
-        _of_program(rows, program_course_statuses(program, study_year, accreditation))
-        if program is not None
-        else [_exam(row) for row in rows]
-    )
-    scope = (
-        f"{program.value}, акредитација {accreditation.value}"
-        + (f", {study_year}. година" if study_year is not None else "")
-        if program is not None
-        else None
-    )
+    scope: str | None = None
+    if program is None:
+        exams = [_exam(row) for row in rows]
+    else:
+        scope = f"{program.value}, акредитација {accreditation.value}"
+        if study_year is not None:
+            scope += f", {study_year}. година"
+        statuses = program_course_statuses(program, study_year, accreditation)
+        if not statuses:
+            return ExamPage(total=0, truncated=False, error=f"Нема предмети за {scope}")
+        exams = _of_program(rows, statuses)
+    scoped = course_id is not None or program is not None
     # Without a time, an exam may have been moved to another day.
     held = [e.date for e in exams if e.date and e.starts and e.date < this_day]
     wanted_session = normalized_words(session) if session else []
@@ -492,6 +530,10 @@ def list_exams(
             schedule, exams, wanted_session, (date_from, date_to), this_day
         )
         if course_id is not None
+        else _program_coming(
+            exams, latest, wanted_session, (date_from, date_to), this_day
+        )
+        if program is not None
         else []
     )
     kinds = _recent_kinds(exams, latest, this_day) if course_id is not None else set()
@@ -514,19 +556,13 @@ def list_exams(
     if upcoming:
         first_day = max(date_from or date.min, date.fromisoformat(this_day))
     arranged = (
-        _arranged(schedule, exams, (first_day, date_to))
-        if (course_id is not None or program is not None) and by_date
-        else []
+        _arranged(schedule, exams, (first_day, date_to)) if scoped and by_date else []
     )
     if upcoming:
         exams = [
             exam for exam in exams if exam.date is not None and exam.date >= this_day
         ]
-    outside = (
-        _session_exams_outside(exams, date_from, date_to)
-        if course_id is not None
-        else []
-    )
+    outside = _session_exams_outside(exams, date_from, date_to) if scoped else []
     if date_from is not None:
         exams = [e for e in exams if e.date and e.date >= date_from.isoformat()]
     if date_to is not None:
@@ -544,10 +580,12 @@ def list_exams(
         and not wanted_session
         and date_from is None
         and date_to is None
-        and latest
+        and exams
     ):
         # Without a course, a session or dates, the newest session's schedule.
-        newest = max(latest, key=lambda name: (latest[name], name))
+        newest = max(
+            {exam.session for exam in exams}, key=lambda name: (latest[name], name)
+        )
         exams = [exam for exam in exams if exam.session == newest]
 
     older_note: str | None = None
@@ -588,11 +626,22 @@ def list_exams(
         if course_id is not None and not upcoming
         else None
     )
+    unmatched_note = _unmatched_note(schedule, exams) if program is not None else None
     page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(
         total=page.total,
         truncated=page.truncated,
-        note=" ".join(n for n in (session_note, held_note, older_note, page.note) if n)
+        note=" ".join(
+            note
+            for note in (
+                session_note,
+                held_note,
+                older_note,
+                unmatched_note,
+                page.note,
+            )
+            if note
+        )
         or None,
         items=page.items,
         midterms=_MIDTERMS[semester] if semester else None,

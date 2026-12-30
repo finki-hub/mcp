@@ -46,7 +46,7 @@ _HOLIDAYS: Final = {
 _DAY_OFF: Final = "неработ"
 _CLASSES: Final = "настава"
 # Classes are not held in it, though the calendar lets the two periods overlap.
-_MIDTERMS: Final = "колоквиумска"
+_MIDTERMS: Final = ("колоквиумска", "парцијални")
 _NO_CLASSES: Final = "Во колоквиумската недела нема настава"
 # How far apart days off are still asked about together ("божиќен распуст").
 _NEAR_DAYS: Final = 7
@@ -92,8 +92,8 @@ def _is_day_off(event: CalendarEvent) -> bool:
     return event.name.casefold().startswith(_DAY_OFF)
 
 
-def _is_midterms(name: str) -> bool:
-    return _MIDTERMS in name.casefold()
+def is_midterms(name: str) -> bool:
+    return any(word in name.casefold() for word in _MIDTERMS)
 
 
 def _days_off(cycle: CalendarCycle, known: list[CalendarEvent]) -> set[date]:
@@ -101,8 +101,9 @@ def _days_off(cycle: CalendarCycle, known: list[CalendarEvent]) -> set[date]:
     return {
         day
         for event in known
-        if event.cycle == cycle and (_is_day_off(event) or _is_midterms(event.name))
+        if event.cycle == cycle
         for day in _days(event.starts, event.ends)
+        if _is_day_off(event) or (is_midterms(event.name) and day.weekday() < _SATURDAY)
     }
 
 
@@ -119,7 +120,7 @@ def _ends_before_midterms(
     """A period of classes without the midterm week the calendar ends it in."""
     if not event.name.casefold().startswith(_CLASSES) or not any(
         other.cycle == event.cycle
-        and _is_midterms(other.name)
+        and is_midterms(other.name)
         and other.starts <= event.ends <= other.ends
         for other in known
     ):
@@ -213,15 +214,21 @@ def _with_class_days(event: CalendarEvent, known: list[CalendarEvent]) -> Calend
     leave only one of them.
     """
     name = event.name.casefold()
-    if _is_midterms(name):
+    if is_midterms(name):
         return _midterms_without_classes(event, known)
     off = _days_off(event.cycle, known)
     if name.startswith(_CLASSES):
         days = sorted(off.intersection(_days(event.starts, event.ends)))
+        holidays = {
+            day
+            for other in known
+            if other.cycle == event.cycle and _is_day_off(other)
+            for day in _days(other.starts, other.ends)
+        }
         resume = {
             _named_day(day): later
             for day in days
-            if (later := _next_class_day(day, event, off))
+            if day in holidays and (later := _next_class_day(day, event, off))
         }
         return event.model_copy(
             update={
@@ -358,7 +365,7 @@ def class_days(first: date, last: date, today: date) -> ClassDays | None:
         name = row["name"].casefold()
         if name.startswith(_CLASSES):
             held.update(_days(row["starts"], row["ends"]))
-        elif name.startswith(_DAY_OFF) or _is_midterms(name):
+        elif name.startswith(_DAY_OFF) or is_midterms(name):
             off.update(_days(row["starts"], row["ends"]))
     held = {
         day for day in held - off if first <= day <= last and day.weekday() < _SATURDAY

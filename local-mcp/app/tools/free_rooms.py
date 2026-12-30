@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from app.tools.calendar import is_midterms
 from app.tools.schedule import class_times, room_key
 from app.utils.http_client import get_directus_items
 from app.utils.mrbs_client import (
@@ -35,8 +36,8 @@ class FreeRooms(NamedTuple):
     note: str
 
 
-def _is_day_off(day: date) -> bool:
-    """Whether the academic calendar has a day as a non-working one.
+def _day_kind(day: date) -> tuple[bool, bool]:
+    """Whether the academic calendar has a day as non-working, and in a midterm week.
 
     Without the calendar a day counts as a working one, with its classes.
     """
@@ -51,11 +52,15 @@ def _is_day_off(day: date) -> bool:
             },
         )
     except httpx.HTTPError, ValueError:
-        return False
-    return any(
-        event["name"].casefold().startswith("неработ")
-        and event["starts"] <= day.isoformat() <= event["ends"]
+        return False, False
+    names = [
+        event["name"].casefold()
         for event in events
+        if event["starts"] <= day.isoformat() <= event["ends"]
+    ]
+    return (
+        any(name.startswith("неработ") for name in names),
+        any(map(is_midterms, names)),
     )
 
 
@@ -212,9 +217,10 @@ def find_free_rooms(
     window = _window(day, starts, ends, now or datetime.now(_SKOPJE))
     links = [mrbs_room(record.get("mrbs")) for record in records]
     booked = _bookings({link[0] for link in links if link}, day)
-    day_off = _is_day_off(day)
-    # No classes are held on a day off, whatever the weekly timetable has.
-    classes = {} if day_off else class_times(day)
+    day_off, midterms = _day_kind(day)
+    without_classes = day_off or midterms
+    # No classes are held on such a day, whatever the weekly timetable has.
+    classes = {} if without_classes else class_times(day)
 
     checked = _Checked()
     for record, link in zip(records, links, strict=True):
@@ -230,7 +236,7 @@ def find_free_rooms(
         )
 
     when = f"{weekday_name(day)}, {day:%d.%m.%Y}, {window[0]}–{window[1]}"
-    if day_off:
+    if without_classes:
         intro = f"Проверени се резервациите за {when}. Тој ден нема настава."
     elif classes is None:
         intro = (
