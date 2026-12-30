@@ -646,6 +646,39 @@ def test_an_exam_with_only_a_new_name_did_not_change(
     assert list_exams(course="ДМ", today=date(2026, 11, 10)).changes is None
 
 
+def test_the_changes_of_one_exam_are_told_as_one(
+    calls: list[dict], changes: list[dict]
+) -> None:
+    def slot(day: str, suffix: str = "") -> dict:
+        times = {"date": day, "starts": "08:00", "ends": "10:00", "rooms": "117"}
+        return {f"{key}{suffix}": value for key, value in times.items()}
+
+    def at(kind: str, day: int, course: int, slots: dict) -> dict:
+        row = _change_row(_COLLOQUIUM, kind, "", course)
+        return row | {"changed_at": f"2026-11-0{day}T12:00:00.000Z"} | slots
+
+    changes += [
+        # Moved twice.
+        at("changed", 2, 57, slot("2026-11-15") | slot("2026-11-14", "_before")),
+        at("changed", 1, 57, slot("2026-11-14") | slot("2026-11-13", "_before")),
+        # Added and removed again.
+        at("removed", 2, 58, slot("2026-11-14", "_before")),
+        at("added", 1, 58, slot("2026-11-14")),
+        # Moved, then removed.
+        at("removed", 2, 59, slot("2026-11-16", "_before")),
+        at("changed", 1, 59, slot("2026-11-16") | slot("2026-11-12", "_before")),
+    ]
+    page = list_exams(changes=True, today=date(2026, 11, 10))
+    assert [(c.change, c.before, c.after) for c in page.changes or []] == [
+        (
+            "сменет термин",
+            "2026-11-13, 08:00-10:00, 117",
+            "2026-11-15, 08:00-10:00, 117",
+        ),
+        ("отстранет термин", "2026-11-12, 08:00-10:00, 117", None),
+    ]
+
+
 def test_changes_lists_only_what_changed(
     calls: list[dict], changes: list[dict]
 ) -> None:
@@ -664,8 +697,8 @@ def test_changes_lists_only_what_changed(
     page = list_exams(changes=True, today=today)
     assert (page.total, page.items) == (2, [])
     assert [(c.change, c.before, c.after) for c in page.changes or []] == [
-        ("додаден термин", None, "2026-11-14, времето не е објавено"),
         ("отстранет термин", "2026-11-13, 08:00-10:00, 117", None),
+        ("додаден термин", None, "2026-11-14, времето не е објавено"),
     ]
     page = list_exams(changes=True, today=today, limit=1)
     assert (page.truncated, len(page.changes or [])) == (True, 1)

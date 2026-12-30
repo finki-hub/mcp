@@ -129,6 +129,10 @@ def _exam(row: dict) -> Exam:
     )
 
 
+def _course_ids(row: dict) -> set[int]:
+    return {link["course"]["id"] for link in row["courses"] if link.get("course")}
+
+
 def _slot(row: dict, suffix: str = "") -> str:
     """ "2027-02-02, 08:00-14:00, 117" """
     day = row.get(f"date{suffix}")
@@ -155,21 +159,64 @@ def _what_changed(row: dict) -> str:
     return "сменети термин и простории" if moved else "сменети простории"
 
 
-def _renamed(rows: list[dict]) -> list[dict]:
-    """The rows of exams that only got another name: one removed and one added
-    by the same schedule, in the same slot."""
-    slots: dict[tuple[str, str, str], list[dict]] = {}
-    for row in rows:
-        if row["kind"] != "changed":
-            slot = _slot(row, "_before" if row["kind"] == "removed" else "")
-            key = (row["session"]["name"], row["changed_at"], slot)
-            slots.setdefault(key, []).append(row)
-    return [
-        row
-        for same in slots.values()
-        if len({row["kind"] for row in same}) > 1
-        for row in same
-    ]
+def _slot_key(row: dict, suffix: str = "") -> tuple[object, ...]:
+    rooms = (row.get(f"rooms{suffix}") or "").split(",")
+    return (
+        *(row.get(f"{field}{suffix}") for field in ("date", "starts", "ends")),
+        frozenset(room.strip() for room in rooms),
+    )
+
+
+def _follows(earlier: dict, later: dict) -> bool:
+    """The later change starts from the slot the earlier one left."""
+    if earlier["kind"] == "removed":
+        # Back in its old slot, perhaps under a new name.
+        return later["kind"] == "added" and _slot_key(later) == _slot_key(
+            earlier, "_before"
+        )
+    return later["kind"] != "added" and _slot_key(earlier) == _slot_key(
+        later, "_before"
+    )
+
+
+def _joined(earlier: dict, later: dict) -> dict | None:
+    """One change from the slot before the earlier to the slot after the later,
+    or none when nothing is different in the end."""
+    was_added, is_removed = earlier["kind"] == "added", later["kind"] == "removed"
+    before = {key: earlier[key] for key in earlier if key.endswith("_before")}
+    row = {**later, **before}
+    if was_added and is_removed:
+        return None
+    if was_added or is_removed:
+        return {**row, "kind": "added" if was_added else "removed"}
+    if _slot_key(row) == _slot_key(row, "_before"):
+        return None
+    return {**row, "kind": "changed"}
+
+
+def _net_changes(rows: list[dict]) -> list[dict]:
+    """The rows, the newest first, with the changes of one exam joined: a slot
+    added and later removed again is no change."""
+    net: list[dict] = []
+    # The oldest first; of one schedule, a removed slot before an added one.
+    for row in sorted(rows, key=lambda r: (r["changed_at"], r["kind"] == "added")):
+        earlier = next(
+            (
+                other
+                for other in net
+                if other["session"]["name"] == row["session"]["name"]
+                and _course_ids(other) & _course_ids(row)
+                and _follows(other, row)
+            ),
+            None,
+        )
+        joined: dict | None = row
+        if earlier is not None:
+            net.remove(earlier)
+            joined = _joined(earlier, row)
+        if joined is not None:
+            net.append(joined)
+    return sorted(net, key=lambda row: row["changed_at"], reverse=True)
 
 
 def _change(row: dict) -> ExamChange:
@@ -200,13 +247,10 @@ def _changes(
     named sessions, or in those not over yet."""
     rows = [row for row in _change_rows() if row.get("courses")]
     if course_id is not None:
-        # Another course's exam in the slot of a removed one is no new name.
         rows = [row for row in rows if _links(row, course_id)]
-        renamed = _renamed(rows)
-        rows = [row for row in rows if row not in renamed]
     return [
         _change(row)
-        for row in rows
+        for row in _net_changes(rows)
         if _names_session(row["session"]["name"], words)
         and (words or latest.get(row["session"]["name"], "") >= today)
     ]
