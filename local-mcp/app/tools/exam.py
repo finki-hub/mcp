@@ -773,7 +773,13 @@ def list_exams(
     )
     if program is not None:
         # In a long list by date the model mixed the two up and left some out.
-        ordered.sort(key=lambda exam: not _is_mandatory(exam.program_status or ""))
+        sessions_in_order = list(dict.fromkeys(exam.session for exam in ordered))
+        ordered.sort(
+            key=lambda exam: (
+                sessions_in_order.index(exam.session),
+                not _is_mandatory(exam.program_status or ""),
+            )
+        )
     similar = (
         _similar(
             schedule,

@@ -805,3 +805,17 @@ def test_changes_keep_to_the_asked_program(
     monkeypatch.setattr(exam_tools, "program_course_statuses", lambda *_: statuses)
     page = list_exams(changes=True, program=StudyProgram.KN, today=date(2026, 11, 10))
     assert (page.total, page.program) == (1, "КН, акредитација 2023")
+
+
+def test_a_programs_mandatory_exams_come_first_in_each_session(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    statuses = {"дискретна математика": "изборен", "педагогија": "задолжителен"}
+    monkeypatch.setattr(exam_tools, "program_course_statuses", lambda *_: statuses)
+    page = list_exams(program=StudyProgram.KN, date_from=date(2026, 1, 1))
+    assert [(e.session, e.title) for e in page.items] == [
+        (_JANUARY, "Педагогија"),
+        (_JANUARY, "Дискретна математика"),
+        (_COLLOQUIUM, "Педагогија"),
+        (_COLLOQUIUM, "Дискретна математика"),
+    ]
