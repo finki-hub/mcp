@@ -435,3 +435,38 @@ def test_a_gap_in_the_calendar_says_what_follows(
         today=_TODAY,
     )
     assert "Провери ја годината" in (other_year.note or "")
+
+
+def test_there_are_no_classes_on_a_weekend(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = _calendar_of(
+        ("Настава", "2026-11-23", "2027-01-08"),
+        ("Неработен ден", "2027-01-06", "2027-01-06"),
+    )
+    monkeypatch.setattr(calendar_tools, "get_directus_items", lambda *_: rows)
+
+    def classes(first: date, last: date | None) -> tuple[str | None, str | None]:
+        event = academic_calendar(
+            query="настава", date_from=first, date_to=last, today="2027-01-01"
+        ).events[0]
+        return event.classes, event.next_class_day
+
+    saturday, sunday, monday = (date(2027, 1, day) for day in (2, 3, 4))
+    assert classes(saturday, saturday) == (
+        "На 2027-01-02 нема настава, викенд е",
+        "2027-01-04",
+    )
+    assert classes(saturday, sunday) == (
+        "На 2027-01-02 и 2027-01-03 нема настава, викенд е",
+        "2027-01-04",
+    )
+    weekdays = (
+        "Настава има само од понеделник до петок; во сабота и недела нема",
+        None,
+    )
+    assert classes(monday, monday) == weekdays
+    assert classes(saturday, monday) == weekdays
+    assert classes(saturday, None) == weekdays
+    whole_year = academic_calendar(
+        query="настава", academic_year="2026/2027", date_to=sunday, today="2027-01-01"
+    )
+    assert whole_year.events[0].classes == weekdays[0]

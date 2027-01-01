@@ -66,6 +66,10 @@ _NEAR_DAYS: Final = 7
 _BREAK: Final = ("распуст", "празник", "празници")
 _SEASONS: Final = ("зимск", "летн", "летен", "пролет")
 _SATURDAY: Final = 5
+_WEEKEND_DAYS: Final = 2
+_WEEKDAYS_ONLY: Final = (
+    "Настава има само од понеделник до петок; во сабота и недела нема"
+)
 # Short enough for every ending of a word ("ден", "денови"; "летен", "летниот"), and
 # still tells the few words of the calendar apart. Shorter words are prepositions.
 _STEM_LENGTH: Final = 3
@@ -260,6 +264,32 @@ def _next_class_day(day: date, classes: CalendarEvent, off: set[date]) -> str | 
     )
 
 
+def _with_weekend(
+    event: CalendarEvent, known: list[CalendarEvent], start: str, end: str | None
+) -> CalendarEvent:
+    """Say that the asked days are a weekend, without classes.
+
+    The period of classes covers its weekends, so "дали има настава утре" on a
+    Friday was answered with yes.
+    """
+    # An academic year can be asked for without a start.
+    if not start or not end or not event.name.casefold().startswith(_CLASSES):
+        return event
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if not 0 <= (last - first).days < _WEEKEND_DAYS or any(
+        day.weekday() < _SATURDAY for day in (first, last)
+    ):
+        return event
+    asked = start if first == last else f"{start} и {end}"
+    later = _next_class_day(last, event, _days_off(event.cycle, known))
+    return event.model_copy(
+        update={
+            "classes": f"На {asked} нема настава, викенд е",
+            "next_class_day": later,
+        }
+    )
+
+
 def _with_class_days(event: CalendarEvent, known: list[CalendarEvent]) -> CalendarEvent:
     """When there are no classes and when they resume, which are listed apart.
 
@@ -287,6 +317,7 @@ def _with_class_days(event: CalendarEvent, known: list[CalendarEvent]) -> Calend
             update={
                 "days_without_classes": [day.isoformat() for day in days] or None,
                 "classes_resume": resume or None,
+                "classes": _WEEKDAYS_ONLY,
             }
         )
     if name.startswith(_DAY_OFF):
@@ -516,5 +547,10 @@ def academic_calendar(
         today=day,
         source=CALENDAR_PAGE,
         note=note,
-        events=_with_sessions([_with_class_days(event, known) for event in events]),
+        events=_with_sessions(
+            [
+                _with_weekend(_with_class_days(event, known), known, start, end)
+                for event in events
+            ]
+        ),
     )
