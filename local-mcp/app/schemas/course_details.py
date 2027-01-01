@@ -202,6 +202,25 @@ class CourseTeacher(PrunedModel):
     periods: int = Field(..., description="Неделни часови", examples=[2])
 
 
+class CourseAllocation(PrunedModel):
+    semester: str = Field(..., description="Семестар", examples=["2026/2027 зимски"])
+    subject: str = Field(
+        ...,
+        description=(
+            "Предметот како што го пишува распределбата; ако се споени повеќе („А / "
+            "Б“), наставниците и бројот на студенти се за сите заедно"
+        ),
+        examples=["Математика 2 / Дискретна математика"],
+    )
+    teachers: list[str] | None = Field(
+        None, description="Назначени наставници; ги нема ако сè уште не се именувани"
+    )
+    first_time_students: int | None = Field(
+        None, description="Студенти што прв пат го запишале предметот"
+    )
+    mentoring: bool | None = Field(None, description="true ако наставата е менторска")
+
+
 class AccreditationTeachers(PrunedModel):
     accreditation: str = Field(..., description="Акредитација", examples=["2023"])
     staff: list[str] = Field(
@@ -270,7 +289,11 @@ class CourseDetails(PrunedModel):
     )
     enrollments: dict[str, int] | None = Field(
         None,
-        description="Запишани студенти по академска година, најновата прва (со `enrollments`)",
+        description=(
+            "Сите запишани студенти по академска година, и тие што го презапишале, "
+            "најновата прва (со `enrollments`); колку го запишале прв пат е во "
+            "`allocation`"
+        ),
         examples=[{"2026/2027": 468, "2025/2026": 877}],
     )
     enrollments_note: str | None = Field(
@@ -288,6 +311,15 @@ class CourseDetails(PrunedModel):
         None,
         description="Наставници во `teaching_timetable` (со `teaching`)",
     )
+    allocation: list[CourseAllocation] | None = Field(
+        None,
+        description=(
+            "Распределбата на наставата на ФИНКИ за предметот во тековниот и "
+            "идните семестри, а ако ја нема, последната (со `teaching`, `schedule`, "
+            "`enrollments` или `curricula`)"
+        ),
+    )
+    allocation_note: str | None = Field(None, description="Напомена за `allocation`")
     timetable: str | None = Field(
         None,
         description="Тековниот главен распоред, од кој е `schedule`",
