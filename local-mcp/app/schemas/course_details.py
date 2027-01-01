@@ -289,7 +289,11 @@ class CourseDetails(PrunedModel):
     )
     enrollments: dict[str, int] | None = Field(
         None,
-        description="Запишани студенти по академска година, најновата прва (со `enrollments`)",
+        description=(
+            "Сите запишани студенти по академска година, и тие што го презапишале, "
+            "најновата прва (со `enrollments`); колку го запишале прв пат е во "
+            "`allocation`"
+        ),
         examples=[{"2026/2027": 468, "2025/2026": 877}],
     )
     enrollments_note: str | None = Field(
