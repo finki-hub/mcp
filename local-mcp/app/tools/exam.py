@@ -776,7 +776,8 @@ def list_exams(
         exams = [e for e in exams if e.date and e.date <= date_to.isoformat()]
     exams += outside + arranged
     session_note = (
-        f"Испитите во сесијата „{outside[0].session}“ се и надвор од бараниот месец: "
+        f"Сесијата „{outside[0].session}“ трае и надвор од бараниот месец. "
+        "Наведи ги и испитите на: "
         f"{', '.join(sorted({exam.date or '' for exam in outside}))}."
         if outside
         else None
