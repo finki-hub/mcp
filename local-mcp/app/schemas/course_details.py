@@ -202,6 +202,14 @@ class CourseTeacher(PrunedModel):
     periods: int = Field(..., description="Неделни часови", examples=[2])
 
 
+class CourseAllocation(PrunedModel):
+    semester: str = Field(..., description="Семестар", examples=["2026/2027 зимски"])
+    teachers: list[str] | None = Field(None, description="Назначени наставници")
+    first_time_students: int | None = Field(
+        None, description="Студенти што прв пат го запишале предметот"
+    )
+
+
 class AccreditationTeachers(PrunedModel):
     accreditation: str = Field(..., description="Акредитација", examples=["2023"])
     staff: list[str] = Field(
@@ -287,6 +295,16 @@ class CourseDetails(PrunedModel):
     teaching: list[CourseTeacher] | None = Field(
         None,
         description="Наставници во `teaching_timetable` (со `teaching`)",
+    )
+    allocation: CourseAllocation | None = Field(
+        None,
+        description=(
+            "Последната распределба на наставата на ФИНКИ во која е предметот (со "
+            "`teaching`, `enrollments` или `curricula`). Ако е за тековниот "
+            "семестар, предметот има наставник и кога го нема во распоредот: тогаш "
+            "кажи кој е назначен и дека нема часови во распоредот, а не дека не се "
+            "држи."
+        ),
     )
     timetable: str | None = Field(
         None,

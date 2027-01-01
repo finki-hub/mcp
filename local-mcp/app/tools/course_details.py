@@ -1,8 +1,10 @@
 import logging
+from typing import Final
 
 from app.schemas.course_details import (
     AccreditationLiterature,
     AccreditationTeachers,
+    CourseAllocation,
     CourseBook,
     CourseCurriculum,
     CourseDetails,
@@ -481,6 +483,40 @@ def _offering(course_id: int, ask_url: str) -> list[ElectiveOffering]:
     return offerings
 
 
+_ALLOCATION_PARTS: Final = frozenset(
+    {CourseInclude.TEACHING, CourseInclude.ENROLLMENTS, CourseInclude.CURRICULA}
+)
+_TERMS: Final = {"winter": "зимски", "summer": "летен"}
+
+
+def _allocation(course_id: int, ask_url: str) -> CourseAllocation | None:
+    """The newest semester the faculty allocated teachers to the course in."""
+    result = query_data(
+        "select y.label, a.term, a.first_time, "  # noqa: S608
+        "(select json_agg(distinct s.name) from teaching_allocation_staff s "
+        "where s.allocation = a.id) "
+        "from teaching_allocations a "
+        "join teaching_allocation_courses c on c.allocation = a.id "
+        "join academic_years y on y.id = a.academic_year "
+        f"where c.course = {int(course_id)} "
+        # Summer comes after winter in an academic year.
+        "order by y.label desc, a.term limit 1",
+        ask_url,
+    )
+    if result.error:
+        logger.warning("allocation of course %s not read: %s", course_id, result.error)
+    if not result.rows:
+        return None
+    year, term, first_time, teachers = result.rows[0]
+    return CourseAllocation(
+        semester=f"{year} {_TERMS[str(term)]}",
+        first_time_students=None if first_time is None else int(str(first_time)),
+        teachers=[str(name) for name in teachers]
+        if isinstance(teachers, list)
+        else None,
+    )
+
+
 def get_course(
     name: str,
     include: list[CourseInclude] | None = None,
@@ -517,6 +553,8 @@ def get_course(
     _add_timetable_parts(details, record["id"], wanted)
     if ask_url and CourseInclude.CURRICULA in wanted:
         details.offering = _offering(record["id"], ask_url) or None
+    if ask_url and wanted & _ALLOCATION_PARTS:
+        details.allocation = _allocation(record["id"], ask_url)
     if CourseInclude.RECORDINGS in wanted:
         details.recordings = _recordings(record["name"])
     return details
