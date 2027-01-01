@@ -6,6 +6,7 @@ import pytest
 from app.tools import directus_lookup, room, room_aliases
 from app.tools.directus_lookup import find_room
 from app.tools.room import get_room_data, list_rooms
+from app.tools.room_aliases import door_names
 
 _ROOMS = [
     {"id": 1, "name": "2", "type": "Лабораторија", "location": "ТМФ"},
@@ -70,3 +71,30 @@ def test_without_the_aliases_a_room_is_still_searched(
     monkeypatch.setattr(room_aliases, "get_directus_items", fail)
     assert get_room_data("200в").error is None
     assert get_room_data("200ц").error is not None
+
+
+def test_a_schedule_reads_the_names_on_the_doors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aliases = [
+        *_ALIASES,
+        {"name": "АМФ МФ", "room": {"name": "Амфитеатар", "location": "МФ"}},
+        {"name": "АМФ ТМФ", "room": {"name": "Амфитеатар", "location": "ТМФ"}},
+        {"name": "лаб. 2", "room": {"name": "2", "location": "ТМФ"}},
+    ]
+    monkeypatch.setattr(room_aliases, "get_directus_items", lambda *_args: aliases)
+    assert door_names("лаб. 2, лаб. 200a, 200ц, 117, online") == (
+        "лаб. 2, лаб. 200аб, 200в, 117, online"
+    )
+    assert door_names("АМФ ФИНКИ Г, АМФ МФ") == "Голем Амфитеатар, Амфитеатар (МФ)"
+    assert door_names(None) is None
+
+
+def test_a_schedule_keeps_its_names_without_the_aliases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_args: object) -> list[dict]:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(room_aliases, "get_directus_items", fail)
+    assert door_names("лаб. 200a, 117") == "лаб. 200a, 117"

@@ -7,6 +7,7 @@ from app.schemas.course import AccreditationYear, StudyProgram
 from app.schemas.exam import ExamRoom
 from app.schemas.session import ComingExamSession
 from app.tools import exam as exam_tools
+from app.tools import room_aliases
 from app.tools.directus_lookup import Found
 from app.tools.exam import list_exams
 from app.utils.http_client import EXAMS_CACHE_TTL
@@ -14,6 +15,12 @@ from app.utils.http_client import EXAMS_CACHE_TTL
 _COURSE_IDS = {"Дискретна математика": 57, "Калкулус 2": 58, "Педагогија": 59}
 _JANUARY = "2025/2026 Јануари"
 _COLLOQUIUM = "2026/2027 Зимски - Прв Колоквиум"
+
+
+@pytest.fixture(autouse=True)
+def _room_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+    aliases = [{"name": "лаб. 200a", "room": {"name": "200аб", "location": "ТМФ"}}]
+    monkeypatch.setattr(room_aliases, "get_directus_items", lambda *_args: aliases)
 
 
 def _row(

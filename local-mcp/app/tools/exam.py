@@ -9,6 +9,7 @@ from app.schemas.session import ComingExamSession
 from app.tools.course import program_course_statuses
 from app.tools.directus_lookup import find_course, former_course_names
 from app.tools.prerequisites import name_key
+from app.tools.room_aliases import door_names
 from app.tools.session import coming_unpublished
 from app.tools.similar_exams import similar_exams
 from app.utils.http_client import EXAMS_CACHE_TTL, get_directus_items
@@ -150,7 +151,7 @@ def _exam(row: dict) -> Exam:
         day=weekday_name(date.fromisoformat(day)) if day else None,
         starts=row.get("starts"),
         ends=row.get("ends"),
-        rooms=row.get("rooms"),
+        rooms=door_names(row.get("rooms")),
         matched_rooms=_matched_rooms(row),
         by_arrangement=arranged,
         note=". ".join(notes) or None,
@@ -194,7 +195,7 @@ def _slot(row: dict, suffix: str = "") -> str:
         return "по договор"
     starts, ends = row.get(f"starts{suffix}"), row.get(f"ends{suffix}")
     time = f"{starts}-{ends}" if starts else "времето не е објавено"
-    return ", ".join(filter(None, (day, time, row.get(f"rooms{suffix}"))))
+    return ", ".join(filter(None, (day, time, door_names(row.get(f"rooms{suffix}")))))
 
 
 def _what_changed(row: dict) -> str:
