@@ -484,37 +484,80 @@ def _offering(course_id: int, ask_url: str) -> list[ElectiveOffering]:
 
 
 _ALLOCATION_PARTS: Final = frozenset(
-    {CourseInclude.TEACHING, CourseInclude.ENROLLMENTS, CourseInclude.CURRICULA}
+    {
+        CourseInclude.TEACHING,
+        CourseInclude.SCHEDULE,
+        CourseInclude.ENROLLMENTS,
+        CourseInclude.CURRICULA,
+    }
 )
-_TERMS: Final = {"winter": "зимски", "summer": "летен"}
+_LAST_WINTER_MONTH: Final = 1
+_ALLOCATION_NOTE: Final = (
+    "Тековен семестар: {semester}. Ако `allocation` има наставници за него, а "
+    "предметот нема часови во распоредот, кажи кој е назначен и дека нема часови "
+    "во распоредот, а не дека предметот не се држи или нема наставник."
+)
 
 
-def _allocation(course_id: int, ask_url: str) -> CourseAllocation | None:
-    """The newest semester the faculty allocated teachers to the course in."""
+def _current_semester(today: str) -> tuple[str, int]:
+    """The semester as the allocation orders it: ('2026-27', 0), 1 for summer."""
+    year, month = int(today[:4]), int(today[5:7])
+    first_year = year - (month < _FIRST_MONTH)
+    summer = _LAST_WINTER_MONTH < month < _FIRST_MONTH
+    return f"{first_year}-{(first_year + 1) % 100:02}", int(summer)
+
+
+def _semester_label(semester: tuple[str, int]) -> str:
+    first_year = int(semester[0][:4])
+    return f"{first_year}/{first_year + 1} {'летен' if semester[1] else 'зимски'}"
+
+
+def _allocation(
+    course_id: int, ask_url: str, current: tuple[str, int]
+) -> list[CourseAllocation]:
+    """The faculty's allocation of the course in this and the coming semesters, or
+    in the newest one before them. A semester can list a course more than once."""
     result = query_data(
-        "select y.label, a.term, a.first_time, "  # noqa: S608
-        "(select json_agg(distinct s.name) from teaching_allocation_staff s "
-        "where s.allocation = a.id) "
+        "select a.semester, a.subject, a.first_time, "  # noqa: S608
+        # Teachers not named yet are 'Демонстратор 1', 'Индустрија 2'.
+        "json_agg(distinct s.name) filter (where s.staff is not null "
+        "or s.name !~ '^(Демонстратор|Индустрија) [0-9]+$'), "
+        "bool_or(s.mentoring) "
         "from teaching_allocations a "
         "join teaching_allocation_courses c on c.allocation = a.id "
-        "join academic_years y on y.id = a.academic_year "
+        "left join teaching_allocation_staff s on s.allocation = a.id "
         f"where c.course = {int(course_id)} "
-        # Summer comes after winter in an academic year.
-        "order by y.label desc, a.term limit 1",
+        "group by a.id, a.semester, a.subject, a.first_time "
+        # '2026-27-S' comes after '2026-27-W'.
+        "order by left(a.semester, 7) desc, right(a.semester, 1), a.subject",
         ask_url,
     )
     if result.error:
         logger.warning("allocation of course %s not read: %s", course_id, result.error)
-    if not result.rows:
-        return None
-    year, term, first_time, teachers = result.rows[0]
-    return CourseAllocation(
-        semester=f"{year} {_TERMS[str(term)]}",
-        first_time_students=None if first_time is None else int(str(first_time)),
-        teachers=[str(name) for name in teachers]
-        if isinstance(teachers, list)
-        else None,
-    )
+    allocations: list[tuple[tuple[str, int], CourseAllocation]] = []
+    for semester_code, subject, first_time, teachers, mentoring in result.rows or []:
+        code = str(semester_code)
+        semester = (code[:7], int(code.endswith("S")))
+        allocations.append(
+            (
+                semester,
+                CourseAllocation(
+                    semester=_semester_label(semester),
+                    subject=str(subject),
+                    teachers=[str(name) for name in teachers]
+                    if isinstance(teachers, list)
+                    else None,
+                    first_time_students=None
+                    if first_time is None
+                    else int(str(first_time)),
+                    mentoring=True if mentoring else None,
+                ),
+            )
+        )
+    if not allocations:
+        return []
+    oldest = min(current, allocations[0][0])
+    return [allocation for semester, allocation in allocations if semester >= oldest]
 
 
 def get_course(
@@ -554,7 +597,12 @@ def get_course(
     if ask_url and CourseInclude.CURRICULA in wanted:
         details.offering = _offering(record["id"], ask_url) or None
     if ask_url and wanted & _ALLOCATION_PARTS:
-        details.allocation = _allocation(record["id"], ask_url)
+        current = _current_semester(skopje_today())
+        details.allocation = _allocation(record["id"], ask_url, current) or None
+        if details.allocation:
+            details.allocation_note = _ALLOCATION_NOTE.format(
+                semester=_semester_label(current)
+            )
     if CourseInclude.RECORDINGS in wanted:
         details.recordings = _recordings(record["name"])
     return details

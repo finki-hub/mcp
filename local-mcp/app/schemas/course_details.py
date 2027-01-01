@@ -204,10 +204,21 @@ class CourseTeacher(PrunedModel):
 
 class CourseAllocation(PrunedModel):
     semester: str = Field(..., description="Семестар", examples=["2026/2027 зимски"])
-    teachers: list[str] | None = Field(None, description="Назначени наставници")
+    subject: str = Field(
+        ...,
+        description=(
+            "Предметот како што го пишува распределбата; ако се споени повеќе („А / "
+            "Б“), бројот на студенти е за сите заедно"
+        ),
+        examples=["Математика 2 / Дискретна математика"],
+    )
+    teachers: list[str] | None = Field(
+        None, description="Назначени наставници; ги нема ако сè уште не се именувани"
+    )
     first_time_students: int | None = Field(
         None, description="Студенти што прв пат го запишале предметот"
     )
+    mentoring: bool | None = Field(None, description="true ако наставата е менторска")
 
 
 class AccreditationTeachers(PrunedModel):
@@ -296,16 +307,15 @@ class CourseDetails(PrunedModel):
         None,
         description="Наставници во `teaching_timetable` (со `teaching`)",
     )
-    allocation: CourseAllocation | None = Field(
+    allocation: list[CourseAllocation] | None = Field(
         None,
         description=(
-            "Последната распределба на наставата на ФИНКИ во која е предметот (со "
-            "`teaching`, `enrollments` или `curricula`). Ако е за тековниот "
-            "семестар, предметот има наставник и кога го нема во распоредот: тогаш "
-            "кажи кој е назначен и дека нема часови во распоредот, а не дека не се "
-            "држи."
+            "Распределбата на наставата на ФИНКИ за предметот во тековниот и "
+            "идните семестри, а ако ја нема, последната (со `teaching`, `schedule`, "
+            "`enrollments` или `curricula`)"
         ),
     )
+    allocation_note: str | None = Field(None, description="Напомена за `allocation`")
     timetable: str | None = Field(
         None,
         description="Тековниот главен распоред, од кој е `schedule`",

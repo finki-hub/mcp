@@ -17,6 +17,13 @@ _COLUMNS = [
     "last_classes",
 ]
 
+_ALLOCATED = [
+    ["2026-27-S", "Криптографија", 9, None, None],
+    ["2026-27-W", "Криптографија", 4, ["Андреја Наумоски"], True],
+    ["2026-27-W", "Криптографија / Безбедност", 50, ["Весна Димитрова"], False],
+    ["2025-26-S", "Криптографија", 7, ["Весна Димитрова"], False],
+]
+
 
 @pytest.fixture
 def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -27,8 +34,8 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         asked.append(sql)
         if "teaching_allocations" in sql:
             return QueryResult(
-                columns=["label", "term", "first_time", "json_agg"],
-                rows=[["2026/2027", "winter", 4, ["Андреја Наумоски"]]],
+                columns=["semester", "subject", "first_time", "json_agg", "bool_or"],
+                rows=_ALLOCATED,
             )
         return QueryResult(
             columns=_COLUMNS,
@@ -68,31 +75,50 @@ def test_an_elective_says_whether_it_was_held(asked: list[str]) -> None:
     "part",
     [CourseInclude.TEACHING, CourseInclude.ENROLLMENTS, CourseInclude.CURRICULA],
 )
-def test_a_course_gives_its_newest_allocation(
+def test_a_course_gives_its_current_and_coming_allocations(
     asked: list[str], monkeypatch: pytest.MonkeyPatch, part: CourseInclude
 ) -> None:
     monkeypatch.setattr(course_details, "_teaching", lambda _: (None, []))
+    monkeypatch.setattr(course_details, "skopje_today", lambda: "2027-01-01")
 
-    allocation = get_course("крипто", [part], "postgres://x").allocation
+    course = get_course("крипто", [part], "postgres://x")
 
-    assert allocation is not None
-    assert allocation.semester == "2026/2027 зимски"
-    assert allocation.teachers == ["Андреја Наумоски"]
-    assert allocation.first_time_students == 4
+    assert course.allocation is not None
+    assert [
+        (row.semester, row.first_time_students, row.teachers, row.mentoring)
+        for row in course.allocation
+    ] == [
+        ("2026/2027 летен", 9, None, None),
+        ("2026/2027 зимски", 4, ["Андреја Наумоски"], True),
+        ("2026/2027 зимски", 50, ["Весна Димитрова"], None),
+    ]
+    assert course.allocation[2].subject == "Криптографија / Безбедност"
+    assert "2026/2027 зимски" in (course.allocation_note or "")
     assert "c.course = 7 " in asked[-1]
+
+
+def test_a_course_not_allocated_lately_gives_its_last_semester(
+    asked: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(course_details, "skopje_today", lambda: "2028-03-01")
+
+    course = get_course("крипто", [CourseInclude.ENROLLMENTS], "postgres://x")
+
+    assert [row.semester for row in course.allocation or []] == ["2026/2027 летен"]
+    assert "2027/2028 летен" in (course.allocation_note or "")
+    assert len(asked) == 1
 
 
 def test_a_course_without_an_allocation_has_none(
     asked: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        course_details, "query_data", lambda *_: QueryResult(columns=[], rows=[])
-    )
+    monkeypatch.setitem(globals(), "_ALLOCATED", [])
 
     course = get_course("крипто", [CourseInclude.ENROLLMENTS], "postgres://x")
 
     assert course.allocation is None
-    assert asked == []
+    assert course.allocation_note is None
+    assert len(asked) == 1
 
 
 def test_the_offering_needs_the_database_and_curricula(asked: list[str]) -> None:
