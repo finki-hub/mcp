@@ -28,6 +28,7 @@ _MIDTERMS: Final = {
     "Зимски": "само во зимскиот семестар (зимските колоквиумски недели)",
     "Летен": "само во летниот семестар (летните колоквиумски недели)",
 }
+_MIDTERM: Final = "колоквиум"
 _ABSENT_NOTE: Final = "Распоредот е објавен и предметот го нема во него"
 # Without "no link" a model makes one up after those of the other sessions.
 _UNPUBLISHED_NOTE: Final = (
@@ -540,6 +541,31 @@ def _unmatched_note(schedule: list[dict], exams: list[Exam]) -> str | None:
     )
 
 
+def _midterms_apart(
+    schedule: list[dict], exams: list[Exam], words: list[str], today: str
+) -> str | None:
+    """Where the coming midterms are, when only an exam session was asked for.
+
+    "Колоквиуми во јануари" was looked up as the January session, and its exams
+    were then given as midterms.
+    """
+    if _MIDTERM in words or not any((exam.date or "") >= today for exam in exams):
+        return None
+    days: dict[str, list[str]] = {}
+    for row in schedule:
+        name = row["session"]["name"]
+        if _MIDTERM in name.casefold() and (row.get("date") or "") >= today:
+            days.setdefault(name, []).append(row["date"])
+    if not days:
+        return None
+    weeks = ", ".join(
+        f"„{name}“ ({min(held)} до {max(held)})" for name, held in days.items()
+    )
+    return (
+        f"Ова се испити, не колоквиуми. Претстојните колоквиуми се во сесија {weeks}."
+    )
+
+
 def _program_coming(
     exams: list[Exam],
     latest: dict[str, str],
@@ -844,6 +870,11 @@ def list_exams(
         if course_id is not None and not upcoming
         else None
     )
+    midterms_note = (
+        _midterms_apart(schedule, exams, wanted_session, this_day)
+        if wanted_session and course_id is None
+        else None
+    )
     unmatched_note = _unmatched_note(schedule, exams) if program is not None else None
     page = paginate(ordered, limit=limit, offset=offset)
     return ExamPage(
@@ -852,6 +883,7 @@ def list_exams(
         note=" ".join(
             note
             for note in (
+                midterms_note,
                 session_note,
                 held_note,
                 older_note,
