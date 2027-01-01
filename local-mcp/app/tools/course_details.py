@@ -492,12 +492,6 @@ _ALLOCATION_PARTS: Final = frozenset(
     }
 )
 _LAST_WINTER_MONTH: Final = 1
-_ALLOCATION_NOTE: Final = (
-    "Тековен семестар: {semester}. Само `first_time_students` брои студенти што "
-    "прв пат го запишале предметот; `enrollments` ги брои сите. Ако `allocation` има наставници за него, а "
-    "предметот нема часови во распоредот, кажи кој е назначен и дека нема часови "
-    "во распоредот, а не дека предметот не се држи или нема наставник."
-)
 
 
 def _current_semester(today: str) -> tuple[str, int]:
@@ -511,6 +505,34 @@ def _current_semester(today: str) -> tuple[str, int]:
 def _semester_label(semester: tuple[str, int]) -> str:
     first_year = int(semester[0][:4])
     return f"{first_year}/{first_year + 1} {'летен' if semester[1] else 'зимски'}"
+
+
+def _allocation_note(allocations: list[CourseAllocation], current: str) -> str:
+    parts = [
+        f"Тековен семестар: {current}.",
+        (
+            "Само `first_time_students` брои студенти што прв пат го запишале "
+            "предметот; `enrollments` ги брои сите."
+        ),
+    ]
+    if any(row.semester == current and row.teachers for row in allocations):
+        parts.append(
+            "Предметот има назначени наставници за тековниот семестар: ако нема "
+            "часови во распоредот, кажи кој е назначен и дека нема часови во "
+            "распоредот, а не дека не се држи или нема наставник."
+        )
+    # The labels sort by time: 'зимски' comes before 'летен'.
+    if all(row.semester < current for row in allocations):
+        parts.append(
+            "Распределбата е од поранешен семестар: кажи од кој, и не кажувај дека "
+            "тие наставници го предаваат сега."
+        )
+    if any(" / " in row.subject for row in allocations):
+        parts.append(
+            "Ставка со „ / “ во `subject` е за повеќе предмети заедно: кога даваш "
+            "нејзин број или наставници, кажи за кои предмети се."
+        )
+    return " ".join(parts)
 
 
 def _allocation(
@@ -601,8 +623,8 @@ def get_course(
         current = _current_semester(skopje_today())
         details.allocation = _allocation(record["id"], ask_url, current) or None
         if details.allocation:
-            details.allocation_note = _ALLOCATION_NOTE.format(
-                semester=_semester_label(current)
+            details.allocation_note = _allocation_note(
+                details.allocation, _semester_label(current)
             )
     if CourseInclude.RECORDINGS in wanted:
         details.recordings = _recordings(record["name"])

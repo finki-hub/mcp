@@ -154,8 +154,9 @@ staff is the author, not the mentor.
 - teaching_allocations(id, subject, semester, first_time), \
 teaching_allocation_courses(allocation, course) and teaching_allocation_staff(allocation, \
 staff, name, lectures, exercises, labs, english, mentoring): the faculty's own plan \
-('распределба на наставата') of who teaches what since winter 2022/2023, for questions over many courses or teachers \
-(for one course use get_course). Join allocation = teaching_allocations.id and course = \
+('распределба на наставата') of who teaches what since winter 2022/2023, for questions over many courses or \
+teachers, for hours and for past semesters (for one course's current or last allocation \
+use get_course). Join allocation = teaching_allocations.id and course = \
 courses.id; find a course through that join, because subject can be an old or a joint \
 name. semester is '2026-27-W' (winter) or '2026-27-S' (summer, which comes after W), so \
 order by left(semester, 7), then right(semester, 1) DESC for oldest first. first_time: \

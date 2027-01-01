@@ -73,12 +73,18 @@ def test_an_elective_says_whether_it_was_held(asked: list[str]) -> None:
 
 @pytest.mark.parametrize(
     "part",
-    [CourseInclude.TEACHING, CourseInclude.ENROLLMENTS, CourseInclude.CURRICULA],
+    [
+        CourseInclude.TEACHING,
+        CourseInclude.SCHEDULE,
+        CourseInclude.ENROLLMENTS,
+        CourseInclude.CURRICULA,
+    ],
 )
 def test_a_course_gives_its_current_and_coming_allocations(
     asked: list[str], monkeypatch: pytest.MonkeyPatch, part: CourseInclude
 ) -> None:
     monkeypatch.setattr(course_details, "_teaching", lambda _: (None, []))
+    monkeypatch.setattr(course_details, "current_timetable", lambda: None)
     monkeypatch.setattr(course_details, "skopje_today", lambda: "2027-01-01")
 
     course = get_course("крипто", [part], "postgres://x")
@@ -93,7 +99,11 @@ def test_a_course_gives_its_current_and_coming_allocations(
         ("2026/2027 зимски", 50, ["Весна Димитрова"], None),
     ]
     assert course.allocation[2].subject == "Криптографија / Безбедност"
-    assert "2026/2027 зимски" in (course.allocation_note or "")
+    note = course.allocation_note or ""
+    assert "Тековен семестар: 2026/2027 зимски" in note
+    assert "назначени наставници за тековниот" in note
+    assert "повеќе предмети заедно" in note
+    assert "поранешен" not in note
     assert "c.course = 7 " in asked[-1]
 
 
@@ -105,7 +115,11 @@ def test_a_course_not_allocated_lately_gives_its_last_semester(
     course = get_course("крипто", [CourseInclude.ENROLLMENTS], "postgres://x")
 
     assert [row.semester for row in course.allocation or []] == ["2026/2027 летен"]
-    assert "2027/2028 летен" in (course.allocation_note or "")
+    note = course.allocation_note or ""
+    assert "2027/2028 летен" in note
+    assert "поранешен семестар" in note
+    assert "назначени" not in note
+    assert "повеќе предмети" not in note
     assert len(asked) == 1
 
 
