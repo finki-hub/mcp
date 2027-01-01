@@ -161,12 +161,15 @@ courses.id; find a course through that join, because subject can be an old or a 
 name. semester is '2026-27-W' (winter) or '2026-27-S' (summer, which comes after W), so \
 order by left(semester, 7), then right(semester, 1) DESC for oldest first. first_time: \
 students who take the course for the first time; it belongs to the allocation, so don't \
-sum it after joining the staff or the courses. staff is staff.id; search people by name. \
+sum it after joining the staff or the courses. With ' / ' in subject, the teachers, \
+hours and first_time are for all its courses together: say so. staff is staff.id; \
+search people by name. \
 lectures, exercises and labs are weekly hours and can be 0. 'Демонстратор 1' or \
 'Индустрија 2' is a teacher not named yet.
 - research_projects(id, name, status, programme, funder, keywords, goals, page) and \
 research_project_members(project, staff, name, role): the faculty's research projects \
-and who works on them; role 'coordinator' or 'member'. Join project = \
+and who works on them; role 'coordinator' or 'member'; status is 'Активен' \
+for the active ones. Join project = \
 research_projects.id; staff is staff.id, so search people by name. They don't say which projects look for students.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \
 id (for example deans_office.staff = staff.id), so join them to show names. An \

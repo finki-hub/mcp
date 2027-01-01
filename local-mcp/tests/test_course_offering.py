@@ -123,6 +123,19 @@ def test_a_course_not_allocated_lately_gives_its_last_semester(
     assert len(asked) == 1
 
 
+def test_an_allocation_only_for_a_coming_semester_says_so(
+    asked: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(course_details, "skopje_today", lambda: "2027-01-01")
+    monkeypatch.setitem(globals(), "_ALLOCATED", _ALLOCATED[:1] + _ALLOCATED[3:])
+
+    course = get_course("крипто", [CourseInclude.ENROLLMENTS], "postgres://x")
+
+    assert [row.semester for row in course.allocation or []] == ["2026/2027 летен"]
+    assert "иден семестар" in (course.allocation_note or "")
+    assert len(asked) == 1
+
+
 def test_a_course_without_an_allocation_has_none(
     asked: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

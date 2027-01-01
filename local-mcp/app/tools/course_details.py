@@ -527,6 +527,11 @@ def _allocation_note(allocations: list[CourseAllocation], current: str) -> str:
             "Распределбата е од поранешен семестар: кажи од кој, и не кажувај дека "
             "тие наставници го предаваат сега."
         )
+    if all(row.semester > current for row in allocations):
+        parts.append(
+            "Распределбата е за иден семестар: кажи за кој, и не кажувај дека тие "
+            "наставници го предаваат сега."
+        )
     if any(" / " in row.subject for row in allocations):
         parts.append(
             "Ставка со „ / “ во `subject` е за повеќе предмети заедно: кога даваш "
