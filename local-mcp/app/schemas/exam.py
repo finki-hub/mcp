@@ -53,14 +53,17 @@ class Exam(PrunedModel):
     ends: str | None = Field(None, description="Крај (ЧЧ:ММ)", examples=["10:00"])
     rooms: str | None = Field(
         None,
-        description="Простории како што ги наведува распоредот",
+        description=(
+            "Простории со имињата од вратите; распоредот некои ги пишува поинаку "
+            "(„лаб. 200a“ е 200аб, „200ц“ е 200в)"
+        ),
         examples=["лаб. 138, 117"],
     )
     matched_rooms: list[ExamRoom] | None = Field(
         None,
         description=(
-            "Просториите од базата што ги означуваат имињата во `rooms` (на пр. "
-            "„лаб. 200a“ е 200аб); име без простор (online) нема тука"
+            "Просториите од `rooms` во базата, со зграда и кат; име без простор "
+            "(online) нема тука"
         ),
         examples=[[{"name": "138", "location": "ТМФ", "floor": "1"}]],
     )
