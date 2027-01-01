@@ -151,6 +151,16 @@ agreed with the teacher, so it has no date.
 - doctoral_dissertations(id, student_name, title, title_en, program, mentor, \
 mentor_name, presented, year): defended dissertations. Find mentors by mentor_name. \
 staff is the author, not the mentor.
+- teaching_allocations(id, subject, semester, first_time) and \
+teaching_allocation_staff(allocation, staff, name, lectures, exercises, labs, english, \
+mentoring): the faculty's own plan of who teaches what since winter 2022/2023; semester \
+'2026-27-W' (winter) or '2025-26-S' (summer). Use it when the timetable names no teacher \
+for a course, and for how many students take a course for the first time (first_time). \
+Join allocation = teaching_allocations.id.
+- research_projects(id, name, status, programme, funder, keywords, goals, page) and \
+research_project_members(project, staff, name, role): the faculty's research projects \
+and who works on them; role 'coordinator' or 'member'. Join project = \
+research_projects.id. They don't say which projects look for students.
 The other views mirror the public FINKI Hub (Directus) collections. They link by \
 id (for example deans_office.staff = staff.id), so join them to show names. An \
 academic_year in them is an id too, not a year, and not in order: join academic_years \
