@@ -814,6 +814,30 @@ def test_changes_keep_to_the_asked_program(
     assert (page.total, page.program) == (1, "КН, акредитација 2023")
 
 
+def test_an_exam_session_says_where_the_coming_midterms_are(
+    calls: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    midterms = "2026/2027 Зимски - Втор Колоквиум"
+    title = "Калкулус 2"
+    rows = [
+        _row(midterms, title, "2027-01-09", "08:00", (title,)),
+        _row(midterms, title, "2027-01-16", "08:00", (title,)),
+        _row("2026/2027 Јануари", title, "2027-01-20", "08:00", (title,)),
+    ]
+    monkeypatch.setattr(exam_tools, "get_directus_items", lambda *_a, **_k: rows)
+    statuses = {"калкулус 2": "изборен"}
+    monkeypatch.setattr(exam_tools, "program_course_statuses", lambda *_: statuses)
+    asked = partial(list_exams, program=StudyProgram.KN, upcoming=True)
+
+    note = asked(session="Јануари", today=date(2027, 1, 1)).note
+    assert note == (
+        "Ова се испити, не колоквиуми. Претстојните колоквиуми се во сесија "
+        f"„{midterms}“ (2027-01-09 до 2027-01-16)."
+    )
+    assert asked(session="Колоквиум", today=date(2027, 1, 1)).note is None
+    assert asked(session="Јануари", today=date(2027, 1, 17)).note is None
+
+
 def test_a_programs_mandatory_exams_come_first_in_each_session(
     calls: list[dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
